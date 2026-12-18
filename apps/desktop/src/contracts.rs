@@ -44,9 +44,20 @@ pub struct SourcePayloadContract {
     pub label: String,
     #[serde(rename = "fetchedAt")]
     pub fetched_at: String,
+    #[serde(default, rename = "attemptedAt")]
+    pub attempted_at: Option<String>,
+    #[serde(default)]
+    pub status: Option<SourceStatusContract>,
     #[serde(default)]
     pub note: Option<String>,
     pub games: Vec<GameContract>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceStatusContract {
+    Fresh,
+    Cached,
 }
 
 #[allow(dead_code)]

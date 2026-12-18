@@ -1,4 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { open, readFile, rename, stat, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as cheerio from "cheerio";
@@ -10,16 +11,17 @@ import {
   parseItchioTopRated,
   sanitizeCachedSource,
 } from "./lib/feedMetadata.mjs";
+import { createFeedRequest, wait } from "./lib/feedRequest.mjs";
+import { MAX_FEED_BYTES, MAX_GAMES, MIN_FRESH_GAMES, validatePayload, validateSource } from "./lib/feedValidation.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, "..");
 const outputPath = path.join(projectRoot, "public", "data", "top-games.json");
 
-const TOP_N = 30;
-const USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
-const METADATA_CONCURRENCY = 8;
+const TOP_N = MAX_GAMES;
+const STEAM_STORE_INTERVAL_MS = 1500;
+const STEAM_STORE_BUDGET_MS = 5 * 60 * 1000;
 
 const nonGameTwitchEntries = new Set([
   "Just Chatting",
@@ -35,34 +37,15 @@ const nonGameTwitchEntries = new Set([
   "Makers & Crafting",
 ]);
 
-async function fetchText(url) {
-  const response = await fetch(url, {
-    headers: {
-      "user-agent": USER_AGENT,
-      accept: "text/html,application/json;q=0.9,*/*;q=0.8",
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status}) for ${url}`);
-  }
-  return response.text();
+function parseCount(raw) {
+  const value = normalizeName(raw);
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value)) return undefined;
+  const parsed = Number(value.replace(/,/g, ""));
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-async function fetchJson(url) {
-  const response = await fetch(url, {
-    headers: {
-      "user-agent": USER_AGENT,
-      accept: "application/json;q=1,*/*;q=0.6",
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status}) for ${url}`);
-  }
-  return response.json();
-}
-
-async function fetchSteamAppMetadata(appId) {
-  const data = await fetchJson(
+async function fetchSteamAppMetadata(appId, request) {
+  const data = await request(
     `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=basic,genres,categories,release_date,price_overview,is_free`,
   );
   const appData = data?.[appId]?.success ? data[appId]?.data : null;
@@ -71,41 +54,40 @@ async function fetchSteamAppMetadata(appId) {
   return mapSteamAppMetadata(appData, new Date().toISOString());
 }
 
-async function buildAppMetadataMap(appIds) {
+async function buildAppMetadataMap(appIds, request, log) {
   const uniqueAppIds = [...new Set(appIds.filter(Number.isFinite))];
   const map = new Map();
 
-  for (let start = 0; start < uniqueAppIds.length; start += METADATA_CONCURRENCY) {
-    const batch = uniqueAppIds.slice(start, start + METADATA_CONCURRENCY);
-    await Promise.all(
-      batch.map(async (appId) => {
-        try {
-          const metadata = await fetchSteamAppMetadata(appId);
-          if (metadata) {
-            map.set(appId, metadata);
-          }
-        } catch {
-          // Skip metadata for individual apps on transient API failures.
-        }
-      }),
-    );
+  for (const appId of uniqueAppIds) {
+    try {
+      const metadata = await fetchSteamAppMetadata(appId, request);
+      if (metadata) map.set(appId, metadata);
+    } catch (error) {
+      log(`Steam metadata unavailable for app ${appId}: ${error.message}`);
+    }
   }
 
   return map;
 }
 
-function enrichSourceWithMetadata(source, metadataByAppId) {
+function enrichSourceWithMetadata(source, metadataByAppId, previous) {
+  if (source.status === "cached") return source;
+  const previousGames = new Map(previous?.games.map((game) => [game.appId, game]));
   return {
     ...source,
     games: source.games.map((game) => {
       if (!game.appId) return game;
       const metadata = metadataByAppId.get(game.appId);
-      return metadata ? { ...game, ...metadata } : game;
+      if (metadata) return { ...game, ...metadata };
+      const oldGame = previousGames.get(game.appId);
+      if (!oldGame?.metadataObservedAt) return game;
+      const { platforms, tags, releaseDate, price, isFree, lengthEstimate, metadataObservedAt } = oldGame;
+      return { ...game, platforms, tags, releaseDate, price, isFree, lengthEstimate, metadataObservedAt };
     }),
   };
 }
 
-function parseSteamCharts(html) {
+export function parseSteamCharts(html) {
   const $ = cheerio.load(html);
   const games = [];
 
@@ -113,19 +95,19 @@ function parseSteamCharts(html) {
     if (games.length >= TOP_N) return;
     const name = normalizeName($(row).find("td.game-name a").text());
     const rankText = normalizeName($(row).find("td").first().text()).replace(".", "");
-    const currentPlayersText = normalizeName($(row).find("td.num").first().text()).replace(/,/g, "");
+    const currentPlayersText = $(row).find("td.num").first().text();
     const urlPath = $(row).find("td.game-name a").attr("href");
     const appId = urlPath?.match(/\/app\/(\d+)(?:\/|$)/)?.[1];
     const parsedAppId = appId && Number.isSafeInteger(Number(appId)) && Number(appId) > 0
       ? Number(appId)
       : undefined;
 
-    if (!name) return;
+    if (!name || !parsedAppId) return;
     games.push({
       name,
       source: "steamcharts",
-      rank: Number.parseInt(rankText, 10) || index + 1,
-      score: Number.parseInt(currentPlayersText, 10) || undefined,
+      rank: parseCount(rankText) || index + 1,
+      score: parseCount(currentPlayersText),
       appId: parsedAppId,
       providerId: parsedAppId ? String(parsedAppId) : undefined,
       url: urlPath ? `https://steamcharts.com${urlPath}` : undefined,
@@ -135,22 +117,22 @@ function parseSteamCharts(html) {
   return dedupeFeedGames(games);
 }
 
-function parseTwitchMetrics(html) {
+export function parseTwitchMetrics(html) {
   const $ = cheerio.load(html);
   const games = [];
 
   $("li.list-group-item").each((index, element) => {
     if (games.length >= TOP_N) return;
     const name = normalizeName($(element).find("h5").first().text());
-    const scoreText = normalizeName($(element).find("samp").first().text()).replace(/,/g, "");
+    const scoreText = $(element).find("samp").first().text();
     const href = $(element).find("a[href^='/g/']").first().attr("href");
-    if (!name || nonGameTwitchEntries.has(name)) return;
+    if (!name || !href || nonGameTwitchEntries.has(name)) return;
 
     games.push({
       name,
       source: "twitchmetrics",
       rank: index + 1,
-      score: Number.parseInt(scoreText, 10) || undefined,
+      score: parseCount(scoreText),
       url: href ? `https://www.twitchmetrics.net${href}` : undefined,
     });
   });
@@ -158,7 +140,7 @@ function parseTwitchMetrics(html) {
   return dedupeFeedGames(games).slice(0, TOP_N);
 }
 
-function parseSteamDbPage(html) {
+export function parseSteamDbPage(html) {
   if (/cf_chl_opt|Enable JavaScript and cookies to continue|Just a moment/i.test(html)) {
     throw new Error("SteamDB blocked request with Cloudflare challenge");
   }
@@ -177,16 +159,17 @@ function parseSteamDbPage(html) {
       const candidate = normalizeName($(row).find("a[href*='/app/']").first().text());
       if (!candidate) return;
       const href = $(row).find("a[href*='/app/']").first().attr("href") ?? "";
-      const scoreText = normalizeName($(row).find("td").eq(3).text()).replace(/,/g, "");
+      const scoreText = $(row).find("td").eq(3).text();
       const appId = href.match(/\/app\/(\d+)(?:\/|$)/)?.[1];
       const parsedAppId = appId && Number.isSafeInteger(Number(appId)) && Number(appId) > 0
         ? Number(appId)
         : undefined;
+      if (!parsedAppId) return;
       games.push({
         name: candidate,
         source: "steamdb",
         rank: index + 1,
-        score: Number.parseInt(scoreText, 10) || undefined,
+        score: parseCount(scoreText),
         appId: parsedAppId,
         providerId: parsedAppId ? String(parsedAppId) : undefined,
         url: href ? `https://steamdb.info${href}` : undefined,
@@ -204,46 +187,37 @@ function parseSteamDbPage(html) {
   return dedupeFeedGames(games).slice(0, TOP_N);
 }
 
-async function fetchSteamAppName(appId) {
+async function fetchSteamAppName(appId, request) {
   const url = `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=basic`;
   try {
-    const data = await fetchJson(url);
+    const data = await request(url);
     if (data?.[appId]?.success && data?.[appId]?.data?.name) {
       return normalizeName(data[appId].data.name);
     }
   } catch {
     // ignore and fallback
   }
-  return `App ${appId}`;
+  return undefined;
 }
 
-async function fetchSteamDbFallbackFromSteamApi() {
+async function fetchSteamDbFallbackFromSteamApi(fetchJson, requestStore) {
   const data = await fetchJson("https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/");
   const ranks = data?.response?.ranks;
   if (!Array.isArray(ranks) || ranks.length === 0) {
     throw new Error("Steam API did not return ranks");
   }
 
-  const sliced = ranks.slice(0, TOP_N);
-  const ids = sliced.map((entry) => Number(entry.appid)).filter(Number.isFinite);
+  const sliced = ranks.slice(0, TOP_N).filter((entry) => Number.isSafeInteger(Number(entry.appid)) && Number(entry.appid) > 0);
+  const ids = [...new Set(sliced.map((entry) => Number(entry.appid)))];
 
   const names = new Map();
-  const chunks = [];
-  for (let i = 0; i < ids.length; i += 6) {
-    chunks.push(ids.slice(i, i + 6));
+  for (const appId of ids) {
+    const name = await fetchSteamAppName(appId, requestStore);
+    if (name) names.set(appId, name);
   }
 
-  for (const chunk of chunks) {
-    await Promise.all(
-      chunk.map(async (appId) => {
-        const name = await fetchSteamAppName(appId);
-        names.set(appId, name);
-      }),
-    );
-  }
-
-  return sliced.map((entry, index) => ({
-    name: names.get(Number(entry.appid)) ?? `App ${entry.appid}`,
+  return sliced.filter((entry) => names.has(Number(entry.appid))).map((entry, index) => ({
+    name: names.get(Number(entry.appid)),
     source: "steamdb",
     rank: Number(entry.rank) || index + 1,
     score: Number(entry.peak_in_game) || undefined,
@@ -253,7 +227,7 @@ async function fetchSteamDbFallbackFromSteamApi() {
   }));
 }
 
-async function fetchSteamDbGames() {
+async function fetchSteamDbGames(fetchText, fetchJson, requestStore) {
   try {
     const html = await fetchText("https://steamdb.info/charts/");
     const parsed = parseSteamDbPage(html);
@@ -262,7 +236,7 @@ async function fetchSteamDbGames() {
       note: "Direct SteamDB scrape.",
     };
   } catch (error) {
-    const fallback = await fetchSteamDbFallbackFromSteamApi();
+    const fallback = await fetchSteamDbFallbackFromSteamApi(fetchJson, requestStore);
     return {
       games: dedupeFeedGames(fallback).slice(0, TOP_N),
       note: `SteamDB blocked scraping; used Steam charts API fallback. (${error.message})`,
@@ -270,105 +244,143 @@ async function fetchSteamDbGames() {
   }
 }
 
-async function readExistingData(destinationPath) {
+async function readExistingData(destinationPath, log) {
   try {
+    if ((await stat(destinationPath)).size > MAX_FEED_BYTES) throw new Error("Existing feed exceeds size limit");
     const raw = await readFile(destinationPath, "utf8");
-    return JSON.parse(raw);
-  } catch {
+    const payload = JSON.parse(raw);
+    if (payload.schemaVersion !== undefined && payload.schemaVersion !== 1) {
+      throw new Error("Unsupported existing feed version");
+    }
+    return payload;
+  } catch (error) {
+    if (error.code !== "ENOENT") log(`Existing feed unavailable: ${error.message}`);
     return null;
   }
 }
 
-export async function run({ destinationPath = outputPath, log = console.log } = {}) {
-  const now = new Date().toISOString();
-  const existing = await readExistingData(destinationPath);
-
-  const fallbackSource = (id, label, error) => {
-    const previous = existing?.sources?.[id];
-    if (previous && Array.isArray(previous.games) && previous.games.length > 0) {
-      return {
-        ...sanitizeCachedSource(previous, existing?.schemaVersion),
-        note: `Using cached data from ${previous.fetchedAt} because refresh failed: ${error.message}`,
-      };
+async function writeAtomically(destinationPath, contents) {
+  const temporaryPath = `${destinationPath}.${randomUUID()}.tmp`;
+  const file = await open(temporaryPath, "wx");
+  try {
+    try {
+      await file.writeFile(contents, "utf8");
+      await file.sync();
+    } finally {
+      await file.close();
     }
+    await rename(temporaryPath, destinationPath);
+  } catch (error) {
+    // This unique temporary file belongs to this operation.
+    await unlink(temporaryPath).catch(() => {});
+    throw error;
+  }
+}
 
-    return {
-      id,
-      label,
-      fetchedAt: now,
-      note: `Refresh failed: ${error.message}`,
-      games: [],
-    };
+export async function run({
+  destinationPath = outputPath,
+  log = console.log,
+  sleep = wait,
+  timeoutMs,
+  minimumFreshGames = MIN_FRESH_GAMES,
+} = {}) {
+  const { text: fetchText, json: fetchJson } = createFeedRequest({ sleep, timeoutMs });
+  const storeDeadline = Date.now() + STEAM_STORE_BUDGET_MS;
+  let storeUnavailable;
+  const requestStore = async (url) => {
+    if (storeUnavailable) throw storeUnavailable;
+    if (Date.now() >= storeDeadline) throw new Error("Steam Store request budget exceeded");
+    try {
+      return await fetchJson(url);
+    } catch (error) {
+      if ([403, 429].includes(error.status)) storeUnavailable = error;
+      throw error;
+    } finally {
+      await sleep(STEAM_STORE_INTERVAL_MS);
+    }
   };
+  const existing = await readExistingData(destinationPath, log);
+  const previousSources = {};
 
-  let steamchartsSource;
-  let steamdbSource;
-  let twitchmetricsSource;
-  let itchioSource;
-
-  try {
-    const steamchartsHtml = await fetchText("https://steamcharts.com/top");
-    steamchartsSource = {
-      id: "steamcharts",
+  const providers = {
+    steamcharts: {
       label: "SteamCharts",
-      fetchedAt: new Date().toISOString(),
-      games: parseSteamCharts(steamchartsHtml),
-    };
-  } catch (error) {
-    steamchartsSource = fallbackSource("steamcharts", "SteamCharts", error);
-  }
-
-  try {
-    const steamdbResult = await fetchSteamDbGames();
-    steamdbSource = {
-      id: "steamdb",
+      load: async () => ({ games: parseSteamCharts(await fetchText("https://steamcharts.com/top")) }),
+    },
+    steamdb: {
       label: "SteamDB",
-      fetchedAt: new Date().toISOString(),
-      note: steamdbResult.note,
-      games: steamdbResult.games,
-    };
-  } catch (error) {
-    steamdbSource = fallbackSource("steamdb", "SteamDB", error);
-  }
-
-  try {
-    const twitchHtml = await fetchText("https://www.twitchmetrics.net/games/popularity");
-    twitchmetricsSource = {
-      id: "twitchmetrics",
+      load: () => fetchSteamDbGames(fetchText, fetchJson, requestStore),
+    },
+    twitchmetrics: {
       label: "TwitchMetrics",
-      fetchedAt: new Date().toISOString(),
-      games: parseTwitchMetrics(twitchHtml),
-    };
-  } catch (error) {
-    twitchmetricsSource = fallbackSource("twitchmetrics", "TwitchMetrics", error);
-  }
-
-  try {
-    const itchioHtml = await fetchText("https://itch.io/games/top-rated");
-    const observedAt = new Date().toISOString();
-    itchioSource = {
-      id: "itchio",
+      load: async () => ({ games: parseTwitchMetrics(await fetchText("https://www.twitchmetrics.net/games/popularity")) }),
+    },
+    itchio: {
       label: "itch.io",
-      fetchedAt: observedAt,
-      games: parseItchioTopRated(itchioHtml, observedAt),
-    };
-  } catch (error) {
-    itchioSource = fallbackSource("itchio", "itch.io", error);
+      load: async () => {
+        const html = await fetchText("https://itch.io/games/top-rated");
+        const fetchedAt = new Date().toISOString();
+        return { games: parseItchioTopRated(html, fetchedAt), fetchedAt };
+      },
+    },
+  };
+  for (const id of Object.keys(providers)) {
+    if (!existing?.sources?.[id]) continue;
+    try {
+      previousSources[id] = validateSource(
+        sanitizeCachedSource(existing.sources[id], existing.schemaVersion), id,
+      );
+    } catch (error) {
+      log(`Ignoring invalid cached ${id}: ${error.message}`);
+    }
   }
 
-  const appIds = [
-    ...steamchartsSource.games.map((game) => game.appId),
-    ...steamdbSource.games.map((game) => game.appId),
-  ];
-  const metadataByAppId = await buildAppMetadataMap(appIds);
-  const payload = createVersionedPayload(new Date().toISOString(), {
-    steamcharts: enrichSourceWithMetadata(steamchartsSource, metadataByAppId),
-    steamdb: enrichSourceWithMetadata(steamdbSource, metadataByAppId),
-    twitchmetrics: twitchmetricsSource,
-    itchio: itchioSource,
-  });
+  const sources = {};
+  const unavailable = [];
+  let refreshed = 0;
+  for (const [id, { label, load }] of Object.entries(providers)) {
+    const attemptedAt = new Date().toISOString();
+    const previous = previousSources[id];
+    try {
+      const loaded = await load();
+      const minimum = Math.max(minimumFreshGames, Math.ceil((previous?.games.length ?? 0) * 0.6));
+      const source = validateSource({
+        id, label, fetchedAt: new Date().toISOString(), ...loaded, attemptedAt, status: "fresh",
+      }, id, minimum);
+      sources[id] = source;
+      refreshed++;
+      log(`${id}: refreshed ${source.games.length} games at ${source.fetchedAt}`);
+    } catch (error) {
+      log(`${id}: refresh failed: ${error.message}`);
+      if (!previous) {
+        unavailable.push(id);
+        continue;
+      }
+      const priorObservationNote = previous.note?.split("\nLast observation: ")[1] ??
+        (previous.status !== "cached" ? previous.note : undefined);
+      sources[id] = {
+        ...previous,
+        attemptedAt,
+        status: "cached",
+        note: `Using cached data from ${previous.fetchedAt} because refresh failed: ${error.message.slice(0, 500)}` +
+          (priorObservationNote ? `\nLast observation: ${priorObservationNote.slice(0, 500)}` : ""),
+      };
+      log(`${id}: preserving ${previous.games.length} games from ${previous.fetchedAt}`);
+    }
+  }
 
-  await writeFile(destinationPath, JSON.stringify(payload, null, 2), "utf8");
+  if (unavailable.length) throw new Error(`No valid last-known-good source for ${unavailable.join(", ")}; existing feed preserved`);
+  if (!refreshed) throw new Error("All providers failed; existing feed preserved without changing timestamps");
+
+  const steamSources = [sources.steamcharts, sources.steamdb];
+  const appIds = steamSources.filter((source) => source.status === "fresh").flatMap((source) => source.games.map((game) => game.appId));
+  const metadataByAppId = await buildAppMetadataMap(appIds, requestStore, log);
+  for (const source of steamSources) {
+    sources[source.id] = enrichSourceWithMetadata(source, metadataByAppId, previousSources[source.id]);
+  }
+  const payload = createVersionedPayload(new Date().toISOString(), sources);
+  const contents = validatePayload(payload);
+  await writeAtomically(destinationPath, contents);
   log(`Wrote ${destinationPath}`);
   return payload;
 }

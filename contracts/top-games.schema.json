@@ -88,6 +88,8 @@
         "id": { "$ref": "#/$defs/sourceId" },
         "label": { "type": "string" },
         "fetchedAt": { "type": "string" },
+        "attemptedAt": { "type": "string" },
+        "status": { "type": "string", "enum": ["fresh", "cached"] },
         "note": { "type": "string" },
         "games": {
           "type": "array",

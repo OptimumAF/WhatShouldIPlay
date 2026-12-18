@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import test from "node:test";
 import { run } from "../../scripts/fetch-top-games.mjs";
+import { createFeedRequest } from "../../scripts/lib/feedRequest.mjs";
 import {
   createVersionedPayload,
   mapSteamAppMetadata,
@@ -116,8 +117,9 @@ test("producer writes a version-1 feed from offline provider responses", async (
   };
   const directory = await mkdtemp(join(tmpdir(), "wsp-feed-"));
   const destinationPath = join(directory, "top-games.json");
+  const options = { destinationPath, log: () => {}, sleep: async () => {}, minimumFreshGames: 1 };
   try {
-    await run({ destinationPath, log: () => {} });
+    await run(options);
     const emitted = topGamesPayloadSchema.parse(JSON.parse(await readFile(destinationPath, "utf8")));
     assert.equal(emitted.schemaVersion, 1);
     assert.equal(emitted.sources.steamcharts.games[0].providerId, "10101");
@@ -132,12 +134,31 @@ test("producer writes a version-1 feed from offline provider responses", async (
     assert.equal(emitted.sources.itchio.games[0].metadataObservedAt, emitted.sources.itchio.fetchedAt);
     assert.ok(Date.parse(emitted.sources.steamcharts.fetchedAt) <= Date.parse(emitted.sources.steamcharts.games[0].metadataObservedAt!));
     assert.ok(requests.length >= 6);
+    assert.equal(emitted.sources.steamcharts.status, "fresh");
+    assert.ok(Date.parse(emitted.sources.steamcharts.attemptedAt!) <= Date.parse(emitted.sources.steamcharts.fetchedAt));
 
+    const firstFile = await readFile(destinationPath, "utf8");
     globalThis.fetch = async () => new Response("Unavailable", { status: 503 });
-    await run({ destinationPath, log: () => {} });
+    await assert.rejects(run(options), /All providers failed/);
+    assert.equal(await readFile(destinationPath, "utf8"), firstFile);
+
+    // A successful Twitch response plus malformed Steam/itch.io markup must
+    // retain the last good listings and their metadata observation times.
+    globalThis.fetch = async (input) => {
+      if (String(input) === "https://www.twitchmetrics.net/games/popularity") {
+        return new Response(twitchHtml);
+      }
+      return new Response("<html>Layout changed</html>");
+    };
+    await run(options);
     const cached = topGamesPayloadSchema.parse(JSON.parse(await readFile(destinationPath, "utf8")));
     assert.equal(cached.sources.steamcharts.fetchedAt, emitted.sources.steamcharts.fetchedAt);
+    assert.equal(cached.sources.steamcharts.status, "cached");
+    assert.equal(cached.sources.twitchmetrics.status, "fresh");
+    assert.deepEqual(cached.sources.steamcharts.games, emitted.sources.steamcharts.games);
     assert.deepEqual(cached.sources.steamcharts.games[0].price, { amount: 12.99, currency: "USD" });
+    assert.equal(cached.sources.itchio.fetchedAt, emitted.sources.itchio.fetchedAt);
+    assert.equal(cached.sources.itchio.status, "cached");
 
     const legacy = JSON.parse(JSON.stringify(cached));
     delete legacy.schemaVersion;
@@ -145,16 +166,68 @@ test("producer writes a version-1 feed from offline provider responses", async (
     legacy.sources.itchio.games[2].isFree = true;
     legacy.sources.itchio.games[2].estimatedLength = "medium";
     await writeFile(destinationPath, JSON.stringify(legacy), "utf8");
-    await run({ destinationPath, log: () => {} });
+    await run(options);
     const recovered = topGamesPayloadSchema.parse(JSON.parse(await readFile(destinationPath, "utf8")));
     assert.equal(recovered.schemaVersion, 1);
     assert.equal(recovered.sources.itchio.fetchedAt, emitted.sources.itchio.fetchedAt);
     assert.equal(recovered.sources.itchio.games[2].priceUsd, undefined);
     assert.equal(recovered.sources.itchio.games[2].isFree, undefined);
     assert.equal(recovered.sources.itchio.games[2].estimatedLength, undefined);
+
+    // In the absence of an existing valid source, a suspiciously small
+    // result fails publication even if another provider succeeds.
+    const invalid = JSON.parse(JSON.stringify(recovered));
+    invalid.sources.steamcharts.games = [];
+    await writeFile(destinationPath, JSON.stringify(invalid), "utf8");
+    await assert.rejects(run(options), /No valid last-known-good source for steamcharts/);
+    assert.deepEqual(JSON.parse(await readFile(destinationPath, "utf8")), invalid);
   } finally {
     globalThis.fetch = originalFetch;
     assert.ok(resolve(directory).startsWith(`${resolve(tmpdir())}${sep}`));
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("bounded request retries transient failures and rejects oversize or rate-limited responses", async () => {
+  const originalFetch = globalThis.fetch;
+  const waits: number[] = [];
+  const request = createFeedRequest({ sleep: async (delay: number) => { waits.push(delay); }, timeoutMs: 20 });
+  try {
+    let attempts = 0;
+    globalThis.fetch = async () => ++attempts === 1
+      ? new Response("", { status: 503 })
+      : new Response("recovered");
+    assert.equal(await request.text("https://example.invalid"), "recovered");
+    assert.equal(attempts, 2);
+    assert.equal(waits.length, 1);
+
+    attempts = 0;
+    globalThis.fetch = async () => {
+      attempts++;
+      return new Response("", { status: 429, headers: { "retry-after": "120" } });
+    };
+    await assert.rejects(request.text("https://example.invalid"), /429/);
+    assert.equal(attempts, 1);
+
+    globalThis.fetch = async () => new Response(new Uint8Array(4 * 1024 * 1024 + 1));
+    await assert.rejects(request.text("https://example.invalid"), /size limit/);
+
+    attempts = 0;
+    globalThis.fetch = async (_input, options) => new Promise((_resolve, reject) => {
+      attempts++;
+      assert.ok(options?.signal);
+      options.signal.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
+    });
+    // The AbortSignal timeout is unref'd by Node; keep a referenced deadline
+    // while the mock has no real socket or active read to keep the loop alive.
+    const deadline = setTimeout(() => {}, 1000);
+    try {
+      await assert.rejects(request.text("https://example.invalid"), { name: "TimeoutError" });
+      assert.equal(attempts, 2);
+    } finally {
+      clearTimeout(deadline);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

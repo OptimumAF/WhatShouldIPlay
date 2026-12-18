@@ -5,13 +5,25 @@ on:
   schedule:
     - cron: "12 */6 * * *"
 
+concurrency:
+  group: refresh-top-game-data
+  cancel-in-progress: false
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: write
       pull-requests: write
     steps:
+      - name: Verify refresh base
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/master|refs/heads/main) ;;
+            *) echo "::error::Dispatch from master or main to create a data-only PR against an integration branch."; exit 1 ;;
+          esac
+
       - name: Checkout
         uses: actions/checkout@v6
 
@@ -27,21 +39,50 @@ jobs:
       - name: Fetch latest top games
         run: npm run fetch:data
 
+      - name: Check for changed data
+        id: changes
+        run: |
+          if git diff --quiet -- public/data/top-games.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create data refresh pull request
+        id: pull-request
+        if: steps.changes.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v7
-        continue-on-error: true
         with:
-          branch: chore/refresh-top-games
+          base: ${{ github.ref_name }}
+          branch: ${{ github.ref_name == 'master' && 'chore/refresh-top-games' || 'chore/refresh-top-games-main' }}
+          add-paths: public/data/top-games.json
           delete-branch: true
           title: "chore(data): refresh top game feeds"
           commit-message: "chore(data): refresh top game feeds"
           body: |
-            Automated data refresh from `npm run fetch:data`.
+            Automated validated data refresh from `npm run fetch:data`.
+            Review per-source observation timestamps and cached notes before integration.
           labels: |
             automated
             data
 
-      - name: Refresh result
-        if: always()
+      - name: Require a pull request for changed data
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          PULL_REQUEST_URL: ${{ steps.pull-request.outputs.pull-request-url }}
         run: |
-          echo "Data refresh completed. If PR creation is blocked by repository policy, use branch chore/refresh-top-games to open a PR manually."
+          if [ -z "$PULL_REQUEST_URL" ]; then
+            echo "::error::Feed changed, but no refresh pull request was produced."
+            exit 1
+          fi
+          echo "Validated feed awaiting review: $PULL_REQUEST_URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report unchanged data
+        if: steps.changes.outputs.changed == 'false'
+        run: echo "Validated refresh produced no data changes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report refresh failure
+        if: failure()
+        run: |
+          echo "::error::Refresh or PR creation failed. Inspect the failed step and any provider diagnostics. If PR creation is blocked, review the data branch and repository policy before opening the PR manually."
+          echo "Refresh did not produce a confirmed reviewable update." >> "$GITHUB_STEP_SUMMARY"

@@ -42,6 +42,8 @@ export const sourcePayloadSchema = z.object({
   id: topGameSourceSchema,
   label: z.string(),
   fetchedAt: z.string(),
+  attemptedAt: z.string().optional(),
+  status: z.enum(["fresh", "cached"]).optional(),
   note: z.string().optional(),
   games: z.array(topGamesGameSchema),
 });

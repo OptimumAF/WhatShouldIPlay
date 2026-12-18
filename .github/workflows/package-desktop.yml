@@ -157,3 +157,100 @@ jobs:
           name: desktop-candidate-${{ matrix.platform }}-${{ runner.arch }}-${{ github.run_id }}
           path: candidate/*
           if-no-files-found: error
+
+  rehearse:
+    needs: package
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: ubuntu-24.04
+            platform: linux
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout candidate scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Download only this platform's candidate
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: desktop-candidate-${{ matrix.platform }}-${{ runner.arch }}-${{ github.run_id }}
+          path: candidate
+
+      - name: Verify downloaded bytes and build provenance before installation
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $entry = ./scripts/verify-desktop-candidate.ps1 -CandidateDirectory candidate -ExpectedVersion $version -ExpectedCommit $env:GITHUB_SHA -LocalPlatform $env:PLATFORM
+          if ($entry.architecture -cne $env:RUNNER_ARCH.ToLowerInvariant()) { throw 'Candidate architecture differs from runner.' }
+          foreach ($asset in @($entry.package, $entry.checksum, $entry.manifest)) {
+            gh attestation verify $asset --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/package-desktop.yml" --deny-self-hosted-runners
+            if ($LASTEXITCODE) { throw "Provenance verification failed for $asset" }
+          }
+
+      - name: Install Linux runtime and native test dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0t64 libayatana-appindicator3-1 libxdo3 xvfb xauth dbus-x11 openbox wmctrl python3-gi gir1.2-atspi-2.0 at-spi2-core libglib2.0-bin imagemagick
+
+      - name: Install, reinstall, remove and restore Debian package
+        if: matrix.platform == 'linux'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          bash -n scripts/test-installed-linux.sh
+          bash scripts/test-installed-linux.sh candidate "$RUNNER_TEMP/wsip-rehearsal"
+
+      - name: Rehearse macOS bundle replacement and protected rollback
+        if: matrix.platform == 'macos'
+        run: python3 scripts/test-installed-macos.py candidate "$RUNNER_TEMP/wsip-rehearsal"
+
+      - name: Setup Node for native Windows WebView tests
+        if: matrix.platform == 'windows'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Rehearse Windows portable replacement, migration and rollback
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { throw 'Dependency installation failed.' }
+          $exe = @(Get-ChildItem candidate -Filter *.exe -File)
+          if ($exe.Count -ne 1) { throw 'Expected exactly one Windows portable candidate.' }
+          pwsh -NoProfile -File scripts/test-native-quality.ps1 -Exe $exe[0].FullName -Revision $env:GITHUB_SHA -Only portable
+
+      - name: Keep synthetic results separate from release assets
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rehearsal-${{ matrix.platform }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/wsip-rehearsal/report.json
+            ${{ runner.temp }}/wsip-rehearsal/*.log
+            ${{ runner.temp }}/wsip-rehearsal/run.*/*.txt
+            ${{ runner.temp }}/wsip-rehearsal/run.*/gui-*/run.*/*.json
+            ${{ runner.temp }}/wsip-rehearsal/run.*/gui-*/run.*/*.png
+            test-results/native-quality/run-*/*.json
+            test-results/native-quality/run-*/*.png
+          if-no-files-found: warn
+          retention-days: 14

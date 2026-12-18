@@ -36,6 +36,14 @@ gh attestation verify <artifact-path> --repo OptimumAF/WhatShouldIPlay --signer-
 
 ## Candidate platform rehearsal
 
+The packaging workflow downloads the exact candidate again on separate GitHub-hosted runners. It requires provenance for the final bytes, checksum and manifest before touching the package. Review the rehearsal jobs and their separate evidence archives.
+
+- Windows runs the verified portable file with WebView2. The first saved edit to a legacy v3 library writes v4. Real selections, settings and history must survive portable file replacement and reopening a copy of the protected save.
+- Ubuntu verifies Debian package metadata, ownership, binaries and the desktop launcher. It installs, reinstalls, removes and restores the original package in the disposable VM. Synthetic saved data must remain byte-identical. The restored app performs a new native pick and restarts with its own workspace.
+- macOS validates archive paths, bundle identity, version and architecture. It launches from an isolated Applications directory, checks the writer lock and preserves synthetic saves during bundle replacement, removal and restoration. A process and writer lease check cannot establish visual or Gatekeeper acceptance.
+
+These rehearsals restore the same candidate bytes. The last public v0.2.4 app kept manual titles in memory. A historical binary upgrade, an earlier-version rollback and signed distribution each need distinct evidence.
+
 Use independently controlled clean test profiles or machines. Record the package filename/hash, source commit, OS/version and architecture, and the exact result for each supported platform.
 
 - Fresh install or portable launch, including first-open prompts, application identity, icon, menu integration, and the manual game and spin flow.

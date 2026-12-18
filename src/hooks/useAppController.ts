@@ -1,4 +1,7 @@
 import type { CatalogPanelProps } from "../features/library/CatalogPanel";
+import type { CatalogEditState, CatalogUndo } from "../lib/catalogEdits";
+import { createManualRecord } from "../lib/manualIdentity";
+import { validManualTitle } from "../lib/manualImportPreview";
 import { appendEvent, eventFor } from "../lib/journal";
 import { usePlayJournal } from "./usePlayJournal";
 import type { SpinHistoryItem } from "../lib/appConfig";
@@ -51,7 +54,7 @@ import { ONBOARDING_STORAGE_KEY } from "../lib/storageKeys";
 import type { SourceId } from "../types";
 
 export const useAppController = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sourceLabelList = useCallback((sources: SourceId[]) =>
     formatList(sources.map(source => t(`sourceNames.${source}`))), [t]);
   const { workspaceStartup, initialHistory, settings, library, exclusions, notifications, cloud, runtime, layout } = useAppState();
@@ -70,6 +73,7 @@ export const useAppController = () => {
     completedGames, setCompletedGames, playedRecords, setPlayedRecords, completedRecords, setCompletedRecords,
     exclusionInput, setExclusionInput,
   } = exclusions;
+  const [catalogUndo, setCatalogUndo] = useState<CatalogUndo | null>(null);
   const {
     notificationsEnabled, setNotificationsEnabled, trendNotifications, setTrendNotifications, reminderNotifications,
     setReminderNotifications, reminderIntervalMinutes, setReminderIntervalMinutes, notificationStatus, setNotificationStatus,
@@ -317,6 +321,31 @@ export const useAppController = () => {
     setCompletedRecords((current) => current.map((record) => record.id === id ? { ...record, name: cleaned } : record));
     markCustom();
   }, [markCustom, setCompletedRecords, setManualRecords, setPlayedRecords]);
+  const addManualFromLibrary = () => {
+    const names = manualInput.split(/\r?\n|,/).map(name => name.trim()).filter(Boolean);
+    const spanish = i18n.resolvedLanguage?.startsWith("es");
+    if (!names.length) return;
+    if (names.some(name => !validManualTitle(name))) {
+      pushToast("error", spanish ? "Corrige los títulos no válidos antes de añadirlos." : "Correct invalid game titles before adding.");
+      return;
+    }
+    const before: CatalogEditState = { manualRecords, attributes, collections, playedRecords, completedRecords, playedGames, completedGames, journal };
+    const next = { ...before, manualRecords: [...manualRecords, ...names.map(createManualRecord)] };
+    if (!persistence.beginTransaction(() => {
+      setManualRecords(manualRecords);
+      setManualInput(manualInput);
+      setActivePreset(activePreset);
+      setCatalogUndo(catalogUndo);
+      pushToast("error", spanish ? "Error al guardar. Se restauraron los registros originales." : "Save failed. Original records restored.");
+    })) {
+      pushToast("error", spanish ? "El espacio está ocupado o sin guardar. Reintenta después de guardar." : "The workspace is busy or unsaved. Retry after saving.");
+      return;
+    }
+    setManualRecords(next.manualRecords);
+    setManualInput("");
+    markCustom();
+    setCatalogUndo({before, after:next, manual:true});
+  };
   const markResolved = (kind: "played" | "completed", receipt = winnerMeta) => {
     if (!receipt?.id) {
       if (receipt?.name) (kind === "played" ? markGamesPlayed : markGamesCompleted)([receipt.name]);
@@ -689,7 +718,7 @@ export const useAppController = () => {
     manualRecords,
     onRenameManual: renameManualGame,
     onManualInputChange: setManualInput,
-    onAddManual: addManualGames,
+    onAddManual: addManualFromLibrary,
     onClearManual: clearManualGames,
     showHistoryPane,
     historyDisplayItems,
@@ -771,7 +800,8 @@ export const useAppController = () => {
       mergePendingCloudConflict, attributes, setAttributes, activePool, adaptivePoolWeights, filters, setFilters,
       catalogProps: {
         catalog, manualRecords, setManualRecords, attributes, setAttributes, collections, setCollections,
-        playedRecords, setPlayedRecords, completedRecords, setCompletedRecords, playedGames, completedGames, persistence,
+        playedRecords, setPlayedRecords, completedRecords, setCompletedRecords, playedGames, setPlayedGames, completedGames, setCompletedGames,
+        journal, setJournal, undo:catalogUndo, setUndo:setCatalogUndo, persistence,
         onFavorite: (game, favorite) => outcomes.record(game, "favorite", { favorite }),
         onTransferFilters: next => {
           setFilters(current => ({...current, ...next}));

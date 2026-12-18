@@ -40,6 +40,12 @@ test("keyboard filters stay strict on reload and only transfer from Library expl
   await page.getByLabel("Include unknown categories").check();
   await expect(wheel).toHaveCount(2);
   await page.getByLabel("Include unknown categories").uncheck();
+  // Playwright accepts beforeunload automatically. Verify the asynchronous
+  // Web Lock write actually committed before forcing a navigation.
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("pickagame.workspace.v2") ?? "{}")
+      .values?.["pickagame.settings.v1"]?.filters?.includeUnknownCategories
+  )).toBe(false);
   await page.reload();
   await expect(wheel).toHaveCount(1);
   await page.getByRole("button", { name: "Instant pick" }).click();

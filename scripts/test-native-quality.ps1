@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Exe,
     [string]$Revision=(git rev-parse HEAD),
-    [ValidateSet('all','portable','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
+    [ValidateSet('all','portable','draw-odds','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
     [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
     [ValidateRange(1024,65535)][int]$Port=9431
 )
@@ -48,6 +48,7 @@ function New-Workspace([string]$Case,[int]$Count){
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $settings=@{ui_lang='en';theme='dark';include_steamcharts=$false;include_steamdb=$false;include_twitch=$false;include_itchio=$false;include_steam_import=$false;include_manual=$true;include_scanned=$false;weighted_mode=$false;adaptive_recommendations=$false;cooldown_spins=0;reduced_spin_animation=$true}
     $records=@();$attributes=@{};$profiles=@();$collections=@()
+    if($Case -eq 'draw-odds'){$settings.cooldown_spins=1}
     if($Case -eq 'categories'){
         # Manual classifications mirror the normalized meaning and IDs of
         # category-selection-v1.json; provider alias decoding has its own golden tests.
@@ -211,6 +212,7 @@ foreach($size in 100,1000,5000){
     $case="large-$size"
     if($Only -in 'all',$case){Invoke-Case $case (New-Workspace $case $size) 1224 880}
 }
+if($Only -eq 'draw-odds'){Invoke-Case 'draw-odds' (New-Workspace 'draw-odds' 3) 412 760}
 if($Only -eq 'reflow'){Invoke-Case 'reflow' (New-Workspace 'reflow' 4) 412 760}
 if($Only -eq 'bulk-import'){Invoke-Case 'bulk-import' (New-Workspace 'bulk-import' 0) 1224 880}
 if($Only -eq 'catalog-mutations'){

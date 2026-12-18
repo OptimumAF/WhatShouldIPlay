@@ -6,7 +6,7 @@ import { ResultSharePanel, ReceivedShareView, useIncomingShare } from "../../com
 import { GroupPickPanel } from "../../components/GroupPickPanel";
 import { ShortlistPanel } from "../../components/ShortlistPanel";
 import { CategoryFilters } from "../../components/CategoryFilters";
-import { calculateEffectiveWeights } from "../../lib/selectionWeights";
+import { calculateEffectiveWeights, selectionModeFor, type SelectionMode } from "../../lib/selectionWeights";
 import { Download, RotateCw, Settings2, SquareLibrary } from "lucide-react";
 import { PoolRecovery, type PoolRecoveryProps } from "./PoolRecovery";
 import { Wheel } from "../../components/Wheel";
@@ -91,13 +91,21 @@ export function PlayPanel({
   const [query, setQuery] = useState("");
   const [reviewDraw, setReviewDraw] = useState(false);
   const incomingShare = useIncomingShare();
-  const odds = calculateEffectiveWeights(adaptivePoolWeights, activePoolCount).odds;
+  const nextMode = selectionModeFor(weightedMode, adaptiveRecommendations);
+  const odds = calculateEffectiveWeights(nextMode === "equal" ? undefined : adaptivePoolWeights, activePoolCount).odds;
   const drawn = decisionTrace && reviewDraw;
   const items = drawn
     ? decisionTrace.candidates.map((c, index) => ({ id: c.id, name: games[index], sources: c.sources as SourceId[], odds: c.odds }))
     : activePool.map((g, index) => ({ id: g.id, name: g.name, sources: g.sources, odds: odds[index] }));
   const matches = items.map((game, index) => ({ ...game, index })).filter(g => !query || g.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  const mode = weightedMode ? adaptiveRecommendations ? l("Adaptive odds", "Probabilidades adaptativas") : t("weightedWheel") : t("equalOdds");
+  const modeLabel = (mode: SelectionMode) => mode === "adaptive" ? l("Adaptive odds", "Probabilidades adaptativas")
+    : mode === "weighted" ? t("weightedWheel") : t("equalOdds");
+  const drawLabel = spinning ? l("This draw", "Sorteo actual") : l("Last draw", "Último sorteo");
+  const nextLabel = l("Next pick", "Próxima elección");
+  const nextSummary = nextMode === "equal" && odds.length ? modeLabel(nextMode) + " · " + formatOdds(odds[0]) : modeLabel(nextMode);
+  const caption = !decisionTrace ? nextSummary
+    : spinning ? drawLabel + " · " + modeLabel(decisionTrace.mode)
+    : nextLabel + " · " + (activePoolCount ? nextSummary : l("No eligible games", "Sin juegos elegibles"));
   if (incomingShare.active) return <ReceivedShareView payload={incomingShare.payload} onContinue={incomingShare.clear} />;
   return (
     <section className="play-stage" aria-labelledby="wheel-heading">
@@ -148,7 +156,7 @@ export function PlayPanel({
         </section>
       ) : null}
         <div className="pool-heading">
-          <h3>{drawn ? l("Last draw", "Último sorteo") : l("Tonight’s pool", "Opciones para hoy")}</h3>
+          <h3>{drawn ? drawLabel + " · " + modeLabel(decisionTrace.mode) : decisionTrace ? nextLabel : l("Tonight’s pool", "Opciones para hoy")}</h3>
           {items.length > 2 && <button type="button" className="text-action ghost" aria-expanded={expanded} onClick={() => { setExpanded(!expanded); setQuery(""); setLimit(40); }}>
             {expanded ? l("Show less", "Ver menos") : l("Review all", "Ver todos") + " " + number(items.length)}
           </button>}
@@ -167,14 +175,14 @@ export function PlayPanel({
         {decisionTrace && <button type="button" className="text-action ghost" onClick={() => { setReviewDraw(!drawn); setExpanded(true); setQuery(""); }}>
           {drawn ? l("View the next pool", "Ver próximas opciones") : l("Review the wheel’s draw", "Ver el último sorteo")}
         </button>}
-        <details><summary>{l("Draw settings", "Opciones de sorteo")}</summary>
-          <p>{mode} · {t("setupCooldown")} {number(cooldownSpins)}</p>
+        <details><summary>{decisionTrace ? l("Next pick settings", "Opciones de la próxima elección") : l("Draw settings", "Opciones de sorteo")}</summary>
+          <p>{modeLabel(nextMode)} · {t("setupCooldown")} {number(cooldownSpins)}</p>
           <p>{enabledSourceLabels.join(" · ") || t("none")}</p>
           <button className="ghost" onClick={onOpenSettings}>{t("showSettings")}</button>
         </details>
       </div>
       <div className="draw-well">
-        <div className="well-title"><span>{decisionTrace ? l("Last draw", "Último sorteo") : l("The evening draw", "Sorteo de hoy")}</span>
+        <div className="well-title"><span>{decisionTrace ? drawLabel : l("The evening draw", "Sorteo de hoy")}</span>
           <span>{formatCountLabel(games.length, i18n.resolvedLanguage, "game", "games", "juego", "juegos")}</span></div>
         <Wheel games={games} rotation={rotation} spinning={spinning} spinDurationMs={spinDurationMs}
           onSpinEnd={onSpinEnd} winnerIndex={wheelIndex}/>
@@ -183,7 +191,7 @@ export function PlayPanel({
             <span className="button-label"><RotateCw className="ui-icon" aria-hidden="true"/>{spinning ? t("spinning") : t("spinTheWheel")}</span>
           </button>
         </div>
-        <div className="draw-meta"><span>{mode}{!weightedMode && activePoolCount > 0 && " · " + formatOdds(1 / activePoolCount)}</span>
+        <div className="draw-meta"><span>{caption}</span>
           <button className="text-action ghost" disabled={!spinning && !activePoolCount} onClick={spinning ? onSpinEnd : instantPick}>
             {spinning ? l("Skip animation", "Saltar animación") : l("Instant pick", "Elegir al instante")}
           </button>

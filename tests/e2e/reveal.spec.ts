@@ -57,3 +57,50 @@ test("skip consumes the selected operation exactly once", async ({page}) => {
   await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li")).toHaveCount(1);
 });
+
+for (const language of ["en", "es"]) {
+  test(`the last draw stays one in three when cooldown, rules and eligibility change in ${language}`, async ({page}) => {
+    const es = language === "es";
+    await page.addInitScript(lang => {
+      localStorage.setItem("pickagame.lang", lang);
+      localStorage.setItem("pickagame.onboarding.v1", "true");
+      localStorage.setItem("pickagame.settings.v1", JSON.stringify({
+        activePreset: "custom", weightedMode: false, adaptiveRecommendations: false, cooldownSpins: 1,
+        enabledSources: { manual: true, steamImport: false, twitchmetrics: false, steamcharts: false, steamdb: false, itchio: false },
+      }));
+      localStorage.setItem("pickagame.manual-games.v1", JSON.stringify(["Aster", "Moss", "Night sky"]));
+    }, language);
+    await page.goto("/");
+    const original = es ? /33,3\s*%/ : /33\.3%/;
+    const next = es ? /Próxima elección · Probabilidades iguales · 50,0\s*%/ : /Next pick · Equal odds · 50\.0%/;
+    const caption = page.locator(".draw-meta span").first();
+    const rows = page.locator(".pool-list li");
+    await page.locator(".draw-meta button").press("Enter");
+    await expect(page.getByRole("dialog")).toHaveAccessibleDescription(original);
+    await page.keyboard.press("Escape");
+    await expect(caption).toHaveText(next);
+    await expect(rows).toHaveCount(2);
+    const review = page.getByRole("button", { name: es ? "Ver el último sorteo" : "Review the wheel’s draw" });
+    await review.press("Enter");
+    await expect(rows).toHaveCount(3);
+    for (const row of await rows.all()) await expect(row).toContainText(original);
+    await expect(caption).toHaveText(next);
+    await page.locator(".task-nav .task-trigger").nth(3).click();
+    await page.locator("#settings-rules").click();
+    await page.locator(".odds-controls .inline-check input").first().check();
+    await page.keyboard.press("Escape");
+    await page.locator(".task-nav .task-trigger").first().click();
+    if (await review.isVisible()) await review.press("Enter");
+    await expect(page.locator(".pool-heading")).toContainText(es ? "Último sorteo · Probabilidades iguales" : "Last draw · Equal odds");
+    await expect(caption).toHaveText(es ? "Próxima elección · Ruleta ponderada" : "Next pick · Weighted wheel");
+    await expect(rows).toHaveCount(3);
+    await page.locator(".session-prompt summary").press("Enter");
+    await page.getByLabel(es ? "Tiempo disponible (minutos)" : "Time budget (minutes)").fill("15");
+    await page.getByRole("button", { name: es ? "Aplicar opciones de sesión" : "Apply session choices" }).press("Enter");
+    await expect(page.locator(".play-stage-actions button")).toBeDisabled();
+    await expect(caption).toHaveText(es ? "Próxima elección · Sin juegos elegibles" : "Next pick · No eligible games");
+    await expect(page.locator(".last-result")).toContainText(original);
+    await expect(rows).toHaveCount(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
+}

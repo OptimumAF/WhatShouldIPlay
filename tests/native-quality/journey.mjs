@@ -14,7 +14,7 @@ const endpoint = process.env.WSIP_NATIVE_QUALITY_CDP;
 const stateDir = process.env.WSIP_DATA_DIR;
 if (!root?.startsWith("D:\\") || !stateDir?.startsWith(root + "\\") ||
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint ?? "") ||
-    !["journey", "restart", "rollback", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
+    !["journey", "restart", "rollback", "draw-odds", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
   throw Error("Run the synthetic Windows native quality PowerShell harness.");
 }
 const report = { phase, hardware: { cpu: cpus()[0]?.model, logicalProcessors: cpus().length, memoryBytes: totalmem(), platform: platform(), release: release() },
@@ -152,7 +152,30 @@ try {
     }).observe({type:"layout-shift",buffered:true});
   });
   report.webView = { version: browser.version(), url: page.url(), title: await page.title(), viewport: await pageState("initial") };
-  if (phase === "reflow") {
+  if (phase === "draw-odds") {
+    await pool(3);
+    const pick = button("Instant pick");
+    await pick.press("Enter");
+    const result = page.locator("[data-wsip-result]");
+    await expect(result).toBeFocused();
+    await expect(result).toHaveAccessibleDescription(/Odds this spin: 33\.3%/);
+    await pool(2);
+    await expect(page.getByText(/The wheel shows the last reveal/)).toBeVisible();
+    const preview = page.locator(".pool-preview");
+    await preview.locator("summary").press("Enter");
+    await expect(preview.locator("li")).toHaveCount(2);
+    for (const row of await preview.locator("li").all()) await expect(row).toContainText("50.0%");
+    await shot("current-odds-en",preview);
+    await page.locator(".room-preferences select").first().selectOption("es");
+    await expect(result).toHaveAccessibleDescription(/Probabilidad en este giro: 33,3\s*%/);
+    await expect(page.getByText(/La ruleta muestra el último resultado/)).toBeVisible();
+    for (const row of await preview.locator("li").all()) await expect(row).toContainText(/50,0\s*%/);
+    await shot("committed-odds-es",result);
+    const history=state().history;
+    assert.equal(history.length,1);
+    assert(Math.abs(history[0].odds-1/3)<1e-9);
+    check("the last receipt preserves one in three while two eligible games remain after cooldown");
+  } else if (phase === "reflow") {
     await pool(4);
     await mark("deliberate text resize");
     // The WebView embeds fonts, so explicitly substitute the system fallback.

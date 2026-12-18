@@ -9,6 +9,7 @@ import { createManualRecord, type ManualGameRecord } from "../../lib/manualIdent
 import type { Collection } from "../../lib/appSchemas";
 import { MAX_BACKUP_BYTES, parseCsvRows } from "../../lib/portableSnapshot";
 import type { WorkspacePersistence } from "../../hooks/useAppPersistence";
+import { SourceDetails, ObservationTime, contentTypeLabel } from "./SourceDetails";
 import "./catalog.css";
 
 export interface CatalogPanelProps {
@@ -336,7 +337,7 @@ export const CatalogPanel = ({
             return next;
           })}>{approved.has(cover) ? l("Hide cover", "Ocultar portada") : l(`Load cover from ${new URL(cover).host}`, `Cargar portada de ${new URL(cover).host}`)}</button>
         </div>}
-        <p>{detail.contentType ? l("Content type", "Tipo de contenido") + ": " + detail.contentType : l("Content type unknown", "Tipo de contenido desconocido")}</p>
+        <p>{l("Content type", "Tipo de contenido")} · {contentTypeLabel(detail.contentType, !!spanish)}</p>
         <div className="catalog-controls">
           <label>{l("Ownership", "Propiedad")} <select value={detailAttributes.owned === undefined ? "unknown" : String(detailAttributes.owned)}
             onChange={(event) => updateAttribute(detail.id, { owned: event.target.value === "unknown" ? undefined : event.target.value === "true" })}>
@@ -378,12 +379,9 @@ export const CatalogPanel = ({
         <details><summary>{l("Source observations and provenance", "Observaciones y procedencia")}</summary>
           {detail.sourceObservations.map((observation, index) => <div className="catalog-observation" key={`${observation.source}-${index}`}>
             <strong>{displaySource(observation.source)}</strong>
-            <p>{observation.fetchedAt ? l("Fetched", "Obtenido") + ": " + observation.fetchedAt : l("Fetch date unknown", "Fecha desconocida")}</p>
-            <p>{observation.price ? `${observation.price.amount} ${observation.price.currency}` : observation.priceUsd !== undefined ? `${observation.priceUsd} USD` : l("Price unknown", "Precio desconocido")}</p>
-            <p>{observation.lengthEstimate ? `${observation.lengthEstimate.value} · ${observation.lengthEstimate.method} · ${observation.lengthEstimate.confidence}` : l("Length estimate unavailable", "Estimación de duración no disponible")}</p>
-            {!!observation.features?.length && <p>{l("Provider features", "Funciones del proveedor")}: {observation.features.join(", ")}</p>}
+            <SourceDetails item={observation} />
           </div>)}
-          {detailAttributes.updatedAt && <p>{l("User override last edited", "Última edición del usuario")}: {detailAttributes.updatedAt}</p>}
+          {detailAttributes.updatedAt && <p>{l("User override last edited", "Última edición del usuario")} · <ObservationTime value={detailAttributes.updatedAt} language={i18n.resolvedLanguage || "en"}/></p>}
         </details>
         <details><summary>{l("Link a matching identity", "Vincular una identidad coincidente")}</summary>
           {detailAttributes.linkedTo ? <p>{l("Linked to", "Vinculado a")} {detailAttributes.linkedTo} <button type="button" onClick={() => updateAttribute(detail.id, { linkedTo: undefined })}>{l("Unlink", "Desvincular")}</button></p> : <>

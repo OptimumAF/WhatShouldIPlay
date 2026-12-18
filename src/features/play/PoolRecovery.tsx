@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { defaultFilters, type AdvancedFilters } from "../../lib/appConfig";
+import { tagLabel } from "../../lib/categories";
 import { invalidRangeReason, type FilterReasonCounts } from "../../lib/selection";
 
 export interface PoolRecoveryProps {
@@ -32,7 +33,7 @@ export function PoolRecovery(props: PoolRecoveryProps) {
     playMode: [es ? "Modo de juego" : "Play mode", { playModes: [] }],
     availability: [es ? "Disponibilidad" : "Availability", { availability: "any" }],
     platform: [es ? "Plataforma" : "Platform", { platform: "any" }],
-    tag: [filters.tag, { tag: "any" }],
+    tag: [tagLabel(filters.tag, es), { tag: "any" }],
     length: [es ? "Duración total" : "Completion time", { length: "any" }],
     releaseDate: [es ? "Fecha de lanzamiento" : "Release date", { releaseFrom: "", releaseTo: "" }],
     price: [es ? "Precio" : "Price", { freeOnly: false, maxPriceUsd: defaultFilters.maxPriceUsd }],
@@ -47,7 +48,7 @@ export function PoolRecovery(props: PoolRecoveryProps) {
       <button className="ghost" onClick={props.retry}>{es ? "Reintentar" : "Retry"}</button></p>}
     {props.invalidFilterRange && invalid && <p role="alert">{es ? "Intervalo inválido" : "Invalid range"} · {reasons[invalid][0]}.{" "}
       <button className="ghost" onClick={() => change(reasons[invalid][1])}>{es ? "Quitar restricción inválida" : "Remove invalid constraint"}</button></p>}
-    {props.filterTagUnavailable && <p>{es ? "Etiqueta no disponible" : "Unavailable tag"} · {filters.tag}
+    {props.filterTagUnavailable && <p>{es ? "Etiqueta no disponible" : "Unavailable tag"} · {tagLabel(filters.tag, es)}
       <button className="ghost" onClick={() => change({tag:"any"})}>{es ? "Quitar etiqueta" : "Clear tag"}</button></p>}
     {excluded + statusExcludedCount + cooldownExcludedCount > 0 && <details open={excluded + statusExcludedCount + cooldownExcludedCount === basePoolCount}>
       <summary>{es ? "Exclusiones" : "Exclusions"} · {excluded + statusExcludedCount + cooldownExcludedCount} / {basePoolCount}</summary>

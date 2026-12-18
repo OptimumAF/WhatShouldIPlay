@@ -4,7 +4,7 @@ import {
   type PoolSourceObservation, type SourceToggleKey, type SourceWeights, type SpinHistoryItem,
 } from "./appConfig";
 import type { GameEntry } from "../types";
-import { categoriesOf, evaluateCategories, type CategoryMetadata, type GenreId, type PlayModeId } from "./categories";
+import { categoriesOf, evaluateCategories, isReadableTag, type CategoryMetadata, type GenreId, type PlayModeId } from "./categories";
 import { gameIdentity } from "./gameIdentity";
 import { isSnoozed } from "./journal";
 import { observeGameSources } from "./gameObservations";
@@ -257,7 +257,7 @@ export const deriveSelection = ({
   const invalidFilterRange = invalidReason !== undefined;
   if (invalidReason) counts[invalidReason] = pool.length;
   const availableTags = [...new Set(pool.flatMap((game) => [...(game.tags ?? []), ...(attributed(game).tags ?? [])]))]
-    .filter((tag) => tag.trim().length > 0 && !/^(?:category:|#category|\d+$)/i.test(tag)).sort((a, b) => a.localeCompare(b));
+    .filter(isReadableTag).sort((a, b) => a.localeCompare(b));
   const filterTagUnavailable = filters.tag !== "any" && !availableTags.some((tag) => tag.toLowerCase() === filters.tag.toLowerCase());
 
   // Hard ownership and platform constraints always require supporting evidence.

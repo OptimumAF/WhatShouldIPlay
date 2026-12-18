@@ -1,3 +1,4 @@
+import { tagLabel } from "../../lib/categories";
 import { Filter, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HelpTip } from "../../components/HelpTip";
@@ -66,11 +67,11 @@ export function FiltersPanel({
           <select value={filters.tag} onChange={(event) => onTagChange(event.target.value)}>
             <option value="any">{t("any")}</option>
             {filters.tag !== "any" && !availableTags.slice(0, 250).includes(filters.tag) && (
-              <option value={filters.tag}>{filters.tag}</option>
+              <option value={filters.tag}>{tagLabel(filters.tag, i18n.language.startsWith("es"))}</option>
             )}
             {availableTags.slice(0, 250).map((tag) => (
               <option key={tag} value={tag}>
-                {tag}
+                {tagLabel(tag, i18n.language.startsWith("es"))}
               </option>
             ))}
           </select>

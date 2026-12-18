@@ -74,3 +74,15 @@ export const sanitizeCategorySelection = (input: { genres?: readonly string[]; p
   playModes: normalizePlayModes(input.playModes),
   includeUnknownCategories: input.includeUnknownCategories === true,
 });
+
+/** Keep opaque legacy/provider codes out of labels without changing saved values. */
+export const isReadableTag = (value: string) =>
+  !!value.trim() && !/^(?:#?(?:category|genre|play[_ -]?mode)(?:[_:\s-]|$)|#?\d+$|(?:steam|provider):)/i.test(value.trim());
+export function tagLabel(value: string, es: boolean) {
+  if (!isReadableTag(value)) return es ? "Etiqueta sin clasificar" : "Unclassified tag";
+  const genre = genreIndex.get(token(value));
+  const mode = modeIndex.get(token(value));
+  const definition = genre ? genreDefinitions.find(item => item.id === genre) :
+    mode ? playModeDefinitions.find(item => item.id === mode) : undefined;
+  return definition ? es ? definition.es : definition.label : value;
+}

@@ -24,7 +24,8 @@ export const useModalFocusEffects = ({
     if (!showWinnerPopup) return;
     const container = winnerPopupRef.current;
     if (!container) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement : null;
     const focusable = getFocusableElements(container);
     const initialFocus = winnerPopupCloseRef.current ?? focusable[0] ?? container;
     initialFocus.focus();
@@ -40,7 +41,13 @@ export const useModalFocusEffects = ({
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      previousFocus?.focus();
+      requestAnimationFrame(() => {
+        if (document.querySelector('[role="dialog"]:not([inert])')) return;
+        const target = previousFocus?.isConnected ? previousFocus :
+          document.querySelector<HTMLElement>(".play-stage-actions button:enabled") ??
+          document.querySelector<HTMLElement>(".task-trigger.is-active");
+        target?.focus();
+      });
     };
   }, [setShowWinnerPopup, showWinnerPopup, winnerPopupCloseRef, winnerPopupRef]);
 
@@ -48,7 +55,8 @@ export const useModalFocusEffects = ({
     if (!showOnboarding) return;
     const container = onboardingCardRef.current;
     if (!container) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement : null;
     const focusable = getFocusableElements(container);
     (focusable[0] ?? container).focus();
 
@@ -63,7 +71,13 @@ export const useModalFocusEffects = ({
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      previousFocus?.focus();
+      requestAnimationFrame(() => {
+        if (document.querySelector('[role="dialog"]:not([inert])')) return;
+        const target = previousFocus?.isConnected ? previousFocus :
+          document.querySelector<HTMLElement>(".play-stage-actions button:enabled") ??
+          document.querySelector<HTMLElement>(".task-trigger.is-active");
+        target?.focus();
+      });
     };
   }, [onboardingCardRef, setShowOnboarding, showOnboarding]);
 };

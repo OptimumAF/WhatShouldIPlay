@@ -67,6 +67,7 @@ test("spins and records a winner in history", async ({ page }) => {
   const winnerName = (await winnerCard.locator("strong").textContent())?.trim();
   expect(winnerName && winnerName.length > 0).toBeTruthy();
 
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "History" }).click();
   const historyItems = page.locator(".history-list li");
   await expect(historyItems.first()).toBeVisible();

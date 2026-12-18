@@ -25,6 +25,13 @@ export interface WinnerModalProps {
   onMarkCompleted: () => void;
 }
 
+export function isSafePage(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+}
+
 export function WinnerModal({
   show,
   winner,
@@ -45,7 +52,7 @@ export function WinnerModal({
   }
 
   return (
-    <div className="winner-overlay" onClick={onClose}>
+    <div className="winner-overlay">
       <div
         ref={winnerPopupRef}
         className="winner-popup"
@@ -76,12 +83,12 @@ export function WinnerModal({
         </div>
         <p id="winner-description">{t("commitNow")}</p>
         <div className="button-row">
-          {winnerMeta.appId ? (
+          {Number.isSafeInteger(winnerMeta.appId) && (winnerMeta.appId ?? 0) > 0 ? (
             <a className="button-link" href={`https://store.steampowered.com/app/${winnerMeta.appId}/`} target="_blank" rel="noreferrer">
               {t("openSteam")}
             </a>
           ) : null}
-          {winnerMeta.url ? (
+          {winnerMeta.url && isSafePage(winnerMeta.url) ? (
             <a className="button-link ghost-link" href={winnerMeta.url} target="_blank" rel="noreferrer">
               {t("viewSource")}
             </a>

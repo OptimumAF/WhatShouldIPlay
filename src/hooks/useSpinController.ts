@@ -48,8 +48,8 @@ export const useSpinController = <TSource extends string>({
 }: UseSpinControllerInput<TSource>) => {
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
-  const [winner, setWinner] = useState<string>("");
-  const [winnerMeta, setWinnerMeta] = useState<WinnerInfo<TSource> | null>(null);
+  const [winner, setWinner] = useState<string>(initialHistory[0]?.name ?? "");
+  const [winnerMeta, setWinnerMeta] = useState<WinnerInfo<TSource> | null>(initialHistory[0] ?? null);
   const [showWinnerPopup, setShowWinnerPopup] = useState(false);
   const [winnerPulse, setWinnerPulse] = useState(0);
   const [spinHistory, setSpinHistory] = useState<SpinHistoryItem<TSource>[]>(initialHistory);
@@ -85,9 +85,7 @@ export const useSpinController = <TSource extends string>({
     onWinnerResolved?.(finalMeta.name, finalMeta);
     setWinnerPulse((current) => current + 1);
     setShowWinnerPopup(true);
-    window.setTimeout(() => {
-      setShowWinnerPopup(false);
-    }, 4200);
+
   }, [clearFallbackTimer, onWinnerResolved]);
 
   const spin = useCallback((params: {
@@ -141,6 +139,11 @@ export const useSpinController = <TSource extends string>({
     setRotation(result.nextRotation);
     setSpinning(true);
     clearFallbackTimer();
+    if (operation.durationMs === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // Keep the synchronous double-click guard until this task has finished.
+      queueMicrotask(finalizeSpin);
+      return;
+    }
     const fallbackDelay = Math.max(1200, operation.durationMs) + 450;
     fallbackTimerRef.current = window.setTimeout(() => {
       finalizeSpin();
@@ -159,6 +162,9 @@ export const useSpinController = <TSource extends string>({
 
   const clearHistory = useCallback(() => {
     setSpinHistory([]);
+    setWinner("");
+    setWinnerMeta(null);
+    setWheelSnapshot(null);
   }, []);
 
   return {

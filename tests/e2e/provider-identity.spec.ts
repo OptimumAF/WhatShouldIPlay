@@ -48,6 +48,8 @@ test("cooldown and saved history distinguish same-title Steam IDs", async ({ pag
   await expect(page.locator(".wheel-label span")).toHaveCount(2);
   for (let count = 1; count <= 2; count += 1) {
     await spinButton.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(spinButton).toBeEnabled({ timeout: 10_000 });
     await expect.poll(async () => page.evaluate(() =>
       (JSON.parse(localStorage.getItem("pickagame.spin-history.v1") ?? "[]") as unknown[]).length,

@@ -29,6 +29,8 @@ test("the pointer, winner, and history agree across repeated spins", async ({ pa
 
   for (let spin = 0; spin < 2; spin += 1) {
     await spinButton.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(spinButton).toBeEnabled({ timeout: 10_000 });
     const winnerCard = page.locator(".winner.winner-rich");
     await expect(winnerCard).toBeVisible();

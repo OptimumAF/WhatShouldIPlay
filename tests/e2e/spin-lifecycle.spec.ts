@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
       adaptiveRecommendations: false,
       cooldownSpins: 1,
       spinSpeedProfile: "rapid",
-      reducedSpinAnimation: true,
+      reducedSpinAnimation: false,
     }));
   });
   await page.goto("/");
@@ -48,6 +48,7 @@ test("pool changes during a spin do not relabel that spin or its result", async 
   const winner = (await page.locator(".winner.winner-rich strong").textContent())?.trim();
   expect(await selectedAtPointer(page)).toBe(winner);
   await expect(page.locator(".wheel-label span")).toHaveText(initialLabels);
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.locator(".history-list li")).toHaveCount(1);
   await expect(page.locator(".history-list li").first()).toContainText(winner ?? "");
@@ -66,6 +67,7 @@ test("child transitions cannot finish a spin, and duplicate completion records o
   });
   await expect(page.locator(".winner.winner-rich")).toBeVisible();
   await page.waitForTimeout(1800);
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.locator(".history-list li")).toHaveCount(1);
 });
@@ -90,6 +92,23 @@ test("synchronous repeat activation selects only once", async ({ page }) => {
   });
   expect(randomCalls).toBe(2);
   await expect(page.locator(".winner.winner-rich")).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.locator(".history-list li")).toHaveCount(1);
+});
+
+test("OS reduced motion resolves instantly and the dialog waits for dismissal", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Spin The Wheel" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible({timeout: 1100});
+  await expect(page.locator(".wheel")).toHaveCSS("transition-duration", "0s");
+  await page.getByRole("tab").first().evaluate((tab) => (tab as HTMLElement).focus());
+  await expect(page.getByRole("dialog").locator(":focus")).toHaveCount(1);
+  const choice = await page.locator("#winner-title").textContent();
+  await page.waitForTimeout(4600);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".winner-rich strong")).toHaveText(choice!);
 });

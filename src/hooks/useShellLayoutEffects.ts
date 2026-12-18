@@ -77,12 +77,6 @@ export const useShellLayoutEffects = ({
   }, [isMobileLayout, sidebarOpen]);
 
   useEffect(() => {
-    if (!showOnboarding) return;
-    const step = onboardingSteps[onboardingStep];
-    if (!step) return;
-    setActiveTab(step.focusTab);
-    if (step.focusTab === "settings") {
-      setSidebarOpen(true);
-    }
+    if (showOnboarding) setSidebarOpen(false);
   }, [onboardingStep, onboardingSteps, setActiveTab, setSidebarOpen, showOnboarding]);
 };

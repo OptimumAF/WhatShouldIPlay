@@ -282,7 +282,7 @@ const resources = {
         cooldown: "Cooldown avoids selecting games that recently won. Increase this for more variety.",
         adaptive:
           "Weighted mode can favor sources based on your explicit activity. Equal odds ignores this setting.",
-        reducedSpin: "Uses a shorter, lower-motion wheel spin while preserving fair random selection.",
+        reducedSpin: "Shows the same random choice instantly, without spinning.",
         perSourceMultipliers:
           "Higher multipliers make that source more likely in weighted mode. 1.0x is neutral.",
         suggestedMultipliers:
@@ -643,11 +643,11 @@ const resources = {
         cooldown: "El enfriamiento evita repetir ganadores recientes. Sube este valor para mas variedad.",
         adaptive:
           "Solo el modo ponderado usa tus decisiones para favorecer fuentes. No afecta a las probabilidades iguales.",
-        reducedSpin: "Usa un giro mas corto y con menos movimiento manteniendo seleccion justa.",
+        reducedSpin: "Muestra la misma selección aleatoria al instante, sin animación.",
         perSourceMultipliers:
           "Multiplicadores mas altos hacen esa fuente mas probable en modo ponderado. 1.0x es neutral.",
         suggestedMultipliers:
-          "Basado en tus decisiones de jugado/completado y ganadores recientes. Usa Aplicar pesos sugeridos.",
+          "Basado en tus decisiones de jugado/completado. Usa Aplicar pesos sugeridos.",
         advancedControls:
           "Los controles avanzados incluyen filtros, exclusiones, notificaciones y sync en nube. Expande solo cuando lo necesites.",
         steamImport:

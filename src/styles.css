@@ -1885,3 +1885,6 @@ button, .button-label { white-space: normal; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   .pane-transition, .section-transition, .settings-sidebar { animation: none; }
 }
+
+.winner-glow, .winner-burst { pointer-events: none; }
+.winner-popup, .onboarding-card { animation: none; }

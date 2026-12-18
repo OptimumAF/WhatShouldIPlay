@@ -92,7 +92,7 @@ export const useUiDerivedData = ({
   const cooldownExcludedSuffix = cooldownSpins > 0 ? t("cooldownExcludedSuffix", { count: cooldownExcludedCount }) : "";
   const exclusionSummarySuffix = `${filterExcludedSuffix}${statusExcludedSuffix}`;
   const spinProfileConfig = spinSpeedProfiles[spinSpeedProfile];
-  const effectiveSpinDurationMs = reducedSpinAnimation ? 760 : spinProfileConfig.durationMs;
+  const effectiveSpinDurationMs = reducedSpinAnimation ? 0 : spinProfileConfig.durationMs;
   const spinMotion = reducedSpinAnimation
     ? { revolutions: 2.2, jitterRatio: 0.1 }
     : {

@@ -2,15 +2,14 @@ import { Suspense, lazy, type ComponentProps } from "react";
 import { AppHeader } from "./AppHeader";
 import { UpdateBanners } from "./UpdateBanners";
 import { WorkspaceShell } from "./WorkspaceShell";
-import type { OnboardingModalProps } from "./OnboardingModal";
+import { OnboardingModal, type OnboardingModalProps } from "./OnboardingModal";
 import { ToastStack } from "./ToastStack";
-import type { WinnerModalProps } from "../play/WinnerModal";
+import { WinnerModal, type WinnerModalProps } from "../play/WinnerModal";
 import type { SettingsContentProps } from "../settings/SettingsContent";
 import { MainContentPanels, type MainContentPanelsProps } from "./MainContentPanels";
 
 const LazySettingsContent = lazy(async () => import("../settings/SettingsContent").then((module) => ({ default: module.SettingsContent })));
-const LazyOnboardingModal = lazy(async () => import("./OnboardingModal").then((module) => ({ default: module.OnboardingModal })));
-const LazyWinnerModal = lazy(async () => import("../play/WinnerModal").then((module) => ({ default: module.WinnerModal })));
+
 
 interface ScreenReaderAnnouncement {
   id: string | number;
@@ -46,8 +45,10 @@ export function AppShellView({
   screenReaderPolite,
   screenReaderAssertive,
 }: AppShellViewProps) {
+  const modalOpen = winnerModalProps.show || onboardingModalProps.show;
   return (
     <main className="layout">
+      <div style={{ display: "contents" }} inert={modalOpen}>
       <div style={{display: "contents"}} inert={workspaceShellProps.settingsSheetMode}>
       <a className="skip-link" href="#main-content">
         {skipToMainLabel}
@@ -72,17 +73,11 @@ export function AppShellView({
         }
         mainContent={<MainContentPanels {...mainContentProps} />}
       />
-      {onboardingModalProps.show ? (
-        <Suspense fallback={null}>
-          <LazyOnboardingModal {...onboardingModalProps} />
-        </Suspense>
-      ) : null}
+
       <div inert={workspaceShellProps.settingsSheetMode} style={{display: "contents"}}><ToastStack {...toastStackProps} /></div>
-      {winnerModalProps.show ? (
-        <Suspense fallback={null}>
-          <LazyWinnerModal {...winnerModalProps} />
-        </Suspense>
-      ) : null}
+      </div>
+      <OnboardingModal {...onboardingModalProps} />
+      <WinnerModal {...winnerModalProps} />
     </main>
   );
 }

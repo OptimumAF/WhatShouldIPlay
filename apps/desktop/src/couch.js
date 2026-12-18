@@ -55,6 +55,7 @@ window.__wsipCouchCleanup?.();
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       if (!event.repeat) back();
       return;
     }
@@ -68,7 +69,7 @@ window.__wsipCouchCleanup?.();
     }
   }
   document.addEventListener('keydown', keyboard, true);
-  requestAnimationFrame(chooseInitial);
+  const initialFrame = requestAnimationFrame(chooseInitial);
 
   let frame;
   let previous = null;
@@ -131,6 +132,7 @@ window.__wsipCouchCleanup?.();
   frame = requestAnimationFrame(poll);
   window.__wsipCouchCleanup = () => {
     document.removeEventListener('keydown', keyboard, true);
+    cancelAnimationFrame(initialFrame);
     cancelAnimationFrame(frame);
     delete window.__wsipCouchCleanup;
   };

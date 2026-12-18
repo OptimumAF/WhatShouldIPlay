@@ -1,6 +1,6 @@
 # WhatShouldIPlay Desktop (Dioxus)
 
-The native app has Tonight, Library, Journal and Settings workspaces. Load online trend sources, import Steam game IDs using session credentials, add manual titles, filter the pool, choose a game, review history, and manage local settings profiles.
+The native app has Tonight, Library, Journal and Settings workspaces. Load online trend sources, preview Steam JSON/CSV/portable imports or use session-only credentials, add and edit manual titles, filter the pool, choose a game, review outcomes and manage named local settings profiles and collections. Tonight filters and Library browsing filters are independent until you explicitly transfer the latter.
 
 ## Local scans
 
@@ -11,15 +11,19 @@ The desktop scanner is user-initiated. Library includes editable, approved roots
 - `folder|<absolute game library folder>` lists weak folder-name candidates. Launcher-specific prefixes `epic-folder`, `gog`, `ubisoft` and `xbox` retain launcher evidence.
 - Build with `--features deep-shortcut-scan` for explicit `shortcuts|<absolute folder>` candidates.
 
-Scans are limited to 32 roots, 4096 entries and 512 KiB per manifest. Linked or reparse entries are skipped. A missing root does not stop valid roots. Reviews start with only corroborated Steam manifest-and-directory candidates selected. Scan data is session-local. Approved paths remain on the machine and are saved locally for the next scan. There is no automatic launcher execution.
+Scans are limited to 32 roots, 4096 entries and 512 KiB per manifest. Linked or reparse entries are skipped. A missing root does not stop valid roots. Reviews display at most 100 rows per page and report the selected count across pages. They start with only corroborated Steam manifest-and-directory candidates selected. Weak candidates require your confirmation. Scan data is session-local. Approved paths remain on the machine and are saved locally for the next scan. There is no automatic launcher execution.
 
 ## State and backup
 
-The per-user local application data directory contains `WhatShouldIPlay/desktop-state.v4.json` and a previous-good backup. Prior version files remain in place during migration. Recovery and retry UI preserve the previous file and session edits. Local state includes durable manual and Steam observations, settings, profiles, category overrides, exact status IDs and bounded history.
+The per-user local application data directory contains `WhatShouldIPlay/desktop-state.v4.json` and a previous-good backup. Prior version files remain in place during migration. Recovery and retry UI preserve the previous file and session edits. Local state includes durable manual and Steam observations, settings, profiles, category and metadata overrides, exact status IDs, collections, journal entries, learning reset time and bounded history. The journal records a chosen game separately from started, played, completed and explicit feedback. A failure to write the previous-good backup leaves the primary intact. The app offers retry and retains current session edits.
 
-Settings provides portable JSON and CSV import, preview merge/replacement, JSON export and undo. Supported portable fields include manual IDs, Steam game IDs, source/rule/filter settings, profiles, category classifications, status and history. Machine paths, scan IDs, Steam account credentials and other unsupported client fields do not cross the boundary.
+Settings provides portable JSON and CSV import, preview merge/replacement, JSON export and undo. Supported portable fields include manual IDs, Steam game IDs, source/rule/filter settings, profiles, explicit identity links, category and availability classifications, metadata overrides, collections, journal, status and history. Machine paths, scan IDs, Steam account credentials and other unsupported client fields do not cross the boundary.
 
 For isolated local testing, set absolute `WSIP_DATA_DIR` and, on Windows, `WEBVIEW2_USER_DATA_FOLDER` for the test process. Use a fresh dedicated directory, and clear the process-local overrides afterward. The application does not initiate a scan or online load at startup.
+
+## Online observations and artwork
+
+Load online sources from Settings. The source cards show reported freshness, observation and attempt times, retained in-session observations and bundled fallback data. The committed bundled snapshot is available when the online shared feed fails. Source evidence and installation/ownership remain distinct. Details show provenance, unknown fields and any user overrides. Loading a remote cover requires an explicit click in Game details.
 
 ## Couch mode
 
@@ -32,6 +36,8 @@ Use the pinned Rust toolchain in this directory.
 ```bash
 cargo run --locked
 cargo test --locked
+node --test tests/couch-input.test.mjs
+cargo check --locked --features deep-shortcut-scan
 cargo build --release --locked
 ```
 

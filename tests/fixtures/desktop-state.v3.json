@@ -1,0 +1,37 @@
+{
+  "version": 3,
+  "state": {
+    "manual_records": [
+      {
+        "id": "manual:legacy-1",
+        "name": "North Fixture"
+      },
+      {
+        "id": "manual:legacy-2",
+        "name": "East Fixture"
+      },
+      {
+        "id": "manual:legacy-3",
+        "name": "West Fixture"
+      }
+    ],
+    "history": [
+      {
+        "id": "manual:legacy-1",
+        "name": "North Fixture",
+        "display_name": "North Fixture",
+        "sources": "Manual library",
+        "source_ids": [
+          "manual"
+        ],
+        "odds": 0.3333333333333333
+      }
+    ],
+    "played_ids": [
+      "manual:legacy-1"
+    ],
+    "completed_ids": [
+      "manual:legacy-2"
+    ]
+  }
+}

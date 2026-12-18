@@ -1130,6 +1130,34 @@ mod tests {
     }
 
     #[test]
+    fn historical_writer_receipt_survives_v4_save_and_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("desktop-state.v4.json");
+        let old = directory.path().join("desktop-state.v3.json");
+        let bytes = include_bytes!("../../../tests/fixtures/desktop-state.v3.json");
+        std::fs::write(&old, bytes).unwrap();
+        let load = || {
+            load_desktop_state_at(
+                &path,
+                &directory.path().join("desktop-state.v2.json"),
+                &directory.path().join("manual-games.v1.json"),
+            )
+            .unwrap()
+        };
+        let mut migrated = load();
+        assert_eq!(migrated.manual_records.len(), 3);
+        assert_eq!(migrated.played_ids, ["manual:legacy-1"]);
+        assert_eq!(migrated.completed_ids, ["manual:legacy-2"]);
+        assert_eq!(migrated.history.len(), 1);
+        assert_eq!(migrated.history[0].name, "North Fixture");
+        assert_eq!(migrated.history[0].odds, 1.0 / 3.0);
+        migrated.settings.theme = "high-contrast".into();
+        save_desktop_state_at(&path, &migrated).unwrap();
+        assert_eq!(load(), migrated);
+        assert_eq!(std::fs::read(&old).unwrap(), bytes);
+    }
+
+    #[test]
     fn version_three_migrates_and_complete_settings_restart_with_no_account_credentials() {
         use crate::{LocalSettings, SteamImportRecord, UiLang};
         let directory = tempfile::tempdir().unwrap();

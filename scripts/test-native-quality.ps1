@@ -46,6 +46,11 @@ public static class WsipNativeQualityWindow {
 function New-Workspace([string]$Case,[int]$Count){
     $dir=Join-Path $root "$Case-state"
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    if($Case -eq 'fresh'){return $dir}
+    if($Case -eq 'legacy'){
+        Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/desktop-state.v3.json') -Destination $dir
+        return $dir
+    }
     $settings=@{ui_lang='en';theme='dark';include_steamcharts=$false;include_steamdb=$false;include_twitch=$false;include_itchio=$false;include_steam_import=$false;include_manual=$true;include_scanned=$false;weighted_mode=$false;adaptive_recommendations=$false;cooldown_spins=0;reduced_spin_animation=$true}
     $records=@();$attributes=@{};$profiles=@();$collections=@()
     if($Case -eq 'draw-odds'){$settings.cooldown_spins=1}
@@ -123,7 +128,6 @@ function New-Workspace([string]$Case,[int]$Count){
         category_overrides=$attributes;collections=$collections
     }}
     if($profiles.Count -gt 0){$state.state.active_profile_id=$profiles[0].id}
-    if($Case -eq 'legacy'){$state.version=3}
     $state | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $dir "desktop-state.v$($state.version).json") -Encoding utf8NoBOM
     return $dir
 }
@@ -181,15 +185,17 @@ if($Only -eq 'portable'){
     $replacement=Join-Path $root 'preserved-replacement.exe'
     Copy-Item -LiteralPath $package -Destination $Exe
     Invoke-Case 'empty' (New-Workspace 'fresh' 0) 412 760
-    $workspace=New-Workspace 'legacy' 4
-    $legacy=Join-Path $workspace 'desktop-state.v3.json'
+    $oldWorkspace=New-Workspace 'legacy' 3
+    $legacy=Join-Path $oldWorkspace 'desktop-state.v3.json'
     $before=(Get-FileHash -LiteralPath $legacy).Hash
+    Invoke-Case 'legacy-upgrade' $oldWorkspace 1224 880
+    if($before -ne (Get-FileHash -LiteralPath $legacy).Hash){throw 'Legacy store changed.'}
+    $workspace=New-Workspace 'journey' 4
     Invoke-Case 'journey' $workspace 412 760
     if($report.phases.Where({$_.exitCode -ne 0 -or !$_.closed}).Count){throw 'Fresh launch or migration failed.'}
     $primary=Join-Path $workspace 'desktop-state.v4.json'
     $saved=Get-Content -LiteralPath $primary -Raw | ConvertFrom-Json
-    if($saved.version -ne 4 -or $saved.state.manual_records.Count -ne 4 -or $saved.state.history.Count -ne 3 -or
-       $before -ne (Get-FileHash -LiteralPath $legacy).Hash){throw 'Migration failed or modified the legacy store.'}
+    if($saved.version -ne 4 -or $saved.state.manual_records.Count -ne 4 -or $saved.state.history.Count -ne 3){throw 'Workspace preparation failed.'}
     $backup=Join-Path $root 'protected-state'
     New-Item -ItemType Directory -Path $backup | Out-Null
     Copy-Item -LiteralPath $primary -Destination $backup

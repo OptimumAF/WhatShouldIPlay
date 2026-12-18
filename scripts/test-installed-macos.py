@@ -187,7 +187,7 @@ def verify_state(path, fixture, version):
     require(len(actual_state["history"]) == len(expected["history"]), "Saved receipt count changed")
     for actual_receipt, expected_receipt in zip(actual_state["history"], expected["history"]):
         require(all(actual_receipt.get(key) == value for key, value in expected_receipt.items()), "Saved receipt changed")
-    require(all(actual_state["settings"].get(key) == value for key, value in expected["settings"].items()),
+    require(all(actual_state["settings"].get(key) == value for key, value in expected.get("settings", {}).items()),
             "Saved settings changed")
     return sha256(path)
 
@@ -283,8 +283,8 @@ def rehearse(root, package, manifest, archive_plist, report):
 
     legacy = root / "data" / "legacy"
     legacy.mkdir()
-    fixture = synthetic_state(3)
-    write_json(legacy / LEGACY, fixture)
+    shutil.copy2(Path(__file__).resolve().parents[1] / "tests" / "fixtures" / LEGACY, legacy / LEGACY)
+    fixture = json.loads((legacy / LEGACY).read_text(encoding="utf-8"))
     shutil.copy2(legacy / LEGACY, protected / LEGACY)
     legacy_hash = sha256(legacy / LEGACY)
     replaced = archive / "replaced"

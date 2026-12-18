@@ -14,7 +14,7 @@ const endpoint = process.env.WSIP_NATIVE_QUALITY_CDP;
 const stateDir = process.env.WSIP_DATA_DIR;
 if (!root?.startsWith("D:\\") || !stateDir?.startsWith(root + "\\") ||
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint ?? "") ||
-    !["journey", "restart", "rollback", "draw-odds", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
+    !["journey", "restart", "rollback", "legacy-upgrade", "draw-odds", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
   throw Error("Run the synthetic Windows native quality PowerShell harness.");
 }
 const report = { phase, hardware: { cpu: cpus()[0]?.model, logicalProcessors: cpus().length, memoryBytes: totalmem(), platform: platform(), release: release() },
@@ -152,7 +152,26 @@ try {
     }).observe({type:"layout-shift",buffered:true});
   });
   report.webView = { version: browser.version(), url: page.url(), title: await page.title(), viewport: await pageState("initial") };
-  if (phase === "draw-odds") {
+  if (phase === "legacy-upgrade") {
+    const receipt = page.getByRole("region", {name: "Chosen game result"});
+    await expect(receipt).toHaveAccessibleDescription(/North Fixture.*33\.3%/);
+    await page.getByLabel("Theme").selectOption("high-contrast");
+    await expect.poll(() => existsSync(join(stateDir, "desktop-state.v4.json"))).toBe(true);
+    await expect.poll(() => state().settings.theme).toBe("high-contrast");
+    const original = JSON.parse(readFileSync(join(stateDir, "desktop-state.v3.json"), "utf8")).state;
+    const saved = state();
+    for (const field of ["manual_records", "played_ids", "completed_ids"]) {
+      assert.deepEqual(saved[field], original[field], field);
+    }
+    assert.equal(saved.history.length, original.history.length);
+    for (const [field, value] of Object.entries(original.history[0])) {
+      assert.deepEqual(saved.history[0][field], value, field);
+    }
+    await shot("legacy-receipt", receipt);
+    await nav("Library").click();
+    for (const {name} of original.manual_records) await expect(page.getByText(name, {exact:true}).first()).toBeVisible();
+    check("Historical v3 writer to v4 settings save preserves records, receipt and statuses");
+  } else if (phase === "draw-odds") {
     await pool(3);
     const pick = button("Instant pick");
     await pick.press("Enter");

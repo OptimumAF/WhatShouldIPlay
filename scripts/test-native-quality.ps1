@@ -3,7 +3,7 @@ param(
     [string]$Revision=(git rev-parse HEAD),
     [ValidateSet('all','portable','draw-odds','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
     [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
-    [ValidateRange(1024,65535)][int]$Port=9431
+    [ValidateScript({$_ -eq 0 -or ($_ -ge 1024 -and $_ -le 65535)})][int]$Port=0
 )
 $ErrorActionPreference='Stop'
 $env:TEMP='D:\Dev\_Temp'; $env:TMP=$env:TEMP
@@ -17,6 +17,7 @@ if(!$repo.StartsWith('D:\',[StringComparison]::OrdinalIgnoreCase) -or !$Exe.Star
 }
 if(!(Test-Path -LiteralPath (Join-Path $repo 'node_modules\playwright'))){throw 'Run npm ci in this worktree first.'}
 function Test-LocalPort {
+    if(!$Port){return $false}
     $listener=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,$Port)
     try {$listener.Server.ExclusiveAddressUse=$true;$listener.Start();return $false}
     catch [System.Net.Sockets.SocketException] {
@@ -146,16 +147,43 @@ function Invoke-Case([string]$Case,[string]$State,[int]$Width,[int]$Height){
         $p=Start-Process -FilePath $Exe -WorkingDirectory $root -WindowStyle Hidden -PassThru
         $phase.pid=$p.Id
         $ready=$false
-        for($i=0;$i -lt 40;$i++){
-            try{$ready=([bool](Invoke-RestMethod -Uri "$($env:WSIP_NATIVE_QUALITY_CDP)/json/version" -NoProxy -TimeoutSec 1));if($ready){break}}catch{Start-Sleep -Milliseconds 500}
+        # A new WebView profile owns each ephemeral endpoint. Never discover
+        # targets by enumerating other running browsers or other profile paths.
+        $portFile=Join-Path $env:WEBVIEW2_USER_DATA_FOLDER 'EBWebView\DevToolsActivePort'
+        $endpointPort=$Port
+        $probeError=$null
+        $timer=[System.Diagnostics.Stopwatch]::StartNew()
+        while($timer.Elapsed.TotalSeconds -lt 45){
             if($p.HasExited){throw "Native app exited before isolated WebView was available."}
+            if(!$endpointPort -and (Test-Path -LiteralPath $portFile)){
+                $assigned=Get-Content -LiteralPath $portFile -First 1 -ErrorAction SilentlyContinue
+                if($assigned -match '^\d{4,5}$' -and [int]$assigned -ge 1024 -and [int]$assigned -le 65535){$endpointPort=[int]$assigned}
+            }
+            if($endpointPort){
+                $phase.port=$endpointPort
+                $env:WSIP_NATIVE_QUALITY_CDP="http://127.0.0.1:$endpointPort"
+                try{
+                    $version=Invoke-RestMethod -Uri "$($env:WSIP_NATIVE_QUALITY_CDP)/json/version" -NoProxy -TimeoutSec 2
+                    if($version.webSocketDebuggerUrl){
+                        # The browser process can answer before a native page exists.
+                        $pages=Invoke-RestMethod -Uri "$($env:WSIP_NATIVE_QUALITY_CDP)/json/list" -NoProxy -TimeoutSec 2
+                        $native=@($pages | Where-Object {$_.type -eq 'page' -and $_.url -match '^https?://dioxus\.(index\.html|localhost)/'})
+                        if($native.Count -eq 1){$ready=$true;break}
+                        $probeError="Native page count $($native.Count)"
+                    }else{$probeError='Missing browser endpoint'}
+                }catch{$probeError=$_.Exception.GetType().Name}
+            }
+            Start-Sleep -Milliseconds 250
         }
+        $phase.endpointWaitMs=$timer.ElapsedMilliseconds
         if(!$ready){
             $p.Refresh()
+            $phase.endpointPublished=Test-Path -LiteralPath $portFile
+            $phase.lastProbeError=$probeError
             $phase.windowTitle=$p.MainWindowTitle
             $phase.hasWindow=[bool]$p.MainWindowHandle
             $phase.hasRuntimeProfile=Test-Path -LiteralPath (Join-Path $env:WEBVIEW2_USER_DATA_FOLDER 'EBWebView')
-            throw "Native WebView endpoint unavailable. Window: $($phase.windowTitle). Runtime profile: $($phase.hasRuntimeProfile)."
+            throw "Native WebView endpoint unavailable. Window: $($phase.windowTitle). Runtime profile: $($phase.hasRuntimeProfile). Published: $($phase.endpointPublished). Probe: $probeError."
         }
         $p.Refresh()
         if(!$p.MainWindowHandle){throw 'Native app window handle unavailable.'}

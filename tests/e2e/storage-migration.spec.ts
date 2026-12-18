@@ -40,8 +40,22 @@ test("sanitizes legacy localStorage settings into stable defaults", async ({ pag
   );
 
   await page.goto("/");
-  await page.getByRole("tab", { name: "Settings" }).click();
-  await page.locator(".settings-section-switcher").getByRole("tab", { name: "Rules" }).click();
+  // Verify migration independently of routing and the visible control values.
+  await expect.poll(() => page.evaluate((key) => {
+    const saved = JSON.parse(localStorage.getItem("pickagame.workspace.v2") ?? "null");
+    return saved?.values?.[key];
+  }, SETTINGS_KEY)).toMatchObject({
+    spinSpeedProfile: "balanced", cooldownSpins: 20, reducedSpinAnimation: false,
+  });
+  const settings = page.getByRole("tab", { name: "Settings", exact: true });
+  await settings.click();
+  await expect(settings).toHaveAttribute("aria-selected", "true");
+  const rules = page.locator(".settings-section-switcher").getByRole("tab", { name: "Rules" });
+  await expect(rules).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await rules.click();
+  await expect(rules).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "Rules" })).toBeVisible();
 
   await expect(page.getByLabel("Spin Speed Profile")).toHaveValue("balanced");
   await expect(page.getByLabel("Cooldown spins")).toHaveValue("20");

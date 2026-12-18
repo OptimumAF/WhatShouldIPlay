@@ -111,6 +111,18 @@ jobs:
 
           npx -y @axe-core/cli@4.10.2 http://127.0.0.1:4173 --chromedriver-path "$CHROMEDRIVER_TEST_PATH" --exit
 
+      - name: Preserve failing browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-failure-chromium-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            test-results/**/test-failed-*.png
+            test-results/**/error-context.md
+            test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7
+
   cross-browser:
     strategy:
       fail-fast: false
@@ -144,3 +156,15 @@ jobs:
           manual-identity.spec.ts storage-migration.spec.ts
           catalog.spec.ts journal.spec.ts localization.spec.ts starter.spec.ts
           ${{ matrix.browser == 'webkit' && 'service-worker-cache.spec.ts' || '' }}
+
+      - name: Preserve failing browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-failure-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            test-results/**/test-failed-*.png
+            test-results/**/error-context.md
+            test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7

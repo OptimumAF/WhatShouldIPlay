@@ -41,6 +41,29 @@ struct ScanRoot {
     path: PathBuf,
 }
 
+#[cfg(windows)]
+fn local_volume(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    use windows_sys::Win32::{
+        Storage::FileSystem::GetDriveTypeW, System::WindowsProgramming::DRIVE_REMOTE,
+    };
+    let drive = match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => drive,
+            _ => return false,
+        },
+        _ => return false,
+    };
+    let root = [u16::from(drive), b':' as u16, b'\\' as u16, 0];
+    // This queries the OS drive type without enumerating or opening its contents.
+    unsafe { GetDriveTypeW(root.as_ptr()) != DRIVE_REMOTE }
+}
+
+#[cfg(not(windows))]
+fn local_volume(_path: &Path) -> bool {
+    true
+}
+
 fn parse_roots(text: &str) -> Result<Vec<ScanRoot>, &'static str> {
     let mut roots = Vec::new();
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
@@ -67,6 +90,9 @@ fn parse_roots(text: &str) -> Result<Vec<ScanRoot>, &'static str> {
                 .any(|part| matches!(part, std::path::Component::ParentDir))
         {
             return Err("Scan roots must be specific absolute folders without parent traversal.");
+        }
+        if !local_volume(&path) {
+            return Err("Windows scan roots must be local drive folders.");
         }
         if roots.len() == MAX_ROOTS {
             return Err("Too many scan roots (maximum 32).");
@@ -151,9 +177,106 @@ impl Progress {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RootOutcome {
+    Checked,
+    Missing,
+    AccessDenied,
+    Linked,
+    NotDirectory,
+    NonLocal,
+    IoFailure,
+    LimitReached,
+    Canceled,
+}
+impl RootOutcome {
+    fn label(self, lang: UiLang) -> &'static str {
+        match self {
+            Self::Checked => tr(lang, "Checked", "Comprobada"),
+            Self::Missing => tr(lang, "Missing folder", "Carpeta ausente"),
+            Self::AccessDenied => tr(lang, "Access denied", "Acceso denegado"),
+            Self::Linked => tr(
+                lang,
+                "Linked or reparse folder skipped",
+                "Carpeta vinculada omitida",
+            ),
+            Self::NotDirectory => tr(lang, "Not a directory", "No es una carpeta"),
+            Self::NonLocal => tr(lang, "Nonlocal drive skipped", "Unidad no local omitida"),
+            Self::IoFailure => tr(lang, "Folder read failed", "Falló la lectura de la carpeta"),
+            Self::LimitReached => tr(lang, "Entry limit reached", "Límite de entradas alcanzado"),
+            Self::Canceled => tr(lang, "Canceled", "Cancelado"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum EntryIssue {
+    Io,
+    Linked,
+    NonLocal,
+    Oversized,
+    InvalidUtf8,
+    InvalidManifest,
+    InvalidId,
+    InvalidTitle,
+}
+impl EntryIssue {
+    fn label(self, lang: UiLang) -> &'static str {
+        match self {
+            Self::Io => tr(lang, "Read failed", "Falló la lectura"),
+            Self::Linked => tr(lang, "Linked or reparse entry", "Entrada vinculada"),
+            Self::NonLocal => tr(
+                lang,
+                "Nonlocal drive changed during scan",
+                "La unidad cambió a una unidad no local",
+            ),
+            Self::Oversized => tr(
+                lang,
+                "Manifest exceeds 512 KiB",
+                "El manifiesto supera 512 KiB",
+            ),
+            Self::InvalidUtf8 => tr(lang, "Invalid UTF-8 manifest", "Manifiesto UTF-8 inválido"),
+            Self::InvalidManifest => tr(lang, "Malformed manifest", "Manifiesto mal formado"),
+            Self::InvalidId => tr(
+                lang,
+                "Invalid or mismatched game ID",
+                "ID de juego inválido o no coincidente",
+            ),
+            Self::InvalidTitle => tr(lang, "Invalid game title", "Título del juego inválido"),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct RootSummary {
+    number: usize,
+    kind: RootKind,
+    outcome: RootOutcome,
+    visited: usize,
+    observations: usize,
+    issues: BTreeMap<EntryIssue, usize>,
+}
+
+impl RootKind {
+    fn label(self, lang: UiLang) -> &'static str {
+        match self {
+            Self::Steam => "Steam",
+            Self::Epic => "Epic",
+            Self::Folders(LauncherId::Steam) => "Steam",
+            Self::Folders(LauncherId::Epic) => "Epic",
+            Self::Folders(LauncherId::Gog) => "GOG",
+            Self::Folders(LauncherId::Ubisoft) => "Ubisoft",
+            Self::Folders(LauncherId::Xbox) => "Xbox",
+            Self::Folders(LauncherId::Generic) => tr(lang, "Game folders", "Carpetas de juegos"),
+            #[cfg(feature = "deep-shortcut-scan")]
+            Self::Shortcuts => tr(lang, "Shortcuts", "Accesos directos"),
+        }
+    }
+}
 #[derive(Clone, Debug, Default)]
 struct ScanReport {
     candidates: Vec<ScanCandidate>,
+    roots: Vec<RootSummary>,
     skipped_roots: usize,
     skipped_entries: usize,
     limited: bool,
@@ -166,6 +289,7 @@ enum ScanMessage {
     InvalidRoot(&'static str),
     WorkerFailed,
     Canceled,
+    CancelRequested,
     Reviewing,
     Progress {
         roots: usize,
@@ -185,10 +309,12 @@ impl ScanMessage {
                 "Scan roots must be specific absolute folders without parent traversal." => tr(lang,error,"Las carpetas deben ser específicas y absolutas, sin recorridos a carpetas superiores.").into(),
                 "Too many scan roots (maximum 32)." => tr(lang,error,"Demasiadas carpetas (máximo 32).").into(),
                 "Choose at least one scan root." => tr(lang,error,"Elige al menos una carpeta.").into(),
+                "Windows scan roots must be local drive folders." => tr(lang,error,"Las carpetas de escaneo de Windows deben estar en unidades locales.").into(),
                 _ => tr(lang,"Invalid scan roots.","Carpetas inválidas.").into(),
             },
             Self::WorkerFailed => tr(lang,"Unable to start scan worker.","No se pudo iniciar el escaneo.").into(),
             Self::Canceled => tr(lang,"Scan canceled. The existing library is unchanged.","Escaneo cancelado. La biblioteca existente no cambió.").into(),
+            Self::CancelRequested => tr(lang,"Cancellation requested. Waiting for the current filesystem operation.","Cancelación solicitada. Esperando la operación del sistema de archivos actual.").into(),
             Self::Reviewing => tr(lang,"Review the results before applying.","Revisa los resultados antes de aplicarlos.").into(),
             Self::Progress { roots,entries } => format!("{} {} · {} {}",roots,tr(lang,"roots checked","carpetas comprobadas"),entries,tr(lang,"entries visited","entradas visitadas")),
             Self::Interrupted => tr(lang,"Scan interrupted. The existing library is unchanged.","Escaneo interrumpido. La biblioteca existente no cambió.").into(),
@@ -230,25 +356,82 @@ fn linked(metadata: &fs::Metadata) -> bool {
     }
 }
 
-fn approved_directory(path: &Path) -> bool {
-    path.ancestors().all(|component| {
-        fs::symlink_metadata(component)
-            .is_ok_and(|metadata| metadata.is_dir() && !linked(&metadata))
-    })
+fn root_io_issue(error: io::Error) -> RootOutcome {
+    match error.kind() {
+        io::ErrorKind::NotFound => RootOutcome::Missing,
+        io::ErrorKind::PermissionDenied => RootOutcome::AccessDenied,
+        _ => RootOutcome::IoFailure,
+    }
 }
 
-fn read_manifest(path: &Path) -> io::Result<String> {
-    let mut bytes = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_MANIFEST_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_MANIFEST_BYTES {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "manifest exceeds scan size limit",
-        ));
+fn directory_issue(path: &Path) -> Result<(), RootOutcome> {
+    if !local_volume(path) {
+        return Err(RootOutcome::NonLocal);
     }
-    String::from_utf8(bytes).map_err(io::Error::other)
+    // Visit parents before their descendants. A linked ancestor must never be
+    // followed even to check the metadata of a descendant.
+    for component in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        if !component.has_root() {
+            continue;
+        }
+        let metadata = fs::symlink_metadata(component).map_err(root_io_issue)?;
+        if linked(&metadata) {
+            return Err(RootOutcome::Linked);
+        }
+        if !metadata.is_dir() {
+            return Err(RootOutcome::NotDirectory);
+        }
+    }
+    Ok(())
+}
+
+fn approved_directory(path: &Path) -> bool {
+    directory_issue(path).is_ok()
+}
+
+fn read_manifest(path: &Path) -> Result<String, EntryIssue> {
+    let parent = path.parent().ok_or(EntryIssue::Io)?;
+    directory_issue(parent).map_err(|issue| match issue {
+        RootOutcome::Linked => EntryIssue::Linked,
+        RootOutcome::NonLocal => EntryIssue::NonLocal,
+        _ => EntryIssue::Io,
+    })?;
+    let initial = fs::symlink_metadata(path).map_err(|_| EntryIssue::Io)?;
+    if linked(&initial) {
+        return Err(EntryIssue::Linked);
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path).map_err(|_| EntryIssue::Io)?;
+    let metadata = file.metadata().map_err(|_| EntryIssue::Io)?;
+    if linked(&metadata) {
+        return Err(EntryIssue::Linked);
+    }
+    if !metadata.is_file() {
+        return Err(EntryIssue::Io);
+    }
+    if metadata.len() > MAX_MANIFEST_BYTES {
+        return Err(EntryIssue::Oversized);
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_MANIFEST_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| EntryIssue::Io)?;
+    if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err(EntryIssue::Oversized);
+    }
+    String::from_utf8(bytes).map_err(|_| EntryIssue::InvalidUtf8)
 }
 
 fn display_candidate(
@@ -256,12 +439,12 @@ fn display_candidate(
     name: &str,
     launcher: LauncherId,
     kind: ScanEvidenceKind,
-) -> Option<ScanCandidate> {
+) -> Result<ScanCandidate, EntryIssue> {
     let name = normalize_name(name);
     if name.is_empty() || name.chars().count() > 512 {
-        return None;
+        return Err(EntryIssue::InvalidTitle);
     }
-    Some(ScanCandidate {
+    Ok(ScanCandidate {
         name,
         stable_id: Some(stable_id),
         evidence: vec![ScanEvidence { launcher, kind }],
@@ -281,29 +464,38 @@ fn steam_candidate(
     appid_regex: &Regex,
     name_regex: &Regex,
     install_regex: &Regex,
-) -> Option<ScanCandidate> {
+) -> Result<ScanCandidate, EntryIssue> {
     let app_id = path
-        .file_name()?
-        .to_str()?
-        .strip_prefix("appmanifest_")?
-        .strip_suffix(".acf")?
-        .parse::<u64>()
-        .ok()?;
-    let text = read_manifest(path).ok()?;
-    let declared_id = appid_regex
-        .captures(&text)?
-        .get(1)?
-        .as_str()
-        .parse::<u64>()
-        .ok()?;
-    if app_id == 0 || app_id != declared_id {
-        return None;
+        .file_name()
+        .and_then(|value| value.to_str())
+        .and_then(|value| value.strip_prefix("appmanifest_"))
+        .and_then(|value| value.strip_suffix(".acf"))
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|id| *id > 0)
+        .ok_or(EntryIssue::InvalidId)?;
+    let text = read_manifest(path)?;
+    let mut declarations = appid_regex.captures_iter(&text);
+    let declared_id = declarations
+        .next()
+        .and_then(|capture| capture.get(1))
+        .and_then(|value| value.as_str().parse::<u32>().ok())
+        .ok_or(EntryIssue::InvalidId)?;
+    if app_id != declared_id || declarations.next().is_some() {
+        return Err(EntryIssue::InvalidId);
     }
-    let name = name_regex.captures(&text)?.get(1)?.as_str();
-    let install = install_regex
+    let name = name_regex
         .captures(&text)
+        .and_then(|value| value.get(1))
+        .ok_or(EntryIssue::InvalidManifest)?
+        .as_str();
+    let mut install_declarations = install_regex.captures_iter(&text);
+    let install = install_declarations
+        .next()
         .and_then(|captures| captures.get(1))
         .map(|value| value.as_str());
+    if install_declarations.next().is_some() {
+        return Err(EntryIssue::InvalidManifest);
+    }
     let install_path = install
         .filter(|folder| {
             !folder.is_empty()
@@ -320,20 +512,27 @@ fn steam_candidate(
     )
 }
 
-fn epic_candidate(path: &Path) -> Option<ScanCandidate> {
-    let json: Value = serde_json::from_str(&read_manifest(path).ok()?).ok()?;
-    let id = json.get("AppName")?.as_str()?;
+fn epic_candidate(path: &Path) -> Result<ScanCandidate, EntryIssue> {
+    let json: Value =
+        serde_json::from_str(&read_manifest(path)?).map_err(|_| EntryIssue::InvalidManifest)?;
+    let id = json
+        .get("AppName")
+        .and_then(Value::as_str)
+        .ok_or(EntryIssue::InvalidId)?;
     if id.is_empty()
         || id.len() > 256
         || !id
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
     {
-        return None;
+        return Err(EntryIssue::InvalidId);
     }
-    let name = json.get("DisplayName")?.as_str()?;
-    // The manifest path remains unverified here. Do not traverse another root
-    // declared inside a launcher file without explicit user approval.
+    let name = json
+        .get("DisplayName")
+        .and_then(Value::as_str)
+        .ok_or(EntryIssue::InvalidTitle)?;
+    // Do not traverse another root declared inside a launcher file without
+    // explicit user approval.
     display_candidate(
         format!("epic:{id}"),
         name,
@@ -375,94 +574,122 @@ fn run_scan(roots: &[ScanRoot], progress: &Progress) -> ScanReport {
     let appid = Regex::new(r#""appid"\s+"([0-9]+)""#).unwrap();
     let name = Regex::new(r#""name"\s+"([^"]+)""#).unwrap();
     let install = Regex::new(r#""installdir"\s+"([^"]+)""#).unwrap();
-    for root in roots {
-        if progress.canceled.load(Ordering::Relaxed)
-            || progress.visited.load(Ordering::Relaxed) >= MAX_ENTRIES
-        {
-            break;
-        }
-        if !approved_directory(&root.path) {
+    for (index, root) in roots.iter().enumerate() {
+        let mut summary = RootSummary {
+            number: index + 1,
+            kind: root.kind,
+            outcome: RootOutcome::Checked,
+            visited: 0,
+            observations: 0,
+            issues: BTreeMap::new(),
+        };
+        if progress.canceled.load(Ordering::Relaxed) {
+            summary.outcome = RootOutcome::Canceled;
+        } else if progress.visited.load(Ordering::Relaxed) >= MAX_ENTRIES {
+            summary.outcome = RootOutcome::LimitReached;
+        } else if let Err(issue) = directory_issue(&root.path) {
+            summary.outcome = issue;
             report.skipped_roots += 1;
-        } else if let Ok(entries) = fs::read_dir(&root.path) {
-            for entry in entries {
-                if !progress.visit() {
-                    break;
+            progress.roots_finished.fetch_add(1, Ordering::Relaxed);
+        } else {
+            match fs::read_dir(&root.path) {
+                Err(error) => {
+                    summary.outcome = root_io_issue(error);
+                    report.skipped_roots += 1;
                 }
-                let Ok(entry) = entry else {
-                    report.skipped_entries += 1;
-                    continue;
-                };
-                let path = entry.path();
-                let Ok(metadata) = fs::symlink_metadata(&path) else {
-                    report.skipped_entries += 1;
-                    continue;
-                };
-                if linked(&metadata) {
-                    report.skipped_entries += 1;
-                    continue;
-                }
-                let candidate = match root.kind {
-                    RootKind::Steam
-                        if metadata.is_file()
-                            && path.extension().is_some_and(|ext| ext == "acf") =>
-                    {
-                        steam_candidate(&path, &appid, &name, &install)
-                    }
-                    RootKind::Epic
-                        if metadata.is_file()
-                            && path
-                                .extension()
-                                .is_some_and(|ext| ext == "item" || ext == "manifest") =>
-                    {
-                        epic_candidate(&path)
-                    }
-                    RootKind::Folders(launcher) if metadata.is_dir() => path
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                        .and_then(|name| {
-                            display_candidate(
-                                local_candidate_id(&path),
-                                name,
-                                launcher,
-                                ScanEvidenceKind::DirectoryName,
-                            )
-                        }),
-                    #[cfg(feature = "deep-shortcut-scan")]
-                    RootKind::Shortcuts
-                        if metadata.is_file()
-                            && path
-                                .extension()
-                                .is_some_and(|ext| ext == "lnk" || ext == "url") =>
-                    {
-                        path.file_stem()
-                            .and_then(|name| name.to_str())
-                            .and_then(|name| {
-                                display_candidate(
-                                    local_candidate_id(&path),
-                                    name,
-                                    LauncherId::Generic,
-                                    ScanEvidenceKind::ShortcutName,
-                                )
+                Ok(entries) => {
+                    for entry in entries {
+                        if !progress.visit() {
+                            break;
+                        }
+                        summary.visited += 1;
+                        let candidate = (|| -> Option<Result<ScanCandidate, EntryIssue>> {
+                            let entry = match entry {
+                                Ok(entry) => entry,
+                                Err(_) => return Some(Err(EntryIssue::Io)),
+                            };
+                            let path = entry.path();
+                            let metadata = match fs::symlink_metadata(&path) {
+                                Ok(value) => value,
+                                Err(_) => return Some(Err(EntryIssue::Io)),
+                            };
+                            if linked(&metadata) {
+                                return Some(Err(EntryIssue::Linked));
+                            }
+                            Some(match root.kind {
+                                RootKind::Steam
+                                    if metadata.is_file()
+                                        && path.extension().is_some_and(|ext| ext == "acf") =>
+                                {
+                                    steam_candidate(&path, &appid, &name, &install)
+                                }
+                                RootKind::Epic
+                                    if metadata.is_file()
+                                        && path.extension().is_some_and(|ext| {
+                                            ext == "item" || ext == "manifest"
+                                        }) =>
+                                {
+                                    epic_candidate(&path)
+                                }
+                                RootKind::Folders(launcher) if metadata.is_dir() => path
+                                    .file_name()
+                                    .and_then(|name| name.to_str())
+                                    .ok_or(EntryIssue::InvalidTitle)
+                                    .and_then(|name| {
+                                        display_candidate(
+                                            local_candidate_id(&path),
+                                            name,
+                                            launcher,
+                                            ScanEvidenceKind::DirectoryName,
+                                        )
+                                    }),
+                                #[cfg(feature = "deep-shortcut-scan")]
+                                RootKind::Shortcuts
+                                    if metadata.is_file()
+                                        && path
+                                            .extension()
+                                            .is_some_and(|ext| ext == "lnk" || ext == "url") =>
+                                {
+                                    path.file_stem()
+                                        .and_then(|name| name.to_str())
+                                        .ok_or(EntryIssue::InvalidTitle)
+                                        .and_then(|name| {
+                                            display_candidate(
+                                                local_candidate_id(&path),
+                                                name,
+                                                LauncherId::Generic,
+                                                ScanEvidenceKind::ShortcutName,
+                                            )
+                                        })
+                                }
+                                _ => return None,
                             })
+                        })();
+                        match candidate {
+                            Some(Ok(candidate)) => {
+                                summary.observations += 1;
+                                insert_candidate(&mut candidates, candidate);
+                            }
+                            Some(Err(issue)) => {
+                                *summary.issues.entry(issue).or_default() += 1;
+                                report.skipped_entries += 1;
+                            }
+                            None => {}
+                        }
                     }
-                    _ => continue,
-                };
-                if let Some(candidate) = candidate {
-                    insert_candidate(&mut candidates, candidate);
-                } else {
-                    report.skipped_entries += 1;
+                    if progress.canceled.load(Ordering::Relaxed) {
+                        summary.outcome = RootOutcome::Canceled;
+                    } else if progress.visited.load(Ordering::Relaxed) >= MAX_ENTRIES {
+                        summary.outcome = RootOutcome::LimitReached;
+                    }
                 }
             }
-        } else {
-            report.skipped_roots += 1;
+            progress.roots_finished.fetch_add(1, Ordering::Relaxed);
         }
-        progress.roots_finished.fetch_add(1, Ordering::Relaxed);
+        report.roots.push(summary);
     }
     report.limited = progress.visited.load(Ordering::Relaxed) >= MAX_ENTRIES;
     report.candidates = candidates.into_values().collect();
-    report
-        .candidates
-        .sort_by(|left, right| left.name.cmp(&right.name));
     report
 }
 
@@ -523,10 +750,16 @@ fn start_scan(mut state: ScanState) {
                     break;
                 }
                 Err(mpsc::TryRecvError::Empty) => {
-                    state.message.set(ScanMessage::Progress {
-                        roots: progress.roots_finished.load(Ordering::Relaxed),
-                        entries: progress.visited.load(Ordering::Relaxed),
-                    });
+                    state
+                        .message
+                        .set(if progress.canceled.load(Ordering::Relaxed) {
+                            ScanMessage::CancelRequested
+                        } else {
+                            ScanMessage::Progress {
+                                roots: progress.roots_finished.load(Ordering::Relaxed),
+                                entries: progress.visited.load(Ordering::Relaxed),
+                            }
+                        });
                     tokio::time::sleep(Duration::from_millis(80)).await;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
@@ -580,7 +813,11 @@ pub(crate) fn render_scan_controls(
                 if let Some(progress) = active {
                     button {
                         class: "ghost",
-                        onclick: move |_| progress.canceled.store(true, Ordering::Relaxed),
+                        disabled: matches!((state.message)(), ScanMessage::CancelRequested),
+                        onclick: move |_| {
+                            progress.canceled.store(true, Ordering::Relaxed);
+                            state.message.set(ScanMessage::CancelRequested);
+                        },
                         {tr(lang, "Cancel scan", "Cancelar escaneo")}
                     }
                 }
@@ -590,6 +827,16 @@ pub(crate) fn render_scan_controls(
                 p { "{report.candidates.len()} " {tr(lang, "candidates", "candidatos")} " · {report.skipped_roots} " {tr(lang, "unavailable folders", "carpetas inaccesibles")} " · {report.skipped_entries} " {tr(lang, "skipped entries", "entradas omitidas")} }
                 if report.limited {
                     p { {tr(lang, "Scan reached the 4096-entry limit. Narrow the roots to review more results.", "Se alcanzó el límite de 4096 entradas. Reduce las carpetas para revisar más resultados.")} }
+                }
+                details {class:"pool-preview",
+                    summary {{tr(lang,"Scan diagnostics by approved root","Diagnóstico por carpeta aprobada")}}
+                    for root in &report.roots{
+                        article {class:"metadata-observation",
+                            strong {{format!("{} {} · {}",tr(lang,"Root","Carpeta"),root.number,root.kind.label(lang))}}
+                            p {{format!("{} · {} {} · {} {}",root.outcome.label(lang),root.visited,tr(lang,"entries visited","entradas visitadas"),root.observations,tr(lang,"candidate observations","observaciones de candidatos"))}}
+                            for (issue,count) in &root.issues{small {{format!("{}: {}",issue.label(lang),count)}}}
+                        }
+                    }
                 }
                 p { {tr(lang, "Review each candidate. A missing or unchecked installation requires confirmation; launcher and ownership verification are unavailable.", "Revisa cada candidato. Una instalación ausente o sin comprobar requiere confirmación; la propiedad no se verifica.")} }
                 div { class: "scan-review",
@@ -709,16 +956,82 @@ mod tests {
     }
 
     #[test]
+    fn reports_path_free_root_outcomes_and_manifest_failure_reasons() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(fixture.path()).unwrap();
+        let steam = root.join("Steam");
+        fs::create_dir_all(steam.join("common/Valid")).unwrap();
+        fs::write(
+            steam.join("appmanifest_901.acf"),
+            r#""appid" "901" "name" "Valid Game" "installdir" "Valid""#,
+        )
+        .unwrap();
+        fs::write(
+            steam.join("appmanifest_902.acf"),
+            r#""appid" "903" "name" "Mismatched""#,
+        )
+        .unwrap();
+        fs::write(
+            steam.join("appmanifest_904.acf"),
+            r#""appid" "904" "appid" "990" "name" "Ambiguous""#,
+        )
+        .unwrap();
+        fs::write(steam.join("appmanifest_905.acf"), [0xff, 0xfe]).unwrap();
+        let oversized = fs::File::create(steam.join("appmanifest_906.acf")).unwrap();
+        oversized.set_len(MAX_MANIFEST_BYTES + 1).unwrap();
+        fs::write(steam.join("appmanifest_907.acf"), r#""appid" "907""#).unwrap();
+        let regular = root.join("not-directory");
+        fs::write(&regular, b"not a directory").unwrap();
+        let roots = parse_roots(&format!(
+            "steam|{}\nfolder|{}\nfolder|{}",
+            steam.display(),
+            root.join("missing").display(),
+            regular.display()
+        ))
+        .unwrap();
+        let report = run_scan(&roots, &Progress::default());
+        assert_eq!(report.candidates.len(), 1);
+        assert_eq!(report.skipped_roots, 2);
+        assert_eq!(report.skipped_entries, 5);
+        assert_eq!(report.roots[0].number, 1);
+        assert_eq!(report.roots[0].outcome, RootOutcome::Checked);
+        assert_eq!(report.roots[0].observations, 1);
+        assert_eq!(report.roots[0].issues[&EntryIssue::InvalidId], 2);
+        assert_eq!(report.roots[0].issues[&EntryIssue::Oversized], 1);
+        assert_eq!(report.roots[0].issues[&EntryIssue::InvalidUtf8], 1);
+        assert_eq!(report.roots[0].issues[&EntryIssue::InvalidManifest], 1);
+        assert_eq!(report.roots[1].outcome, RootOutcome::Missing);
+        assert_eq!(report.roots[2].outcome, RootOutcome::NotDirectory);
+        assert!(!format!("{report:?}").contains(&root.display().to_string()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn network_and_device_root_syntax_is_rejected_before_traversal() {
+        for value in [
+            r"folder|\\server\share\games",
+            r"folder|\\?\UNC\server\share\games",
+            r"folder|\\.\PhysicalDrive0",
+        ] {
+            assert!(parse_roots(value).is_err(), "{value}");
+        }
+    }
+
+    #[test]
     fn canceled_or_exhausted_worker_never_enumerates_unbounded_entries() {
         let fixture = tempfile::tempdir().unwrap();
         fs::create_dir(fixture.path().join("Candidate")).unwrap();
         let roots = parse_roots(&format!("folder|{}", fixture.path().display())).unwrap();
         let progress = Progress::default();
         progress.canceled.store(true, Ordering::Relaxed);
-        assert!(run_scan(&roots, &progress).candidates.is_empty());
+        let canceled = run_scan(&roots, &progress);
+        assert!(canceled.candidates.is_empty());
+        assert_eq!(canceled.roots[0].outcome, RootOutcome::Canceled);
         progress.canceled.store(false, Ordering::Relaxed);
         progress.visited.store(MAX_ENTRIES, Ordering::Relaxed);
-        assert!(run_scan(&roots, &progress).limited);
+        let limited = run_scan(&roots, &progress);
+        assert!(limited.limited);
+        assert_eq!(limited.roots[0].outcome, RootOutcome::LimitReached);
         assert_eq!(progress.visited.load(Ordering::Relaxed), MAX_ENTRIES);
     }
 

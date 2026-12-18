@@ -3472,6 +3472,7 @@ dependencies = [
  "dioxus",
  "dirs",
  "ico",
+ "libc",
  "rand 0.10.3",
  "regex",
  "reqwest",
@@ -3485,6 +3486,7 @@ dependencies = [
  "tokio",
  "unicode-normalization",
  "walkdir",
+ "windows-sys 0.61.2",
  "winres",
 ]
 

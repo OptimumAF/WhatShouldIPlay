@@ -25,7 +25,7 @@ jobs:
           - os: windows-latest
             platform: windows
             binary_glob: "*.exe"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux
             binary_glob: "pick-a-game-desktop"
           - os: macos-latest
@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        run: rustup show
 
       - name: Install Linux desktop dependencies
         if: ${{ matrix.platform == 'linux' }}
@@ -52,6 +52,22 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop
+
+      - name: Rust formatting
+        run: cargo fmt --check
+        working-directory: apps/desktop
+
+      - name: Rust lint
+        run: cargo clippy --locked --all-targets --all-features
+        working-directory: apps/desktop
+
+      - name: Rust contract and behavior tests
+        run: cargo test --locked
+        working-directory: apps/desktop
+
+      - name: Rust tests with optional scan features
+        run: cargo test --locked --all-features
+        working-directory: apps/desktop
 
       - name: Build
         run: cargo build --release --locked

@@ -6,9 +6,41 @@
 **Inspected branch:** `master`  
 **Inspected commit:** `3278b2a2ad100790a33368bafe93c1e97bc5e1d0`  
 **Commit date:** March 16, 2026 — “Upgrade winner presentation accents”  
-**Plan status:** Active on `codex/continuation-hardening` as of September 28, 2026. The inspected commit remains the execution baseline; results are recorded in [verification-log.md](verification-log.md).
+**Plan status:** The September 28 baseline and stable task IDs are retained as the historical execution record. The December 18 audit [#48](https://github.com/OptimumAF/WhatShouldIPlay/issues/48) and [roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) are the current prioritization and ownership record. Results are recorded in [verification-log.md](verification-log.md).
 
 > **Instructions to the executing agent:** Treat this as a living execution document, not a one-time specification. Read it at the beginning of every work session. Update it as work progresses. Change a task from `[ ]` to `[x]` only after its acceptance criteria are satisfied and its verification evidence is recorded. Revise, split, add, or reorder tasks when repository evidence justifies the change; preserve stable task IDs, record the reason and dependency impact, and never silently weaken an acceptance criterion. Reopen completed tasks when a regression invalidates their evidence. Leave an actionable handoff before ending every session.
+
+## December 18 roadmap reconciliation
+
+Use roadmap #49 for delivery order, issue dependencies and release scope. The baseline findings and handoffs below are dated historical records. The audit added a Game Room design direction, mobile/contrast failures, feed-publication investigation, and a phased implementation list. Every unfinished legacy task at the audit baseline has an owning issue; update its historical checklist evidence here as the corresponding acceptance criteria are verified.
+
+| Owning issue | Existing unfinished IDs at December 18 audit |
+|---|---|
+| [#73](https://github.com/OptimumAF/WhatShouldIPlay/issues/73) E09 | M01.03, M07.03, M07.04, M07.05 |
+| [#58](https://github.com/OptimumAF/WhatShouldIPlay/issues/58) E03 | M02.02, M02.02b, M02.02b1, M02.02b2, M05.02 |
+| [#60](https://github.com/OptimumAF/WhatShouldIPlay/issues/60) E04 | M02.03, M02.03b, M04.04 |
+| [#67](https://github.com/OptimumAF/WhatShouldIPlay/issues/67) E07 | M02.04, M05.05, M07.02, M07.06 |
+| [#55](https://github.com/OptimumAF/WhatShouldIPlay/issues/55) E01 | M02.05, M03.01, M03.02, M03.05 |
+| [#76](https://github.com/OptimumAF/WhatShouldIPlay/issues/76) E12 | M02.06, M04.06, M06.05, M06.06 |
+| [#57](https://github.com/OptimumAF/WhatShouldIPlay/issues/57) E02 | M03.03, M03.04, M08.02 |
+| [#59](https://github.com/OptimumAF/WhatShouldIPlay/issues/59) D06 | M03.06, M05.06, M08.03 |
+| [#72](https://github.com/OptimumAF/WhatShouldIPlay/issues/72) D10 | M03.07 |
+| [#64](https://github.com/OptimumAF/WhatShouldIPlay/issues/64) E05 | M04.01, M04.02, M04.03, M04.05, M04.07 |
+| [#68](https://github.com/OptimumAF/WhatShouldIPlay/issues/68) D08 | M05.01 |
+| [#69](https://github.com/OptimumAF/WhatShouldIPlay/issues/69) E06 | M05.03, M05.04 |
+| [#74](https://github.com/OptimumAF/WhatShouldIPlay/issues/74) E10 | M06.01 |
+| [#75](https://github.com/OptimumAF/WhatShouldIPlay/issues/75) E11 | M06.02, M06.03, M06.04 |
+| [#70](https://github.com/OptimumAF/WhatShouldIPlay/issues/70) E08 | M07.01 |
+| [#52](https://github.com/OptimumAF/WhatShouldIPlay/issues/52) D03 | M08.01 |
+| [#56](https://github.com/OptimumAF/WhatShouldIPlay/issues/56) D05 | M08.04 |
+| [#54](https://github.com/OptimumAF/WhatShouldIPlay/issues/54) D14 | M08.05 |
+| [#66](https://github.com/OptimumAF/WhatShouldIPlay/issues/66) D15 | M08.06 |
+| [#77](https://github.com/OptimumAF/WhatShouldIPlay/issues/77) E13 | M09.01, M09.02, M09.03, M09.04 |
+| [#78](https://github.com/OptimumAF/WhatShouldIPlay/issues/78) E14 | M09.05 |
+| [#79](https://github.com/OptimumAF/WhatShouldIPlay/issues/79) Q01 | M10.01, M10.02, M10.03, M10.05 |
+| [#81](https://github.com/OptimumAF/WhatShouldIPlay/issues/81) Q03 | M10.04 |
+| [#82](https://github.com/OptimumAF/WhatShouldIPlay/issues/82) Q04 | M10.06, M10.07 |
+| [#83](https://github.com/OptimumAF/WhatShouldIPlay/issues/83) Q05 | M11.01, M11.02, M11.03, M11.04, M11.05 |
 
 ## 1. Scope, evidence, and product direction
 

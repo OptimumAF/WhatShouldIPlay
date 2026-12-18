@@ -232,6 +232,8 @@ struct WireHistory {
     spun_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    choice_method: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -439,6 +441,10 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                         .map(safe_timestamp)
                         .unwrap_or_default(),
                     url: item.url.as_deref().and_then(crate::safe_game_page),
+                    choice_method: item
+                        .choice_method
+                        .clone()
+                        .filter(|value| value == "shortlist"),
                 })
                 .collect(),
         ),
@@ -662,6 +668,10 @@ fn candidate_state(
                 odds: item.odds,
                 spun_at: (!safe_timestamp(&item.spun_at).is_empty()).then(|| item.spun_at.clone()),
                 url: item.url.as_deref().and_then(crate::safe_game_page),
+                choice_method: item
+                    .choice_method
+                    .clone()
+                    .filter(|value| value == "shortlist"),
             });
         }
         if replace {

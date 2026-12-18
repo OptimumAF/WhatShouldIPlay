@@ -43,7 +43,7 @@ fn evidence_label(lang: UiLang, evidence: ScanEvidence) -> String {
     }
 }
 
-fn availability_summary(
+pub(crate) fn availability_summary(
     lang: UiLang,
     source_ids: &[SourceId],
     scan_evidence: &[ScanEvidence],
@@ -419,6 +419,7 @@ pub(crate) fn render_wheel_panel(
     journal: crate::journal::JournalState,
     attributes: Signal<std::collections::BTreeMap<String, crate::categories::GameAttributes>>,
     mut result_dismissed: Signal<bool>,
+    shortlist: crate::shortlist::ShortlistState,
     mut active_task: Signal<String>,
     mut active_settings_section: Signal<String>,
     spin_button_label: &'static str,
@@ -475,7 +476,9 @@ pub(crate) fn render_wheel_panel(
         })
         .collect::<Vec<_>>();
     let empty = spin_pool.is_empty();
-    let begin_spin = move |instant: bool| {
+    let shortlist_pool = spin_pool.clone();
+    let shortlist_weights = adaptive_spin_weights.clone();
+    let begin_spin = move |instant: bool, chosen_index: Option<usize>| {
         start_spin(
             &spin_pool,
             weighted_mode(),
@@ -499,9 +502,19 @@ pub(crate) fn render_wheel_panel(
             journal,
             result_dismissed,
             instant,
+            chosen_index,
         )
     };
     let begin_instant = begin_spin.clone();
+    let begin_shortlist = begin_spin.clone();
+    let selected_shortlist = display
+        .as_ref()
+        .map(|operation| &operation.winner)
+        .or_else(|| None)
+        .is_some_and(|entry| entry.choice_method.as_deref() == Some("shortlist"))
+        || spin_history()
+            .first()
+            .is_some_and(|entry| entry.choice_method.as_deref() == Some("shortlist"));
     rsx! {
         section { class: "panel panel-primary",
             h2 { "{tr(lang, \"Wheel\", \"Ruleta\")}" }
@@ -554,6 +567,10 @@ pub(crate) fn render_wheel_panel(
                     }
                 }
             }
+            {crate::shortlist::render_switch(lang,shortlist,spinning())}
+            if (shortlist.showing)(){
+                {crate::shortlist::render_shortlist(lang,shortlist,&shortlist_pool,&shortlist_weights,attributes,spinning,move |index|begin_shortlist(true,Some(index)))}
+            }else{
             if visible_count > 50 {
                 p {class:"muted", {tr(lang,"Large pool: the compact brass reveal is decorative. The chosen ID and odds come from the full eligible pool.","Grupo grande: la representación compacta es decorativa. El juego elegido y sus probabilidades provienen de todos los candidatos.")}}
             }
@@ -609,13 +626,14 @@ pub(crate) fn render_wheel_panel(
             div { class: "button-row",
                 button {
                     "data-couch-pick":"true",disabled:spinning()||empty,
-                    onclick:move |_|begin_spin(false),
+                    onclick:move |_|begin_spin(false,None),
                     "{spin_button_label}"
                 }
-                button {class:"ghost",disabled:spinning()||empty,onclick:move |_|begin_instant(true),{tr(lang,"Instant pick","Elegir al instante")}}
+                button {class:"ghost",disabled:spinning()||empty,onclick:move |_|begin_instant(true,None),{tr(lang,"Instant pick","Elegir al instante")}}
                 if spinning() { button {class:"ghost",onclick:move |_|{
                     if let Some(operation)=pending_spin(){finalize_spin_result(operation.id,spinning,pending_spin,winner,winner_sources,winner_odds,spin_history,journal,result_dismissed);}
                 },{tr(lang,"Skip reveal","Saltar animación")}} }
+            }
             }
             if !current_candidates.is_empty(){
                 details {class:"pool-preview",summary { {format!("{} ({})",tr(lang,"Eligible games and odds","Juegos disponibles y probabilidades"),eligible_count)} }
@@ -646,7 +664,7 @@ pub(crate) fn render_wheel_panel(
                         }
                     }
                     p { class: "muted", "{winner_availability}" }
-                    p { {format!("{}: {}", tr(lang, "Odds this spin", "Probabilidad en este giro"), format_odds(winner_odds()))} }
+                    p { {format!("{}: {}", if selected_shortlist{tr(lang,"Wheel odds (your shortlist choice)","Probabilidad de ruleta (tu elección de lista)")}else{tr(lang,"Odds this spin","Probabilidad en este giro")}, format_odds(winner_odds()))} }
                     if let Some(id) = result_id {
                         {game_status_actions(lang, &id,&winner_name,journal,attributes,played_ids,completed_ids)}
                         {crate::journal::render_result_actions(lang,journal,attributes,&id,&winner_name)}
@@ -745,6 +763,7 @@ fn start_spin(
     journal: crate::journal::JournalState,
     result_dismissed: Signal<bool>,
     instant: bool,
+    chosen_index: Option<usize>,
 ) {
     if spinning() || spin_pool.is_empty() {
         return;
@@ -753,7 +772,11 @@ fn start_spin(
     let mut rng = rand::rng();
     let effective_weights = adaptive_spin_weights.to_vec();
     debug_assert_eq!(effective_weights.len(), spin_pool.len());
-    let winner_index = pick_weighted_index(&effective_weights, &mut rng);
+    let winner_index =
+        chosen_index.unwrap_or_else(|| pick_weighted_index(&effective_weights, &mut rng));
+    if winner_index >= spin_pool.len() {
+        return;
+    }
     let next = spin_target_rotation(
         spin_pool.len(),
         winner_index,
@@ -764,7 +787,7 @@ fn start_spin(
     );
     let operation_id = next_spin_id().wrapping_add(1);
     next_spin_id.set(operation_id);
-    let operation = SpinOperation::new(
+    let mut operation = SpinOperation::new(
         operation_id,
         spin_pool,
         &effective_weights,
@@ -777,6 +800,9 @@ fn start_spin(
         weighted_mode,
         adaptive_recommendations,
     ));
+    if chosen_index.is_some() {
+        operation.winner.choice_method = Some("shortlist".into());
+    }
     pending_spin.set(Some(operation.clone()));
     display_spin.set(Some(operation));
     winner.set(String::new());

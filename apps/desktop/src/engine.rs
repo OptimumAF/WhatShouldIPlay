@@ -101,6 +101,7 @@ impl SpinOperation {
             effective_weights: effective_weights.to_vec(),
             winner_index,
             winner: SpinHistoryItem {
+                choice_method: None,
                 spun_at: Some(crate::current_timestamp()),
                 url: selected
                     .id
@@ -837,6 +838,7 @@ mod tests {
             vec!["steam:20202"]
         );
         let legacy = SpinHistoryItem {
+            choice_method: None,
             spun_at: None,
             url: None,
             id: None,
@@ -996,6 +998,7 @@ mod tests {
             &[],
         );
         let prior_history = SpinHistoryItem {
+            choice_method: None,
             spun_at: None,
             url: None,
             id: Some("manual:synthetic-one".into()),

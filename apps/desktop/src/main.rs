@@ -15,6 +15,7 @@ mod portable;
 mod profiles;
 mod provenance;
 mod scan;
+mod shortlist;
 mod steam_import;
 mod ui;
 use contracts::TopGamesPayloadContract;
@@ -110,6 +111,8 @@ struct SpinHistoryItem {
     spun_at: Option<String>,
     #[serde(default)]
     url: Option<String>,
+    #[serde(default)]
+    choice_method: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -524,6 +527,7 @@ fn App() -> Element {
     let mut retry_save = use_signal(|| 0_u64);
     let backup = portable::use_backup_state();
     let couch_mode = couch::use_couch_mode();
+    let shortlist_state = shortlist::use_shortlist_state();
     use_effect(move || {
         let _ = retry_save();
         let snapshot = capture_local_state(data, settings, spin);
@@ -888,6 +892,7 @@ fn App() -> Element {
                         data.journal,
                         data.category_overrides,
                         spin.result_dismissed,
+                        shortlist_state,
                         layout.active_task,
                         layout.active_settings_section,
                         ui_copy.spin_button_label,

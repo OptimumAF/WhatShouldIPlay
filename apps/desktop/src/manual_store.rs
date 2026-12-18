@@ -548,6 +548,7 @@ fn load_legacy_desktop_state_at(
             .history
             .into_iter()
             .map(|item| SpinHistoryItem {
+                choice_method: None,
                 spun_at: None,
                 url: None,
                 id: item.id,
@@ -871,6 +872,7 @@ mod tests {
         assert!(state.played_ids.is_empty());
         assert_eq!(state.completed_ids, ["manual:synthetic-one"]);
         state.history.push(SpinHistoryItem {
+            choice_method: None,
             spun_at: None,
             url: None,
             id: Some("manual:synthetic-one".into()),

@@ -1,8 +1,9 @@
 use std::{
     collections::HashSet,
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions, TryLockError},
     io::{self, Write},
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use rand::RngExt;
@@ -17,6 +18,76 @@ const MANUAL_STORE_VERSION: u32 = 1;
 const LEGACY_DESKTOP_STATE_VERSION: u32 = 2;
 const DESKTOP_STATE_VERSION: u32 = 4;
 const MAX_STATE_BYTES: u64 = 32 * 1024 * 1024;
+const WRITER_LOCK_NAME: &str = "desktop-state.writer.lock";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WriteAccess {
+    Writable,
+    OtherInstance,
+    Unavailable,
+}
+
+struct WriterLease {
+    directory: PathBuf,
+    _handle: File,
+}
+
+enum WriterState {
+    Acquired(WriterLease),
+    Contended,
+    Unavailable,
+}
+
+// Never unlink the lock file. All cooperating processes open the same file and
+// the OS releases the lock when this app's handle closes, even on process exit.
+static WRITER_STATE: OnceLock<WriterState> = OnceLock::new();
+
+fn acquire_writer(directory: &Path) -> io::Result<Option<WriterLease>> {
+    fs::create_dir_all(directory)?;
+    let directory = fs::canonicalize(directory)?;
+    let handle = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join(WRITER_LOCK_NAME))?;
+    match handle.try_lock() {
+        Ok(()) => Ok(Some(WriterLease {
+            directory,
+            _handle: handle,
+        })),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
+fn writer_state() -> &'static WriterState {
+    WRITER_STATE.get_or_init(|| {
+        match state_directory().and_then(|directory| acquire_writer(&directory)) {
+            Ok(Some(lease)) => WriterState::Acquired(lease),
+            Ok(None) => WriterState::Contended,
+            Err(_) => WriterState::Unavailable,
+        }
+    })
+}
+
+pub(crate) fn storage_write_access() -> WriteAccess {
+    match writer_state() {
+        WriterState::Acquired(_) => WriteAccess::Writable,
+        WriterState::Contended => WriteAccess::OtherInstance,
+        WriterState::Unavailable => WriteAccess::Unavailable,
+    }
+}
+
+fn require_writer() -> io::Result<&'static WriterLease> {
+    match writer_state() {
+        WriterState::Acquired(lease) => Ok(lease),
+        WriterState::Contended | WriterState::Unavailable => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Workspace writer lock unavailable for this session",
+        )),
+    }
+}
 
 #[derive(Deserialize, Serialize)]
 struct ManualStore {
@@ -96,6 +167,9 @@ pub(crate) struct LoadOutcome {
 }
 
 pub(crate) fn load_desktop_state() -> io::Result<LoadOutcome> {
+    // Acquire the lease before inspecting the workspace. A secondary instance
+    // can read the accepted snapshot but cannot become writer mid-session.
+    let _ = storage_write_access();
     load_with_recovery(
         &current_storage_path()?,
         &legacy_desktop_state_path()?,
@@ -131,11 +205,13 @@ fn load_with_recovery(
 }
 
 pub(crate) fn recover_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
-    recover_at(&current_storage_path()?, state)
+    let lease = require_writer()?;
+    recover_at(&lease.directory.join("desktop-state.v4.json"), state)
 }
 
 fn recover_at(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
     validate_desktop_state(state)?;
+    let payload = encode_state(state)?;
     // Preserve even unreadable/newer-format state before replacing it.
     match read_bounded(path) {
         Ok(bytes) => {
@@ -143,16 +219,17 @@ fn recover_at(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
                 "json.recovery-{:032x}",
                 rand::rng().random::<u128>()
             ));
-            write_atomically(&archive, &bytes)?;
+            write_internal_atomically(&archive, &bytes)?;
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
-    write_state_file(path, state)
+    write_internal_atomically(path, &payload)
 }
 
 pub(crate) fn save_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
-    save_desktop_state_at(&current_storage_path()?, state)
+    let lease = require_writer()?;
+    save_desktop_state_at(&lease.directory.join("desktop-state.v4.json"), state)
 }
 
 pub(crate) fn append_manual_records(
@@ -502,7 +579,7 @@ fn save_at(path: &Path, records: &[ManualGameRecord]) -> io::Result<()> {
         records: records.to_vec(),
     })
     .map_err(io::Error::other)?;
-    write_atomically(path, &payload)
+    write_internal_atomically(path, &payload)
 }
 
 fn load_desktop_state_at(
@@ -548,8 +625,11 @@ fn read_current(path: &Path) -> io::Result<DesktopLocalState> {
 }
 
 fn read_state_version(path: &Path, expected: u32) -> io::Result<DesktopLocalState> {
-    let stored: DesktopStateFile =
-        serde_json::from_slice(&read_bounded(path)?).map_err(io::Error::other)?;
+    decode_state_version(&read_bounded(path)?, expected)
+}
+
+fn decode_state_version(bytes: &[u8], expected: u32) -> io::Result<DesktopLocalState> {
+    let stored: DesktopStateFile = serde_json::from_slice(bytes).map_err(io::Error::other)?;
     if stored.version != expected {
         return Err(invalid_data("unsupported desktop state version"));
     }
@@ -603,13 +683,31 @@ fn load_legacy_desktop_state_at(
 }
 
 fn save_desktop_state_at(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
+    save_desktop_state_at_with(path, state, write_internal_atomically)
+}
+
+fn save_desktop_state_at_with(
+    path: &Path,
+    state: &DesktopLocalState,
+    mut write: impl FnMut(&Path, &[u8]) -> io::Result<()>,
+) -> io::Result<()> {
     validate_desktop_state(state)?;
+    let payload = encode_state(state)?;
     // Preserve the last validated primary in a separate atomic write before
     // replacing it. A failed backup never touches the primary.
     match read_bounded(path) {
         Ok(bytes) => {
-            read_current(path)?;
-            write_atomically(&backup_path(path), &bytes)?;
+            let existing = decode_state_version(&bytes, DESKTOP_STATE_VERSION)?;
+            if &existing == state {
+                // A previous replace may have succeeded immediately before a
+                // directory-sync error. Confirm durability without rotating the
+                // last distinct good backup away on a retry of these same edits.
+                return sync_parent(
+                    path.parent()
+                        .ok_or_else(|| invalid_data("state path has no parent"))?,
+                );
+            }
+            write(&backup_path(path), &bytes)?;
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             if backup_path(path).try_exists()? {
@@ -618,10 +716,15 @@ fn save_desktop_state_at(path: &Path, state: &DesktopLocalState) -> io::Result<(
         }
         Err(error) => return Err(error),
     }
-    write_state_file(path, state)
+    write(path, &payload)
 }
 
+#[cfg(test)]
 fn write_state_file(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
+    write_internal_atomically(path, &encode_state(state)?)
+}
+
+fn encode_state(state: &DesktopLocalState) -> io::Result<Vec<u8>> {
     let payload = serde_json::to_vec_pretty(&DesktopStateFile {
         version: DESKTOP_STATE_VERSION,
         state: state.clone(),
@@ -630,10 +733,90 @@ fn write_state_file(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
     if payload.len() as u64 > MAX_STATE_BYTES {
         return Err(invalid_data("desktop state exceeds size limit"));
     }
-    write_atomically(path, &payload)
+    Ok(payload)
 }
 
+// Export remains available from a session-only window but must never be an
+// alternate write path for the app's primary, recovery, or writer-lock files.
 pub(crate) fn write_atomically(path: &Path, payload: &[u8]) -> io::Result<()> {
+    let workspace = match writer_state() {
+        WriterState::Acquired(lease) => Some(lease.directory.clone()),
+        _ => state_directory().ok(),
+    };
+    check_export_destination(path, workspace.as_deref())?;
+    write_internal_atomically(path, payload)
+}
+
+fn check_export_destination(path: &Path, workspace: Option<&Path>) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| invalid_data("export path has no parent"))?;
+    let filename = path
+        .file_name()
+        .ok_or_else(|| invalid_data("export path has no filename"))?;
+    let name = filename.to_string_lossy().to_ascii_lowercase();
+    let reserved = name.starts_with("desktop-state.")
+        || name.starts_with(".manual-games-")
+        || name.starts_with("manual-games.v1.json");
+    if reserved {
+        let workspace = workspace.ok_or_else(|| {
+            invalid_data("Choose a backup filename distinct from workspace state files.")
+        })?;
+        fs::create_dir_all(parent)?;
+        match fs::canonicalize(workspace) {
+            Ok(directory) if fs::canonicalize(parent)? == directory => {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "Choose a backup filename outside the saved workspace state files.",
+                ));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+fn write_internal_atomically(path: &Path, payload: &[u8]) -> io::Result<()> {
+    write_atomically_with(
+        path,
+        payload,
+        |file, bytes| file.write_all(bytes),
+        File::sync_all,
+        |from, to| fs::rename(from, to),
+        sync_parent,
+    )
+}
+
+#[cfg(unix)]
+fn sync_parent(parent: &Path) -> io::Result<()> {
+    match File::open(parent)?.sync_all() {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput
+            ) =>
+        {
+            Ok(())
+        }
+        result => result,
+    }
+}
+
+#[cfg(not(unix))]
+fn sync_parent(_parent: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+fn write_atomically_with(
+    path: &Path,
+    payload: &[u8],
+    write: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+    sync: impl FnOnce(&File) -> io::Result<()>,
+    replace: impl FnOnce(&Path, &Path) -> io::Result<()>,
+    sync_directory: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid_data("state path has no parent"))?;
@@ -652,19 +835,19 @@ pub(crate) fn write_atomically(path: &Path, payload: &[u8]) -> io::Result<()> {
         }
     };
     let write_result = (|| {
-        file.write_all(&payload)?;
-        file.sync_all()
+        write(&mut file, payload)?;
+        sync(&file)
     })();
     drop(file);
     if let Err(error) = write_result {
         let _ = fs::remove_file(&temporary);
         return Err(error);
     }
-    let result = fs::rename(&temporary, path);
-    if result.is_err() {
+    if let Err(error) = replace(&temporary, path) {
         let _ = fs::remove_file(&temporary);
+        return Err(error);
     }
-    result
+    sync_directory(parent)
 }
 
 #[cfg(test)]
@@ -674,6 +857,277 @@ mod tests {
         rename_manual_record, save_at, save_desktop_state_at, set_manual_status, ManualStatus,
     };
     use crate::{provenance::SourceId, ManualGameRecord, SpinHistoryItem};
+    use std::io::{self, Write};
+
+    #[test]
+    fn writer_lock_probe_process() {
+        // Invoked by the cross-process test only. The normal test-suite run has
+        // no probe environment and never touches the user's storage location.
+        let Some(expected) = std::env::var_os("WSIP_SYNTHETIC_WRITER_PROBE") else {
+            return;
+        };
+        let access = super::storage_write_access();
+        let mut edited = super::load_desktop_state().unwrap().state;
+        assert_eq!(edited.settings.cooldown_spins, 3);
+        edited.settings.cooldown_spins = 9;
+        if expected == "contended" {
+            assert_eq!(access, super::WriteAccess::OtherInstance);
+            assert_eq!(
+                super::save_desktop_state(&edited).unwrap_err().kind(),
+                io::ErrorKind::PermissionDenied
+            );
+            assert_eq!(
+                super::recover_desktop_state(&edited).unwrap_err().kind(),
+                io::ErrorKind::PermissionDenied
+            );
+        } else {
+            assert_eq!(access, super::WriteAccess::Writable);
+            super::save_desktop_state(&edited).unwrap();
+        }
+    }
+
+    #[test]
+    fn lifetime_writer_lock_blocks_another_process_and_releases_on_owner_exit() {
+        let directory = tempfile::tempdir().unwrap();
+        let primary = directory.path().join("desktop-state.v4.json");
+        let lease = super::acquire_writer(directory.path()).unwrap().unwrap();
+        assert!(super::acquire_writer(directory.path()).unwrap().is_none());
+        let mut state = crate::DesktopLocalState::default();
+        state.settings.cooldown_spins = 3;
+        save_desktop_state_at(&primary, &state).unwrap();
+        let original = std::fs::read(&primary).unwrap();
+        let child = |expectation: &str| {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "manual_store::tests::writer_lock_probe_process",
+                    "--nocapture",
+                ])
+                .env("WSIP_DATA_DIR", directory.path())
+                .env("WSIP_SYNTHETIC_WRITER_PROBE", expectation)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{} {}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        child("contended");
+        assert_eq!(std::fs::read(&primary).unwrap(), original);
+        assert!(!super::backup_path(&primary).exists());
+        assert!(directory.path().join(super::WRITER_LOCK_NAME).exists());
+        drop(lease);
+        child("writable");
+        assert_eq!(
+            super::read_current(&primary)
+                .unwrap()
+                .settings
+                .cooldown_spins,
+            9
+        );
+        assert_eq!(
+            std::fs::read(super::backup_path(&primary)).unwrap(),
+            original
+        );
+        // The marker remains; unlinking it could let two processes lock distinct inodes.
+        assert!(directory.path().join(super::WRITER_LOCK_NAME).exists());
+    }
+
+    #[test]
+    fn export_destinations_cannot_replace_workspace_state_or_writer_lock() {
+        let directory = tempfile::tempdir().unwrap();
+        let workspace = directory.path();
+        for filename in [
+            "desktop-state.v4.json",
+            "desktop-state.v4.json.bak",
+            "desktop-state.v4.json.recovery-copy",
+            "desktop-state.v2.json",
+            "manual-games.v1.json",
+            "desktop-state.writer.lock",
+            "DESKTOP-STATE.V4.JSON",
+            ".manual-games-partial.tmp",
+        ] {
+            assert!(
+                super::check_export_destination(&workspace.join(filename), Some(workspace))
+                    .is_err(),
+                "{filename}"
+            );
+        }
+        let external = tempfile::tempdir().unwrap();
+        assert!(super::check_export_destination(
+            &external.path().join("desktop-state.v4.json"),
+            Some(workspace)
+        )
+        .is_ok());
+        assert!(super::check_export_destination(
+            &workspace.join("whatshouldiplay-backup.json"),
+            Some(workspace)
+        )
+        .is_ok());
+        assert!(
+            super::check_export_destination(&external.path().join("backup.json"), None).is_ok()
+        );
+    }
+
+    #[test]
+    fn injected_disk_full_or_interrupted_primary_replace_keeps_recoverable_state() {
+        #[derive(Clone, Copy)]
+        enum Fault {
+            Write,
+            Sync,
+            Rename,
+        }
+        for fault in [Fault::Write, Fault::Sync, Fault::Rename] {
+            let directory = tempfile::tempdir().unwrap();
+            let primary = directory.path().join("desktop-state.v4.json");
+            let mut prior = crate::DesktopLocalState::default();
+            prior.settings.cooldown_spins = 4;
+            save_desktop_state_at(&primary, &prior).unwrap();
+            let original = std::fs::read(&primary).unwrap();
+            let mut edited = prior.clone();
+            edited.settings.cooldown_spins = 8;
+            let error = super::save_desktop_state_at_with(&primary, &edited, |path, bytes| {
+                if path != primary {
+                    return super::write_internal_atomically(path, bytes);
+                }
+                super::write_atomically_with(
+                    path,
+                    bytes,
+                    |file, payload| {
+                        if matches!(fault, Fault::Write) {
+                            file.write_all(&payload[..16])?;
+                            return Err(io::Error::new(
+                                io::ErrorKind::StorageFull,
+                                "injected partial write",
+                            ));
+                        }
+                        file.write_all(payload)
+                    },
+                    |file| {
+                        if matches!(fault, Fault::Sync) {
+                            return Err(io::Error::new(
+                                io::ErrorKind::StorageFull,
+                                "injected sync failure",
+                            ));
+                        }
+                        file.sync_all()
+                    },
+                    |from, to| {
+                        if matches!(fault, Fault::Rename) {
+                            return Err(io::Error::new(
+                                io::ErrorKind::Interrupted,
+                                "injected before replace",
+                            ));
+                        }
+                        std::fs::rename(from, to)
+                    },
+                    super::sync_parent,
+                )
+            })
+            .unwrap_err();
+            assert!(matches!(
+                error.kind(),
+                io::ErrorKind::StorageFull | io::ErrorKind::Interrupted
+            ));
+            assert_eq!(std::fs::read(&primary).unwrap(), original);
+            assert_eq!(
+                std::fs::read(super::backup_path(&primary)).unwrap(),
+                original
+            );
+            assert_eq!(super::read_current(&primary).unwrap(), prior);
+        }
+    }
+
+    #[test]
+    fn interrupted_backup_write_and_directory_sync_retry_preserve_last_good_copy() {
+        let directory = tempfile::tempdir().unwrap();
+        let primary = directory.path().join("desktop-state.v4.json");
+        let mut first = crate::DesktopLocalState::default();
+        first.settings.cooldown_spins = 1;
+        save_desktop_state_at(&primary, &first).unwrap();
+        let mut current = first.clone();
+        current.settings.cooldown_spins = 4;
+        save_desktop_state_at(&primary, &current).unwrap();
+        let original = std::fs::read(&primary).unwrap();
+        let original_backup = std::fs::read(super::backup_path(&primary)).unwrap();
+        let mut edited = current.clone();
+        edited.settings.cooldown_spins = 8;
+        let broken_backup = super::backup_path(&primary);
+        assert!(
+            super::save_desktop_state_at_with(&primary, &edited, |path, bytes| {
+                assert_eq!(path, broken_backup);
+                super::write_atomically_with(
+                    path,
+                    bytes,
+                    |file, payload| file.write_all(payload),
+                    |_| {
+                        Err(io::Error::new(
+                            io::ErrorKind::StorageFull,
+                            "injected backup sync failure",
+                        ))
+                    },
+                    |from, to| std::fs::rename(from, to),
+                    super::sync_parent,
+                )
+            })
+            .is_err()
+        );
+        assert_eq!(std::fs::read(&primary).unwrap(), original);
+        assert_eq!(std::fs::read(&broken_backup).unwrap(), original_backup);
+
+        // Replacement succeeded but syncing its containing directory did not.
+        // The visible new state is recoverable and the previous primary remains
+        // the backup. Retrying the same state must not rotate that backup away.
+        assert!(
+            super::save_desktop_state_at_with(&primary, &edited, |path, bytes| {
+                if path != primary {
+                    return super::write_internal_atomically(path, bytes);
+                }
+                super::write_atomically_with(
+                    path,
+                    bytes,
+                    |file, payload| file.write_all(payload),
+                    std::fs::File::sync_all,
+                    |from, to| std::fs::rename(from, to),
+                    |_| Err(io::Error::other("injected after rename")),
+                )
+            })
+            .is_err()
+        );
+        assert_eq!(super::read_current(&primary).unwrap(), edited);
+        assert_eq!(std::fs::read(&broken_backup).unwrap(), original);
+        save_desktop_state_at(&primary, &edited).unwrap();
+        assert_eq!(std::fs::read(&broken_backup).unwrap(), original);
+        assert_eq!(super::read_current(&primary).unwrap(), edited);
+    }
+
+    #[test]
+    fn abandoned_synced_temporary_file_does_not_override_accepted_primary() {
+        let directory = tempfile::tempdir().unwrap();
+        let primary = directory.path().join("desktop-state.v4.json");
+        let legacy = directory.path().join("desktop-state.v2.json");
+        let manual = directory.path().join("manual-games.v1.json");
+        let mut accepted = crate::DesktopLocalState::default();
+        accepted.settings.cooldown_spins = 3;
+        save_desktop_state_at(&primary, &accepted).unwrap();
+        let mut interrupted = accepted.clone();
+        interrupted.settings.cooldown_spins = 10;
+        let temporary = directory.path().join(".manual-games-interrupted.tmp");
+        let mut file = std::fs::File::create(&temporary).unwrap();
+        file.write_all(&super::encode_state(&interrupted).unwrap())
+            .unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        assert_eq!(
+            super::load_with_recovery(&primary, &legacy, &manual)
+                .unwrap()
+                .state,
+            accepted
+        );
+        assert_eq!(super::read_current(&temporary).unwrap(), interrupted);
+    }
 
     #[test]
     fn version_three_migrates_and_complete_settings_restart_with_no_account_credentials() {

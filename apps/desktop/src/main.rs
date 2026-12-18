@@ -418,6 +418,8 @@ fn host_platform_label(lang: UiLang) -> &'static str {
 
 #[component]
 fn App() -> Element {
+    let write_access = manual_store::storage_write_access();
+    let session_only = write_access != manual_store::WriteAccess::Writable;
     let initial_local = use_signal(|| match manual_store::load_desktop_state() {
         Ok(outcome) => (outcome.state, outcome.warning, outcome.recovery_required),
         Err(error) => (
@@ -466,7 +468,7 @@ fn App() -> Element {
         played_ids: use_signal(|| initial_played_ids),
         completed_ids: use_signal(|| initial_completed_ids),
         manual_storage_error: use_signal(|| initial_local_error),
-        manual_storage_blocked: use_signal(|| initial_local_blocked),
+        manual_storage_blocked: use_signal(|| initial_local_blocked || session_only),
         steam_api_key: use_signal(String::new),
         steam_id: use_signal(String::new),
         steam_import_status: use_signal(String::new),
@@ -831,10 +833,23 @@ fn App() -> Element {
             {render_task_header(lang, platform_label, localization::source_status(lang,&(data.status)()), data.ui_lang, settings.theme, layout.active_task, layout.active_settings_section)}
             {couch::render_control(lang,couch_mode)}
 
+            if session_only {
+                section { class:"panel", role:"alert",
+                    p { {
+                        if write_access == manual_store::WriteAccess::OtherInstance {
+                            tr(lang,"Another WhatShouldIPlay window has write access to this workspace. Your changes here are session-only. Export a backup if needed and reopen after the other window closes.","Otra ventana de WhatShouldIPlay tiene acceso de escritura a este espacio. Tus cambios aquí solo duran esta sesión. Exporta una copia si lo necesitas y vuelve a abrir la aplicación cuando se cierre la otra ventana.")
+                        } else {
+                            tr(lang,"Write access to this workspace is unavailable. Your changes are session-only. Export a backup if needed and reopen when storage is available.","El acceso de escritura a este espacio no está disponible. Tus cambios solo duran esta sesión. Exporta una copia si lo necesitas y vuelve a abrir la aplicación cuando el almacenamiento esté disponible.")
+                        }
+                    } }
+                }
+            }
             if let Some(error) = storage_error() {
                 section { class: "panel", role: "alert",
-                    p { "{localization::storage_notice(lang,&error)}" }
-                    if storage_blocked() {
+                    p { {if session_only && error.contains("prior saved copy") {
+                        tr(lang,"The prior saved copy is open in memory. Reopen with write access to review recovery.","La copia anterior está abierta en memoria. Vuelve a abrir la aplicación con acceso de escritura para revisar la recuperación.").to_string()
+                    } else { localization::storage_notice(lang,&error) }} }
+                    if !session_only && storage_blocked() {
                         button {
                             onclick: move |_| {
                                 let snapshot = capture_local_state(data, settings, spin);
@@ -849,7 +864,7 @@ fn App() -> Element {
                             },
                             {tr(lang, "Save recovered state (preserve original)", "Guardar estado recuperado (conservar original)")}
                         }
-                    } else {
+                    } else if !session_only {
                         button {
                             onclick: move |_| retry_save += 1,
                             {tr(lang, "Retry save", "Reintentar guardado")}

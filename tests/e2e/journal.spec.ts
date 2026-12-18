@@ -74,3 +74,44 @@ test("learning reset survives a reload without deleting history or preferences",
   await expect(page.locator(".history-list")).toContainText("Kept");
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("pickagame.attributes.v1")!)["manual:entry"].favorite)).toBe(true);
 });
+
+test("replacing history updates both the reopen target and public share before reload", async ({page}) => {
+  await page.setViewportSize({width:1250, height:800});
+  await page.goto("/");
+  await page.locator("#starter-list").fill("Previous receipt");
+  await page.getByRole("button", {name:"Use my list"}).click();
+  await page.getByRole("button", {name:"Instant pick"}).click();
+  await expect(page.locator("#winner-title")).toHaveText("Previous receipt");
+  await page.keyboard.press("Escape");
+
+  const restore = async (include: boolean) => {
+    await page.getByRole("tab", {name:"Settings", exact:true}).click();
+    await page.getByRole("tab", {name:"Backup & sync"}).click();
+    await expect(page.getByText("Saved on this device.")).toBeVisible();
+    const record = {id:"manual:new-choice", name:"Restored receipt"};
+    const backup = {version:2, manualRecords:[record], spinHistory:include ? [{
+      ...record, sources:["manual"], odds:1, spunAt:"2026-01-01T00:00:00Z"
+    }] : []};
+    await page.getByLabel("Preview JSON or name-column CSV").setInputFiles({
+      name:"receipt.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(backup)),
+    });
+    await page.getByRole("button",{name:"Replace included sections"}).click();
+    await expect(page.getByText(/Backup applied/)).toBeVisible();
+    await expect(page.getByText("Saved on this device.")).toBeVisible();
+    await page.getByRole("tab", {name:"Tonight"}).click();
+  };
+  await restore(true);
+  const receipt = page.getByRole("button",{name:"Reopen result"});
+  await receipt.press("Enter");
+  await expect(page.locator("#winner-title")).toHaveText("Restored receipt");
+  await page.keyboard.press("Escape");
+  await expect(receipt).toBeFocused();
+  const share = page.getByRole("button",{name:"Preview result to share"});
+  await share.click();
+  await expect(page.getByRole("textbox", {name:"Share text", exact:true})).toHaveValue(/Restored receipt/);
+  await restore(false);
+  await expect(receipt).toHaveCount(0);
+  await expect(share).toHaveCount(0);
+  await page.reload();
+  await expect(receipt).toHaveCount(0);
+});

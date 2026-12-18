@@ -51,8 +51,6 @@ export const useSpinController = <TSource extends string>({
 }: UseSpinControllerInput<TSource>) => {
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
-  const [winner, setWinner] = useState<string>(initialHistory[0]?.name ?? "");
-  const [winnerMeta, setWinnerMeta] = useState<WinnerInfo<TSource> | null>(initialHistory[0] ?? null);
   const [showWinnerPopup, setShowWinnerPopup] = useState(false);
   const [winnerPulse, setWinnerPulse] = useState(0);
   const [spinHistory, setSpinHistory] = useState<SpinHistoryItem<TSource>[]>(initialHistory);
@@ -75,9 +73,7 @@ export const useSpinController = <TSource extends string>({
     spinningRef.current = false;
     clearFallbackTimer();
     const finalMeta = operation.winner;
-    setWinner(finalMeta.name);
     setSpinning(false);
-    setWinnerMeta(finalMeta);
     setSpinHistory((current) => [
       {
         ...finalMeta,
@@ -145,8 +141,6 @@ export const useSpinController = <TSource extends string>({
     spinningRef.current = true;
     rotationRef.current = result.nextRotation;
     setWheelSnapshot(operation);
-    setWinner("");
-    setWinnerMeta(null);
     setRotation(result.nextRotation);
     setSpinning(true);
     clearFallbackTimer();
@@ -171,12 +165,16 @@ export const useSpinController = <TSource extends string>({
     };
   }, [clearFallbackTimer]);
 
-  const clearHistory = useCallback(() => {
-    setSpinHistory([]);
-    setWinner("");
-    setWinnerMeta(null);
-    setWheelSnapshot(null);
+  // A restore, pull or history edit replaces the receipt too. A pending draw
+  // owns its immutable operation until it completes, even during a restore.
+  const replaceHistory = useCallback<Dispatch<SetStateAction<SpinHistoryItem<TSource>[]>>>((entries) => {
+    setSpinHistory(entries);
+    setShowWinnerPopup(false);
+    if (!spinningRef.current) setWheelSnapshot(null);
   }, []);
+  const clearHistory = useCallback(() => replaceHistory([]), [replaceHistory]);
+  const winnerMeta = spinning ? null : spinHistory[0] ?? null;
+  const winner = winnerMeta?.name ?? "";
 
   return {
     rotation,
@@ -191,7 +189,7 @@ export const useSpinController = <TSource extends string>({
     winnerPulse,
     spinHistory,
     setShowWinnerPopup,
-    setSpinHistory: setSpinHistory as Dispatch<SetStateAction<SpinHistoryItem<TSource>[]>>,
+    setSpinHistory: replaceHistory,
     spin,
     onSpinEnd,
     clearHistory,

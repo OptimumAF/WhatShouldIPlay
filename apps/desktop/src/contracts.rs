@@ -208,6 +208,26 @@ mod tests {
     };
 
     #[test]
+    fn checked_in_feed_decodes_for_desktop() {
+        let feed: TopGamesPayloadContract =
+            serde_json::from_str(include_str!("../../../public/data/top-games.json")).unwrap();
+        assert_eq!(feed.schema_version, Some(1));
+        for (id, source) in [
+            ("steamcharts", feed.sources.steamcharts),
+            ("steamdb", feed.sources.steamdb),
+            ("twitchmetrics", feed.sources.twitchmetrics),
+            ("itchio", feed.sources.itchio),
+        ] {
+            assert_eq!(source.id, id);
+            assert!(!source.fetched_at.is_empty());
+            assert!(source.status.is_some());
+            assert!(source.attempted_at.is_some());
+            assert!(!source.games.is_empty());
+            assert!(source.games.iter().all(|game| !game.name.trim().is_empty()));
+        }
+    }
+
+    #[test]
     fn synthetic_feed_retains_provider_ids_failure_note_and_unknown_metadata() {
         let feed: TopGamesPayloadContract = serde_json::from_str(include_str!(
             "../../../tests/fixtures/top-games-identity.json"

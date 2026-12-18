@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     capture_local_state,
-    categories::CategoryOverrides,
+    categories::GameAttributes,
     current_timestamp,
     manual_store::{save_desktop_state, validate_desktop_state, write_atomically},
     profiles::LocalProfile,
@@ -182,13 +182,20 @@ struct WireHistory {
     odds: f64,
     #[serde(default)]
     spun_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireSteamGame {
     name: String,
-    app_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    app_id: Option<u64>,
+    #[serde(default = "default_steam_source")]
     source: SourceId,
+}
+fn default_steam_source() -> SourceId {
+    SourceId::SteamImport
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -244,6 +251,8 @@ struct Backup {
     profiles: Option<WireProfiles>,
     #[serde(skip_serializing_if = "Option::is_none")]
     attributes: Option<BTreeMap<String, WireAttributes>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    journal: Option<Vec<crate::journal::JournalEvent>>,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -252,6 +261,24 @@ struct WireAttributes {
     genres: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     play_modes: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owned: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    installed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    favorite: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enjoyed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snooze_until: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session_minutes: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    players: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tags: Option<Vec<String>>,
 }
 
 fn portable_id(id: &str) -> bool {
@@ -351,6 +378,7 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                         .as_deref()
                         .map(safe_timestamp)
                         .unwrap_or_default(),
+                    url: item.url.as_deref().and_then(crate::safe_game_page),
                 })
                 .collect(),
         ),
@@ -361,7 +389,7 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                 .filter(|item| valid_name(&item.name))
                 .map(|item| WireSteamGame {
                     name: item.name.clone(),
-                    app_id: item.app_id,
+                    app_id: Some(item.app_id),
                     source: SourceId::SteamImport,
                 })
                 .collect(),
@@ -399,8 +427,42 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                         WireAttributes {
                             genres: value.genres.clone(),
                             play_modes: value.play_modes.clone(),
+                            owned: value.owned.clone(),
+                            installed: value.installed.clone(),
+                            favorite: value.favorite.clone(),
+                            enjoyed: value.enjoyed.clone(),
+                            status: value.status.clone(),
+                            snooze_until: value.snooze_until.clone(),
+                            session_minutes: value.session_minutes.clone(),
+                            players: value.players.clone(),
+                            tags: value.tags.as_ref().map(|tags| {
+                                tags.iter()
+                                    .filter(|value| valid_name(value))
+                                    .cloned()
+                                    .collect()
+                            }),
                         },
                     )
+                })
+                .collect(),
+        ),
+        journal: Some(
+            state
+                .journal
+                .iter()
+                .filter(|event| {
+                    portable_id(&event.game_id)
+                        && valid_name(&event.name)
+                        && !matches!(
+                            event.kind,
+                            crate::journal::JournalKind::Played
+                                | crate::journal::JournalKind::Favorite
+                        )
+                })
+                .cloned()
+                .map(|mut event| {
+                    event.reason = event.reason.filter(|reason| valid_name(reason));
+                    event
                 })
                 .collect(),
         ),
@@ -460,6 +522,7 @@ fn parse_backup(text: &str) -> Result<Backup> {
         && backup.exclusions.is_none()
         && backup.profiles.is_none()
         && backup.attributes.is_none()
+        && backup.journal.is_none()
     {
         return Err("Backup has no supported fields".into());
     }
@@ -540,6 +603,7 @@ fn candidate_state(
                 source_ids: item.sources.clone(),
                 odds: item.odds,
                 spun_at: (!safe_timestamp(&item.spun_at).is_empty()).then(|| item.spun_at.clone()),
+                url: item.url.as_deref().and_then(crate::safe_game_page),
             });
         }
         if replace {
@@ -552,19 +616,20 @@ fn candidate_state(
         next.history.truncate(30);
     }
     if let Some(import) = &backup.steam_import {
-        let games: Vec<_> = import
-            .steam_import_games
-            .iter()
-            .filter(|game| game.app_id > 0 && valid_name(&game.name))
-            .map(|game| SteamImportRecord {
-                app_id: game.app_id,
+        let mut games = Vec::new();
+        for game in &import.steam_import_games {
+            let Some(app_id) = game.app_id else {
+                continue;
+            };
+            if app_id == 0 || app_id > u64::from(u32::MAX) || !valid_name(&game.name) {
+                return Err("Invalid Steam import record".into());
+            }
+            games.push(SteamImportRecord {
+                app_id,
                 name: game.name.clone(),
                 rank: None,
                 score: None,
-            })
-            .collect();
-        if games.len() != import.steam_import_games.len() {
-            return Err("Invalid Steam import record".into());
+            });
         }
         let unique: HashSet<_> = games.iter().map(|item| item.app_id).collect();
         if unique.len() != games.len() {
@@ -655,10 +720,24 @@ fn candidate_state(
             next.category_overrides.retain(|id, _| !portable_id(id));
         }
         for (id, value) in attributes {
-            if portable_id(id) && (value.genres.is_some() || value.play_modes.is_some()) {
-                let overrides = CategoryOverrides {
+            if portable_id(id) {
+                let overrides = GameAttributes {
                     genres: value.genres.clone(),
                     play_modes: value.play_modes.clone(),
+                    owned: value.owned.clone(),
+                    installed: value.installed.clone(),
+                    favorite: value.favorite.clone(),
+                    enjoyed: value.enjoyed.clone(),
+                    status: value.status.clone(),
+                    snooze_until: value.snooze_until.clone(),
+                    session_minutes: value.session_minutes.clone(),
+                    players: value.players.clone(),
+                    tags: value.tags.as_ref().map(|tags| {
+                        tags.iter()
+                            .filter(|value| valid_name(value))
+                            .cloned()
+                            .collect()
+                    }),
                 };
                 if replace {
                     next.category_overrides.insert(id.clone(), overrides);
@@ -669,6 +748,19 @@ fn candidate_state(
                 }
             }
         }
+    }
+    if let Some(events) = &backup.journal {
+        let incoming: Vec<_> = events
+            .iter()
+            .filter(|event| portable_id(&event.game_id))
+            .cloned()
+            .collect();
+        if replace {
+            next.journal = incoming;
+        } else {
+            merge_unique(&mut next.journal, incoming, |event| event.id.clone());
+        }
+        next.journal.truncate(1000);
     }
     // Keep statuses and overrides linked to extant manual IDs. Completed is the
     // stronger status if an older backup contains both.
@@ -724,7 +816,7 @@ pub(crate) fn render_backup(
     rsx! {
         section {class:"panel",
             h2 { {tr(lang,"Portable backup","Copia de seguridad portátil")} }
-            p {class:"muted", {tr(lang,"Portable v1/v2 JSON shares manual games, Steam game IDs, history, statuses, category overrides, profiles and supported selection settings. Local paths, account identifiers and credentials stay on this device. Other clients' collections, journal events and unsupported settings are omitted.","JSON portátil v1/v2 comparte juegos manuales, IDs de Steam, historial, estado, categorías, perfiles y reglas compatibles. Las rutas locales, cuentas y credenciales permanecen en este equipo. Las colecciones y reglas no compatibles se omiten.")} }
+            p {class:"muted", {tr(lang,"Portable v1/v2 JSON shares manual games, Steam game IDs (legacy name-only records are omitted), history, statuses, category overrides, profiles and supported selection settings. Local paths, account identifiers and credentials stay on this device. Other clients' collections and unsupported data are omitted; native Played/Favorite event variants remain in local state.","JSON portátil v1/v2 comparte juegos manuales, IDs de Steam, historial, estado, categorías, perfiles y reglas compatibles. Las rutas locales, cuentas y credenciales permanecen en este equipo. Las colecciones y datos no compatibles se omiten; algunos eventos nativos permanecen en el equipo.")} }
             textarea {rows:"5","aria-label":tr(lang,"Portable backup JSON or CSV","Copia JSON o CSV"),value:"{text}",oninput:move |event|{backup.text.set(event.value());backup.preview.set(None);}}
             div {class:"button-row",
                 button {class:"ghost",onclick:move |_|match export_backup(&capture_local_state(data,settings,spin)){
@@ -804,9 +896,10 @@ mod tests {
         restored.settings.filters.genres = vec!["shooter".into()];
         restored.category_overrides.insert(
             restored.manual_records[0].id.clone(),
-            CategoryOverrides {
+            GameAttributes {
                 genres: Some(vec!["shooter".into()]),
                 play_modes: Some(vec!["single-player".into()]),
+                ..Default::default()
             },
         );
         let text = export_backup(&restored).unwrap();

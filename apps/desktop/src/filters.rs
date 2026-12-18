@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    categories::{render_category_group, taxonomy, Categories, CategoryOverrides},
+    categories::{render_category_group, taxonomy, Categories, GameAttributes},
     provenance::{ScanEvidenceKind, SourceId},
     tr, UiLang, WeightedPoolGame,
 };
@@ -85,7 +85,7 @@ impl LocalFilters {
         &self,
         game: &WeightedPoolGame,
         catalog_game: Option<&WeightedPoolGame>,
-        category_overrides: Option<&CategoryOverrides>,
+        category_overrides: Option<&GameAttributes>,
     ) -> bool {
         let observed = catalog_game.unwrap_or(game);
         if self.availability == "owned" && !observed.source_ids.contains(&SourceId::SteamImport) {

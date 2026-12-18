@@ -46,6 +46,7 @@ pub(crate) fn render_settings_sidebar(
     spin_history: Signal<Vec<SpinHistoryItem>>,
     played_ids: Signal<Vec<String>>,
     completed_ids: Signal<Vec<String>>,
+    journal: crate::journal::JournalState,
     mut manual_storage_error: Signal<Option<String>>,
     _manual_storage_blocked: Signal<bool>,
     steam_api_key: Signal<String>,
@@ -577,7 +578,7 @@ pub(crate) fn render_settings_sidebar(
 
                                     onclick: move |_| apply_manual_status(
                                         manual_games, spin_history, played_ids, completed_ids,
-                                        manual_storage_error, &manual_edit_id(), ManualStatus::Played,
+                                        manual_storage_error, journal, &manual_edit_id(), ManualStatus::Played,
                                     ),
                                     "{tr(lang, \"Mark Played\", \"Marcar jugado\")}"
                                 }
@@ -586,7 +587,7 @@ pub(crate) fn render_settings_sidebar(
 
                                     onclick: move |_| apply_manual_status(
                                         manual_games, spin_history, played_ids, completed_ids,
-                                        manual_storage_error, &manual_edit_id(), ManualStatus::Completed,
+                                        manual_storage_error, journal, &manual_edit_id(), ManualStatus::Completed,
                                     ),
                                     "{tr(lang, \"Mark Completed\", \"Marcar completado\")}"
                                 }
@@ -595,7 +596,7 @@ pub(crate) fn render_settings_sidebar(
 
                                     onclick: move |_| apply_manual_status(
                                         manual_games, spin_history, played_ids, completed_ids,
-                                        manual_storage_error, &manual_edit_id(), ManualStatus::Eligible,
+                                        manual_storage_error, journal, &manual_edit_id(), ManualStatus::Eligible,
                                     ),
                                     "{tr(lang, \"Restore to Wheel\", \"Volver a la ruleta\")}"
                                 }
@@ -634,12 +635,28 @@ fn apply_manual_status(
     mut played_ids: Signal<Vec<String>>,
     mut completed_ids: Signal<Vec<String>>,
     mut storage_error: Signal<Option<String>>,
+    journal: crate::journal::JournalState,
     id: &str,
     status: ManualStatus,
 ) {
     let current = current_local_state(manual_games, spin_history, played_ids, completed_ids);
     match set_manual_status(&current, id, status) {
         Ok(next) => {
+            if next.played_ids != current.played_ids || next.completed_ids != current.completed_ids
+            {
+                let kind = match status {
+                    ManualStatus::Played => Some(crate::journal::JournalKind::Played),
+                    ManualStatus::Completed => Some(crate::journal::JournalKind::Completed),
+                    ManualStatus::Eligible => None,
+                };
+                if let Some(kind) = kind {
+                    if let Some(record) =
+                        current.manual_records.iter().find(|record| record.id == id)
+                    {
+                        crate::journal::append_event(journal, id, &record.name, kind, None, None);
+                    }
+                }
+            }
             played_ids.set(next.played_ids);
             completed_ids.set(next.completed_ids);
         }

@@ -9,6 +9,7 @@ mod couch;
 mod data;
 mod engine;
 mod filters;
+mod journal;
 mod manual_store;
 mod portable;
 mod profiles;
@@ -19,7 +20,7 @@ mod ui;
 use contracts::TopGamesPayloadContract;
 #[cfg(test)]
 use engine::build_weighted_pool;
-use engine::{build_weighted_pool_with_itchio, derive_selection_data, SpinOperation};
+use engine::{build_weighted_pool_with_itchio, derive_selection_data_with_learning, SpinOperation};
 use ui::settings::render_settings_sidebar;
 use ui::{
     render_library_catalog, render_spin_history_panel, render_task_header, render_wheel_panel,
@@ -107,6 +108,8 @@ struct SpinHistoryItem {
     odds: f64,
     #[serde(default)]
     spun_at: Option<String>,
+    #[serde(default)]
+    url: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -125,7 +128,13 @@ struct DesktopLocalState {
     #[serde(default)]
     active_profile_id: Option<String>,
     #[serde(default)]
-    category_overrides: std::collections::BTreeMap<String, categories::CategoryOverrides>,
+    category_overrides: std::collections::BTreeMap<String, categories::GameAttributes>,
+    #[serde(default)]
+    journal: Vec<journal::JournalEvent>,
+    #[serde(default)]
+    learning_reset_at: Option<String>,
+    #[serde(default)]
+    result_dismissed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -271,7 +280,8 @@ struct DesktopDataState {
     steamdb_note: Signal<String>,
     scan: scan::ScanState,
     profiles: profiles::ProfileState,
-    category_overrides: Signal<std::collections::BTreeMap<String, categories::CategoryOverrides>>,
+    category_overrides: Signal<std::collections::BTreeMap<String, categories::GameAttributes>>,
+    journal: journal::JournalState,
 }
 
 #[derive(Clone, Copy)]
@@ -310,6 +320,7 @@ struct DesktopSpinState {
     pending_spin: Signal<Option<SpinOperation>>,
     next_spin_id: Signal<u64>,
     spin_history: Signal<Vec<SpinHistoryItem>>,
+    result_dismissed: Signal<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -405,6 +416,10 @@ fn App() -> Element {
         initial_state.active_profile_id.clone(),
     );
     let steam_controls = steam_import::use_steam_import_controls();
+    let journal_state = journal::use_journal_state(
+        initial_state.journal.clone(),
+        initial_state.learning_reset_at.clone(),
+    );
     let data = DesktopDataState {
         ui_lang: use_signal(|| initial_settings.ui_lang),
         steamcharts_games: use_signal(Vec::<GameItem>::new),
@@ -436,6 +451,7 @@ fn App() -> Element {
         scan,
         profiles: profile_state,
         category_overrides: use_signal(|| initial_state.category_overrides.clone()),
+        journal: journal_state,
     };
 
     let settings = DesktopSettingsState {
@@ -487,6 +503,7 @@ fn App() -> Element {
         pending_spin: use_signal(|| None::<SpinOperation>),
         next_spin_id: use_signal(|| 0_u64),
         spin_history: use_signal(|| initial_history),
+        result_dismissed: use_signal(|| initial_state.result_dismissed),
     };
 
     let layout = DesktopLayoutState {
@@ -553,7 +570,7 @@ fn App() -> Element {
     );
 
     let current_filters = (settings.filters)();
-    let catalog = if (layout.active_task)() == "library"
+    let catalog = if matches!((layout.active_task)().as_str(), "library" | "journal")
         || current_filters != filters::LocalFilters::default()
     {
         build_weighted_pool_with_itchio(
@@ -587,19 +604,32 @@ fn App() -> Element {
         .iter()
         .map(|entry| (entry.id.as_str(), entry))
         .collect();
+    let mut now = use_signal(time::OffsetDateTime::now_utc);
+    use_future(move || async move {
+        loop {
+            tokio::time::sleep(tokio::time::Duration::from_secs(30)).await;
+            now.set(time::OffsetDateTime::now_utc());
+        }
+    });
+    let current_time = now();
     let overrides = (data.category_overrides)();
     let filter_pool: Vec<_> = full_pool
         .iter()
         .filter(|game| {
-            current_filters.matches(
-                game,
-                catalog_by_id.get(game.id.as_str()).copied(),
-                overrides.get(&game.id),
-            )
+            !journal::snoozed(overrides.get(&game.id), current_time)
+                && current_filters.matches(
+                    game,
+                    catalog_by_id.get(game.id.as_str()).copied(),
+                    overrides.get(&game.id),
+                )
         })
         .cloned()
         .collect();
-    let filter_excluded = full_pool.len() - filter_pool.len();
+    let snoozed_count = full_pool
+        .iter()
+        .filter(|game| journal::snoozed(overrides.get(&game.id), current_time))
+        .count();
+    let filter_excluded = full_pool.len() - filter_pool.len() - snoozed_count;
     let filter_unknown = full_pool
         .iter()
         .filter(|game| {
@@ -625,7 +655,13 @@ fn App() -> Element {
                 .unknown_for(&browsing.selected_genres(), &browsing.selected_modes())
         })
         .count();
-    let derived_wheel = derive_selection_data(
+    let (learning_played, learning_completed) = journal::learning_signals(
+        data.journal,
+        &overrides,
+        &(data.played_ids)(),
+        &(data.completed_ids)(),
+    );
+    let derived_wheel = derive_selection_data_with_learning(
         &filter_pool,
         &(spin.spin_history)(),
         (settings.cooldown_spins)(),
@@ -633,6 +669,9 @@ fn App() -> Element {
         (settings.adaptive_recommendations)(),
         &(data.played_ids)(),
         &(data.completed_ids)(),
+        &full_pool,
+        &learning_played,
+        &learning_completed,
     );
     let weight_labels = make_weight_labels(
         (settings.steamcharts_weight)(),
@@ -728,7 +767,7 @@ fn App() -> Element {
                         let mut destination=settings.filters;
                         destination.set((layout.library_filters)());
                     }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
-                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories)}
+                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal)}
                 }
                 if (layout.active_task)() == "settings" {
                     {portable::render_backup(lang,backup,data,settings,spin,last_saved,storage_blocked)}
@@ -771,6 +810,7 @@ fn App() -> Element {
                         spin.spin_history,
                         data.played_ids,
                         data.completed_ids,
+                        data.journal,
                         data.manual_storage_error,
                         data.manual_storage_blocked,
                         data.steam_api_key,
@@ -811,6 +851,7 @@ fn App() -> Element {
                 if (layout.active_task)() == "tonight" {
                     div { class: "content-stack",
                     {filters::render_filters(lang, settings.filters, filter_excluded, filter_unknown,false)}
+                    if snoozed_count>0 { p {class:"muted",{format!("{} {}",snoozed_count,tr(lang,"games snoozed until their chosen time.","juegos pospuestos hasta la fecha elegida."))}} }
                     {render_wheel_panel(
                         lang,
                         derived_wheel.spin_pool.clone(),
@@ -840,6 +881,9 @@ fn App() -> Element {
                         data.manual_storage_error,
                         data.played_ids,
                         data.completed_ids,
+                        data.journal,
+                        data.category_overrides,
+                        spin.result_dismissed,
                         layout.active_task,
                         layout.active_settings_section,
                         ui_copy.spin_button_label,
@@ -849,6 +893,7 @@ fn App() -> Element {
                     }
                 }
                 if (layout.active_task)() == "journal" {
+                    {journal::render_journal(lang,data.journal,data.category_overrides,&catalog)}
                     {render_spin_history_panel(lang, spin.spin_history,layout.history_undo)}
                 }
             }
@@ -874,6 +919,9 @@ fn capture_local_state(
         profiles: (data.profiles.items)(),
         active_profile_id: (data.profiles.active)(),
         category_overrides: (data.category_overrides)(),
+        journal: (data.journal.events)(),
+        learning_reset_at: (data.journal.learning_reset_at)(),
+        result_dismissed: (spin.result_dismissed)(),
     }
 }
 
@@ -897,6 +945,9 @@ fn restore_local_state(
     data.profiles.items.set(value.profiles);
     data.profiles.active.set(value.active_profile_id);
     data.category_overrides.set(value.category_overrides);
+    data.journal.events.set(value.journal);
+    data.journal.learning_reset_at.set(value.learning_reset_at);
+    spin.result_dismissed.set(value.result_dismissed);
     spin.winner.set(
         value
             .history
@@ -923,6 +974,15 @@ fn restore_local_state(
     spin.display_spin.set(None);
     spin.spinning.set(false);
     spin.wheel_rotation.set(0.0);
+}
+
+fn safe_game_page(value: &str) -> Option<String> {
+    let url = reqwest::Url::parse(value).ok()?;
+    (url.scheme() == "https"
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then(|| url.to_string())
 }
 
 fn current_timestamp() -> String {

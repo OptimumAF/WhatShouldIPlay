@@ -260,6 +260,9 @@ fn set_status(
 fn game_status_actions(
     lang: UiLang,
     id: &str,
+    name: &str,
+    journal: crate::journal::JournalState,
+    mut attributes: Signal<std::collections::BTreeMap<String, crate::categories::GameAttributes>>,
     played: Signal<Vec<String>>,
     completed: Signal<Vec<String>>,
 ) -> Element {
@@ -276,12 +279,21 @@ fn game_status_actions(
         ("completed", tr(lang, "Completed", "Completado")),
     ];
     let id = id.to_string();
+    let name = name.to_string();
     rsx! {
         label { class: "status-choice",
             span { {tr(lang, "Status", "Estado")} }
             select {
                 value: "{current}",
-                onchange: move |event| set_status(&id, &event.value(), played, completed),
+                onchange: move |event| {
+                    let value=event.value();
+                    set_status(&id,&value,played,completed);
+                    let kind=match value.as_str(){"played"=>Some(crate::journal::JournalKind::Played),"completed"=>Some(crate::journal::JournalKind::Completed),_=>None};
+                    if let Some(kind)=kind{
+                        crate::journal::append_event(journal,&id,&name,kind,None,None);
+                        if kind==crate::journal::JournalKind::Completed{if let Some(item)=attributes.write().get_mut(&id){item.status=None;}}
+                    }
+                },
                 for (value, name) in choices {
                     option { value: "{value}", "{name}" }
                 }
@@ -297,8 +309,9 @@ pub(crate) fn render_library_catalog(
     mut page: Signal<usize>,
     played: Signal<Vec<String>>,
     completed: Signal<Vec<String>>,
-    mut overrides: Signal<std::collections::BTreeMap<String, crate::categories::CategoryOverrides>>,
+    mut overrides: Signal<std::collections::BTreeMap<String, crate::categories::GameAttributes>>,
     mut editing: Signal<Option<String>>,
+    journal: crate::journal::JournalState,
 ) -> Element {
     let search = query().to_lowercase();
     let matching: Vec<_> = games
@@ -334,7 +347,7 @@ pub(crate) fn render_library_catalog(
                             small { "{availability_summary(lang, &game.source_ids, &game.scan_evidence)}" }
                         }
                         div {
-                            {game_status_actions(lang, &game.id, played, completed)}
+                            {game_status_actions(lang, &game.id,&game.name,journal,overrides,played,completed)}
                             {
                                 let id=game.id.clone();
                                 rsx!{button{class:"ghost",onclick:move |_|editing.set(Some(id.clone())),{tr(lang,"Edit categories","Editar categorías")}}}
@@ -402,6 +415,9 @@ pub(crate) fn render_wheel_panel(
     local_storage_error: Signal<Option<String>>,
     played_ids: Signal<Vec<String>>,
     completed_ids: Signal<Vec<String>>,
+    journal: crate::journal::JournalState,
+    attributes: Signal<std::collections::BTreeMap<String, crate::categories::GameAttributes>>,
+    mut result_dismissed: Signal<bool>,
     mut active_task: Signal<String>,
     mut active_settings_section: Signal<String>,
     spin_button_label: &'static str,
@@ -429,7 +445,19 @@ pub(crate) fn render_wheel_panel(
         .and_then(|operation| operation.winner.id.clone())
         .or_else(|| spin_history().first().and_then(|item| item.id.clone()));
     let winner_name = winner();
-    let winner_availability = winner_availability(lang, &winner_name, display.as_ref());
+    let winner_availability = if display.is_some() {
+        winner_availability(lang, &winner_name, display.as_ref())
+    } else {
+        spin_history()
+            .first()
+            .map(|item| availability_summary(lang, &item.source_ids, &[]))
+            .unwrap_or_default()
+    };
+    let result_url = display
+        .as_ref()
+        .and_then(|operation| operation.winner.url.clone())
+        .or_else(|| spin_history().first().and_then(|item| item.url.clone()))
+        .and_then(|value| crate::safe_game_page(&value));
     let start_background = wheel_background.to_string();
     let start_transition = spin_transition.to_string();
     let current_total = adaptive_spin_weights.iter().sum::<f64>();
@@ -467,6 +495,8 @@ pub(crate) fn render_wheel_panel(
             winner_sources,
             winner_odds,
             spin_history,
+            journal,
+            result_dismissed,
             instant,
         )
     };
@@ -549,6 +579,8 @@ pub(crate) fn render_wheel_panel(
                                     winner_sources,
                                     winner_odds,
                                     spin_history,
+                                    journal,
+                                    result_dismissed,
                                 );
                             }
                         },
@@ -581,7 +613,7 @@ pub(crate) fn render_wheel_panel(
                 }
                 button {class:"ghost",disabled:spinning()||empty,onclick:move |_|begin_instant(true),{tr(lang,"Instant pick","Elegir al instante")}}
                 if spinning() { button {class:"ghost",onclick:move |_|{
-                    if let Some(operation)=pending_spin(){finalize_spin_result(operation.id,spinning,pending_spin,winner,winner_sources,winner_odds,spin_history);}
+                    if let Some(operation)=pending_spin(){finalize_spin_result(operation.id,spinning,pending_spin,winner,winner_sources,winner_odds,spin_history,journal,result_dismissed);}
                 },{tr(lang,"Skip reveal","Saltar animación")}} }
             }
             if !current_candidates.is_empty(){
@@ -593,8 +625,13 @@ pub(crate) fn render_wheel_panel(
             if let Some(error) = local_storage_error() {
                 p { role: "alert", "{error}" }
             }
-            if !winner().is_empty() {
-                div { class: "winner winner-rich", role: "status",
+            if !winner().is_empty() && result_dismissed(){
+                button{class:"ghost",onclick:move |_|result_dismissed.set(false),{tr(lang,"Show last result","Mostrar último resultado")}}
+            }
+            if !winner().is_empty() && !result_dismissed() {
+                div { class: "winner winner-rich", role: "region", tabindex:"-1","data-wsip-result":"true","aria-label":tr(lang,"Chosen game result","Resultado de juego elegido"),
+                    onkeydown:move |event|{if event.key()==Key::Escape{result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");}},
+                    button{class:"ghost",onclick:move |_|{result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");},{tr(lang,"Close result","Cerrar resultado")}}
                     p { "{you_should_play_label}" }
                     strong { "{winner}" }
                     p { "{tr(lang, \"Sources\", \"Fuentes\")}" }
@@ -610,10 +647,13 @@ pub(crate) fn render_wheel_panel(
                     p { class: "muted", "{winner_availability}" }
                     p { {format!("{}: {}", tr(lang, "Odds this spin", "Probabilidad en este giro"), format_odds(winner_odds()))} }
                     if let Some(id) = result_id {
-                        {game_status_actions(lang, &id, played_ids, completed_ids)}
+                        {game_status_actions(lang, &id,&winner_name,journal,attributes,played_ids,completed_ids)}
+                        {crate::journal::render_result_actions(lang,journal,attributes,&id,&winner_name)}
                         p { class: "muted", {tr(lang, "Open the game in your launcher when ready.", "Abre el juego en tu plataforma cuando quieras.")} }
-                        if let Some(app_id) = id.strip_prefix("steam:").and_then(|value| value.parse::<u64>().ok()).filter(|id| *id > 0) {
-                            a { href: "https://store.steampowered.com/app/{app_id}", target: "_blank", rel: "noopener noreferrer", {tr(lang, "Steam game page", "Página del juego en Steam")} }
+                        if let Some(url)=result_url {
+                            a {href:"{url}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Open game page","Abrir página del juego")}}
+                        }else if let Some(app_id)=id.strip_prefix("steam:").and_then(|value|value.parse::<u64>().ok()).filter(|id|*id>0){
+                            a {href:"https://store.steampowered.com/app/{app_id}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Steam game page","Página del juego en Steam")}}
                         }
                     }
                 }
@@ -701,6 +741,8 @@ fn start_spin(
     mut winner_sources: Signal<String>,
     mut winner_odds: Signal<f64>,
     spin_history: Signal<Vec<SpinHistoryItem>>,
+    journal: crate::journal::JournalState,
+    result_dismissed: Signal<bool>,
     instant: bool,
 ) {
     if spinning() || spin_pool.is_empty() {
@@ -750,6 +792,8 @@ fn start_spin(
             winner_sources,
             winner_odds,
             spin_history,
+            journal,
+            result_dismissed,
         );
         return;
     }
@@ -764,6 +808,8 @@ fn start_spin(
             winner_sources,
             winner_odds,
             spin_history,
+            journal,
+            result_dismissed,
         );
     });
 }
@@ -776,6 +822,8 @@ fn finalize_spin_result(
     mut winner_sources: Signal<String>,
     mut winner_odds: Signal<f64>,
     mut spin_history: Signal<Vec<SpinHistoryItem>>,
+    journal: crate::journal::JournalState,
+    mut result_dismissed: Signal<bool>,
 ) {
     let operation = {
         let mut pending = pending_spin.write();
@@ -793,6 +841,20 @@ fn finalize_spin_result(
     winner_sources.set(selected.sources.clone());
     winner_odds.set(selected.odds);
 
+    if let Some(id) = selected.id.as_deref() {
+        crate::journal::append_event(
+            journal,
+            id,
+            &selected.name,
+            crate::journal::JournalKind::Chosen,
+            None,
+            None,
+        );
+    }
+    result_dismissed.set(false);
+    document::eval(
+        "requestAnimationFrame(()=>document.querySelector('[data-wsip-result]')?.focus());",
+    );
     let mut history = spin_history();
     history.insert(0, selected);
     if history.len() > 30 {

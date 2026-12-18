@@ -350,6 +350,15 @@ pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()
             return Err(invalid_data("invalid Steam import record"));
         }
     }
+    if state.journal.len() > 1000 {
+        return Err(invalid_data("too many journal events"));
+    }
+    let mut event_ids = HashSet::new();
+    if state.journal.iter().any(|event| {
+        event.id.is_empty() || event.game_id.is_empty() || !event_ids.insert(&event.id)
+    }) {
+        return Err(invalid_data("invalid journal event"));
+    }
     if state.history.len() > 30 {
         return Err(invalid_data("too many spin history entries"));
     }
@@ -362,6 +371,28 @@ pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()
         return Err(invalid_data("too many category overrides"));
     }
     for (id, overrides) in &state.category_overrides {
+        if overrides
+            .session_minutes
+            .is_some_and(|value| value == 0 || value > 10080)
+            || overrides
+                .players
+                .is_some_and(|value| value == 0 || value > 64)
+            || overrides.tags.as_ref().is_some_and(|values| {
+                values.len() > 100 || values.iter().any(|value| value.len() > 256)
+            })
+            || overrides.status.as_ref().is_some_and(|value| {
+                !matches!(
+                    value.as_str(),
+                    "started" | "playing" | "saved" | "abandoned"
+                )
+            })
+            || overrides.snooze_until.as_ref().is_some_and(|value| {
+                time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
+                    .is_err()
+            })
+        {
+            return Err(invalid_data("invalid game attributes"));
+        }
         if !valid_status_id(id, &manual_ids)
             || overrides.genres.as_ref().is_some_and(|values| {
                 values.len() > crate::categories::taxonomy().genres.len()
@@ -513,6 +544,7 @@ fn load_legacy_desktop_state_at(
             .into_iter()
             .map(|item| SpinHistoryItem {
                 spun_at: None,
+                url: None,
                 id: item.id,
                 name: item.name,
                 display_name: item.display_name,
@@ -654,9 +686,10 @@ mod tests {
         }];
         state.category_overrides.insert(
             "manual:synthetic".into(),
-            crate::categories::CategoryOverrides {
+            crate::categories::GameAttributes {
                 genres: Some(vec!["shooter".into()]),
                 play_modes: Some(vec!["single-player".into()]),
+                ..Default::default()
             },
         );
         state.active_profile_id = Some("profile:synthetic".into());
@@ -834,6 +867,7 @@ mod tests {
         assert_eq!(state.completed_ids, ["manual:synthetic-one"]);
         state.history.push(SpinHistoryItem {
             spun_at: None,
+            url: None,
             id: Some("manual:synthetic-one".into()),
             name: "Echo Harbor".into(),
             display_name: "Echo Harbor (1)".into(),

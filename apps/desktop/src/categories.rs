@@ -41,10 +41,19 @@ pub(crate) fn taxonomy() -> &'static Taxonomy {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct CategoryOverrides {
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct GameAttributes {
     pub(crate) genres: Option<Vec<String>>,
     pub(crate) play_modes: Option<Vec<String>>,
+    pub(crate) owned: Option<bool>,
+    pub(crate) installed: Option<bool>,
+    pub(crate) favorite: Option<bool>,
+    pub(crate) enjoyed: Option<bool>,
+    pub(crate) status: Option<String>,
+    pub(crate) snooze_until: Option<String>,
+    pub(crate) session_minutes: Option<u32>,
+    pub(crate) players: Option<u32>,
+    pub(crate) tags: Option<Vec<String>>,
 }
 
 fn normalized(value: &str) -> String {
@@ -99,7 +108,7 @@ impl Categories {
         tags: &[String],
         explicit_genres: Option<&[String]>,
         explicit_modes: Option<&[String]>,
-        overrides: Option<&CategoryOverrides>,
+        overrides: Option<&GameAttributes>,
     ) -> Self {
         let genres = overrides
             .and_then(|value| value.genres.as_deref())
@@ -115,7 +124,7 @@ impl Categories {
         }
     }
 
-    pub(crate) fn for_game(game: &WeightedPoolGame, overrides: Option<&CategoryOverrides>) -> Self {
+    pub(crate) fn for_game(game: &WeightedPoolGame, overrides: Option<&GameAttributes>) -> Self {
         let tags: Vec<_> = game
             .metadata_observations
             .iter()
@@ -241,7 +250,7 @@ mod tests {
     struct FixtureGame {
         id: String,
         tags: Vec<String>,
-        overrides: Option<CategoryOverrides>,
+        overrides: Option<GameAttributes>,
     }
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]

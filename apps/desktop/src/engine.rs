@@ -102,6 +102,19 @@ impl SpinOperation {
             winner_index,
             winner: SpinHistoryItem {
                 spun_at: Some(crate::current_timestamp()),
+                url: selected
+                    .id
+                    .strip_prefix("steam:")
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .filter(|id| *id > 0)
+                    .map(|id| format!("https://store.steampowered.com/app/{id}/"))
+                    .or_else(|| {
+                        selected
+                            .metadata_observations
+                            .iter()
+                            .filter_map(|item| item.metadata.url.as_deref())
+                            .find_map(crate::safe_game_page)
+                    }),
                 id: Some(selected.id.clone()),
                 name: selected.name.clone(),
                 display_name: selected.display_name.clone(),
@@ -466,6 +479,32 @@ pub(crate) fn derive_selection_data(
     played_ids: &[String],
     completed_ids: &[String],
 ) -> DerivedWheelData {
+    derive_selection_data_with_learning(
+        full_pool,
+        spin_history,
+        cooldown_spins,
+        weighted_mode,
+        adaptive_recommendations,
+        played_ids,
+        completed_ids,
+        full_pool,
+        played_ids,
+        completed_ids,
+    )
+}
+
+pub(crate) fn derive_selection_data_with_learning(
+    full_pool: &[WeightedPoolGame],
+    spin_history: &[SpinHistoryItem],
+    cooldown_spins: usize,
+    weighted_mode: bool,
+    adaptive_recommendations: bool,
+    played_ids: &[String],
+    completed_ids: &[String],
+    learning_pool: &[WeightedPoolGame],
+    learning_played: &[String],
+    learning_completed: &[String],
+) -> DerivedWheelData {
     let status_pool = exclude_statused_games(full_pool, played_ids, completed_ids);
     let blocked_ids = spin_history
         .iter()
@@ -517,7 +556,7 @@ pub(crate) fn derive_selection_data(
     };
 
     let (behavior_multipliers, behavior_signal_count) =
-        compute_behavior_multipliers(full_pool, played_ids, completed_ids);
+        compute_behavior_multipliers(learning_pool, learning_played, learning_completed);
     let suggested_weights = SuggestedWeights {
         steamcharts: suggested_source_weight(1.2, behavior_multipliers[&SourceId::Steamcharts]),
         steamdb: suggested_source_weight(1.15, behavior_multipliers[&SourceId::Steamdb]),
@@ -670,7 +709,7 @@ mod tests {
     }
     #[test]
     fn synthetic_large_pool_timings() {
-        use crate::{categories::CategoryOverrides, filters::LocalFilters};
+        use crate::{categories::GameAttributes, filters::LocalFilters};
         use std::time::Instant;
         for count in [100_usize, 1000, 5000] {
             let records: Vec<_> = (0..count)
@@ -684,9 +723,10 @@ mod tests {
                 play_modes: vec!["single-player".into()],
                 ..Default::default()
             };
-            let classification = CategoryOverrides {
+            let classification = GameAttributes {
                 genres: Some(vec!["shooter".into()]),
                 play_modes: Some(vec!["single-player".into()]),
+                ..Default::default()
             };
             let start = Instant::now();
             let pool = build_weighted_pool(
@@ -798,6 +838,7 @@ mod tests {
         );
         let legacy = SpinHistoryItem {
             spun_at: None,
+            url: None,
             id: None,
             name: "Echo Harbor".into(),
             display_name: "Echo Harbor".into(),
@@ -956,6 +997,7 @@ mod tests {
         );
         let prior_history = SpinHistoryItem {
             spun_at: None,
+            url: None,
             id: Some("manual:synthetic-one".into()),
             name: "Echo Harbor".into(),
             display_name: "Echo Harbor (1)".into(),
@@ -1042,6 +1084,7 @@ mod tests {
                 .into_iter()
                 .map(|id| SpinHistoryItem {
                     spun_at: None,
+                    url: None,
                     id: Some(id),
                     ..Default::default()
                 })

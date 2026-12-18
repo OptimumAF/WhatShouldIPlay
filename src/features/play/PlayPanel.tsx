@@ -17,6 +17,7 @@ import type { SourceId } from "../../types";
 const DESKTOP_RELEASES_URL = "https://github.com/OptimumAF/WhatShouldIPlay/releases/latest";
 
 interface PlayWinnerMeta {
+  id?: string;
   sources: SourceId[];
   odds: number;
   appId?: number;
@@ -193,6 +194,7 @@ export function PlayPanel({
       <ContinueShelf />
       {winner && winnerMeta ? (<div className="last-result">
         <WinnerSummaryCard
+          gameId={winnerMeta.id}
           prompt={t("youShouldPlay")}
           winner={winner}
           sourceLabel={t("sourceLabel")}

@@ -81,7 +81,7 @@ export function WinnerModal({
         <p className="winner-tag">{winnerMeta.choiceMethod ? (i18n.language.startsWith("es") ? "Tu elección de la lista" : "Your shortlist choice") : t("winner")}</p>
         <h3 id="winner-title">{winner}</h3>
         <SourceAccentChips sources={winnerMeta.sources} formatSourceLabel={formatSourceList} />
-        <AvailabilityNote sources={winnerMeta.sources} />
+        <AvailabilityNote gameId={winnerMeta.id} sources={winnerMeta.sources} />
         <div className="winner-moment-grid">
           <div>
             <span>{winnerMeta.choiceMethod ? (i18n.language.startsWith("es") ? "Probabilidad en ruleta" : "Wheel odds") : t("spinOdds")}</span>

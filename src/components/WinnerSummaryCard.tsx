@@ -4,6 +4,7 @@ import { SourceAccentChips } from "./SourceAccentChips";
 import { AvailabilityNote } from "./AvailabilityNote";
 
 interface WinnerSummaryCardProps {
+  gameId?: string;
   prompt: string;
   winner: string;
   sourceLabel: string;
@@ -18,6 +19,7 @@ interface WinnerSummaryCardProps {
 }
 
 export function WinnerSummaryCard({
+  gameId,
   prompt,
   winner,
   sourceLabel,
@@ -44,7 +46,7 @@ export function WinnerSummaryCard({
           {oddsLabel}: {oddsValue}
         </span>
       </div>
-      <AvailabilityNote sources={sources} />
+      <AvailabilityNote gameId={gameId} sources={sources} />
       <div className="button-row">
         <button type="button" className="ghost" onClick={onMarkPlayed}>
           {playedLabel}

@@ -202,3 +202,33 @@ test("compact catalog fits mobile and desktop and native detail dialog returns k
     await expect(details).toBeFocused();
   }
 });
+
+test("current availability on a receipt follows explicit Library evidence without changing the draw", async ({page}) => {
+  const tab = (name: string) => page.getByRole("tab", {name, exact:true});
+  const edit = async (name: string) => {
+    await tab("Library").click();
+    await page.getByRole("button",{name:"Details for " + name}).click();
+  };
+  await page.getByRole("button",{name:"Pick my game"}).click();
+  const title = (await page.locator("#winner-title").innerText()).trim();
+  const receipt = page.locator(".winner-popup");
+  const odds = await receipt.locator(".winner-moment-grid").innerText();
+  await expect(receipt).not.toContainText("Your library now");
+  await page.keyboard.press("Escape");
+  await edit(title);
+  await page.locator(".catalog-detail").getByLabel("Ownership").selectOption("true");
+  await page.locator(".catalog-detail").getByLabel("Installation").selectOption("false");
+  await page.getByRole("button",{name:"Close details"}).click();
+  await tab("Tonight").click();
+  await expect(page.locator(".last-result")).toContainText("Your library now · You own this · Not installed");
+  await page.reload();
+  await page.getByRole("button",{name:"Reopen result"}).click();
+  await expect(receipt).toContainText("Your library now · You own this · Not installed");
+  expect(await receipt.locator(".winner-moment-grid").innerText()).toBe(odds);
+  await page.keyboard.press("Escape");
+  await edit(title);
+  await page.getByRole("button",{name:"Reset details to provider"}).click();
+  await page.getByRole("button",{name:"Close details"}).click();
+  await tab("Tonight").click();
+  await expect(page.locator(".last-result")).not.toContainText("Your library now");
+});

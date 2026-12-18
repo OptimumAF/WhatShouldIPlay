@@ -40,7 +40,7 @@ jobs:
       - name: Run controlled visual and performance journeys
         env:
           WSIP_VISUAL_COMPARE: "1"
-        run: node node_modules/@playwright/test/cli.js test --config playwright.quality.config.ts --update-snapshots=none
+        run: node node_modules/@playwright/test/cli.js test --config playwright.quality.config.ts --update-snapshots=none visual.spec.ts performance.spec.ts
 
       - name: Upload reviewable screenshots and performance evidence
         if: always()
@@ -48,4 +48,20 @@ jobs:
         with:
           name: visual-performance-${{ github.run_id }}
           path: test-results/quality
+          if-no-files-found: error
+
+      - name: Capture candidate images for review
+        if: always()
+        env:
+          WSIP_QUALITY_OUTPUT_DIR: test-results/quality-overlays
+        run: node node_modules/@playwright/test/cli.js test --config playwright.quality.config.ts --workers=3 visual.spec.ts overlays.spec.ts
+
+      - name: Upload candidate images
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: overlay-review-${{ github.run_id }}
+          path: |
+            test-results/quality-overlays/**/*.png
+            !test-results/quality-overlays/**/attachments/*
           if-no-files-found: error

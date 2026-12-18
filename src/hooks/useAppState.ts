@@ -74,7 +74,7 @@ export const useAppState = () => {
     const initialAccountProfiles = sanitizeAccountProfiles(read<AccountProfilePreset[] | null>(ACCOUNT_PROFILES_STORAGE_KEY, null));
     const requestedProfileId = read<string | null>(ACTIVE_ACCOUNT_PROFILE_STORAGE_KEY, null) ?? "";
     const normalizedInitialActiveProfileId = initialAccountProfiles.some((profile) => profile.id === requestedProfileId)
-      ? requestedProfileId : initialAccountProfiles[0]?.id ?? "";
+      ? requestedProfileId : "";
     return {
       workspaceStartup, manual, initialSettings, initialHistory, initialSteamImport, initialExclusions, initialNotifications,
       initialCloudSync, initialAccountProfiles, normalizedInitialActiveProfileId,

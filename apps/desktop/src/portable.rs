@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     capture_local_state,
-    categories::GameAttributes,
+    categories::{classify_genres, classify_modes, GameAttributes},
     current_timestamp,
     manual_store::{save_desktop_state, validate_desktop_state, write_atomically},
     profiles::LocalProfile,
@@ -210,11 +210,11 @@ impl WireSettings {
                 s.filters.include_unknowns = value;
             }
             if let Some(value) = &filters.genres {
-                s.filters.genres = value.clone();
+                s.filters.genres = normalized_categories(value, classify_genres);
                 s.filters.tag = "any".into();
             }
             if let Some(value) = &filters.play_modes {
-                s.filters.play_modes = value.clone();
+                s.filters.play_modes = normalized_categories(value, classify_modes);
                 s.filters.play_mode = "any".into();
             }
             if let Some(value) = filters.include_unknown_categories {
@@ -301,8 +301,10 @@ struct WireSteamImport {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct WireExclusions {
-    played_records: Vec<ManualGameRecord>,
-    completed_records: Vec<ManualGameRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    played_records: Option<Vec<ManualGameRecord>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    completed_records: Option<Vec<ManualGameRecord>>,
     played_games: Vec<String>,
     completed_games: Vec<String>,
 }
@@ -404,8 +406,30 @@ fn valid_name(name: &str) -> bool {
         && !name.chars().any(char::is_control)
         && !name.contains(":\\")
         && !name.contains(":/")
-        && !name.starts_with("\\\\")
+        && !name.contains("\\\\")
         && !name.starts_with('/')
+}
+fn normalized_categories(
+    values: &[String],
+    classify: fn(&[String]) -> HashSet<String>,
+) -> Vec<String> {
+    let mut seen = HashSet::new();
+    values
+        .iter()
+        .filter_map(|value| {
+            let id = classify(std::slice::from_ref(value)).into_iter().next()?;
+            seen.insert(id.clone()).then_some(id)
+        })
+        .collect()
+}
+
+fn unique_manual_id(records: &[ManualGameRecord], name: &str) -> Option<String> {
+    let normalized = name.trim().to_lowercase();
+    let mut matches = records
+        .iter()
+        .filter(|record| record.name.trim().to_lowercase() == normalized);
+    let first = matches.next()?;
+    matches.next().is_none().then(|| first.id.clone())
 }
 fn safe_profile_id(value: &str) -> bool {
     !value.is_empty()
@@ -420,6 +444,37 @@ fn safe_timestamp(value: &str) -> String {
     } else {
         String::new()
     }
+}
+fn validate_portable_settings(settings: &WireSettings) -> Result<()> {
+    if settings
+        .source_weights
+        .values()
+        .any(|weight| !weight.is_finite() || !(0.0..=3.0).contains(weight))
+        || settings.cooldown_spins.is_some_and(|count| count > 20)
+    {
+        return Err("Settings exceed shared portable limits".into());
+    }
+    if let Some(filters) = &settings.filters {
+        let invalid_label =
+            |value: &str| !value.is_empty() && (!valid_name(value) || value.len() > 256);
+        if filters.tag.as_deref().is_some_and(invalid_label)
+            || filters.preference_tag.as_deref().is_some_and(invalid_label)
+            || filters
+                .collection_id
+                .as_deref()
+                .is_some_and(|id| !id.is_empty() && !safe_profile_id(id))
+            || filters
+                .session_minutes
+                .is_some_and(|minutes| minutes > 10080)
+            || filters.min_players.is_some_and(|players| players > 64)
+            || filters
+                .max_price_usd
+                .is_some_and(|price| !(0.0..=120.0).contains(&price))
+        {
+            return Err("Invalid portable filter settings".into());
+        }
+    }
+    Ok(())
 }
 fn export_backup(state: &DesktopLocalState) -> Result<String> {
     let name_for_id = |id: &str| {
@@ -511,8 +566,8 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                 .collect(),
         }),
         exclusions: Some(WireExclusions {
-            played_records: status_records(&state.played_ids),
-            completed_records: status_records(&state.completed_ids),
+            played_records: Some(status_records(&state.played_ids)),
+            completed_records: Some(status_records(&state.completed_ids)),
             ..Default::default()
         }),
         profiles: Some(WireProfiles {
@@ -570,12 +625,13 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
             state
                 .journal
                 .iter()
-                .filter(|event| portable_id(&event.game_id))
+                .filter(|event| portable_id(&event.game_id) && safe_profile_id(&event.id))
                 .cloned()
                 .map(|mut event| {
                     if !valid_name(&event.name) {
                         event.name.clear();
                     }
+                    event.at = safe_timestamp(&event.at);
                     event.reason = event.reason.filter(|reason| valid_name(reason));
                     event
                 })
@@ -595,6 +651,14 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
         ),
         ..Default::default()
     };
+    if let Some(settings) = &backup.settings {
+        validate_portable_settings(settings)?;
+    }
+    if let Some(profiles) = &backup.profiles {
+        for profile in &profiles.items {
+            validate_portable_settings(&profile.settings)?;
+        }
+    }
     let text = serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())?;
     if text.len() > MAX_BYTES {
         return Err("Backup exceeds 10 MiB".into());
@@ -606,8 +670,12 @@ fn parse_backup(text: &str) -> Result<Backup> {
     if text.len() > MAX_BYTES {
         return Err("Backup exceeds 10 MiB".into());
     }
-    let text = text.trim_start_matches('\u{feff}').trim();
-    if !text.starts_with('{') {
+    let text = text.trim_start_matches('\u{feff}');
+    if !text.trim_start().starts_with('{') {
+        if text.starts_with(['\r', '\n']) {
+            return Err("CSV requires a name column in the first row".into());
+        }
+        validate_csv_quotes(text)?;
         let mut reader = csv::ReaderBuilder::new()
             .trim(csv::Trim::All)
             .from_reader(text.as_bytes());
@@ -637,9 +705,21 @@ fn parse_backup(text: &str) -> Result<Backup> {
             ..Default::default()
         });
     }
-    let backup: Backup = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    let raw: serde_json::Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    if raw.get("version").is_some_and(serde_json::Value::is_null) {
+        return Err("Unsupported backup version".into());
+    }
+    let backup: Backup = serde_json::from_value(raw).map_err(|error| error.to_string())?;
     if !matches!(backup.version.unwrap_or(1), 1 | 2) {
         return Err("Unsupported backup version".into());
+    }
+    if let Some(settings) = &backup.settings {
+        validate_portable_settings(settings)?;
+    }
+    if let Some(profiles) = &backup.profiles {
+        for profile in &profiles.items {
+            validate_portable_settings(&profile.settings)?;
+        }
     }
     if backup.manual_records.is_none()
         && backup.manual_games.is_none()
@@ -655,6 +735,42 @@ fn parse_backup(text: &str) -> Result<Backup> {
         return Err("Backup has no supported fields".into());
     }
     Ok(backup)
+}
+
+// The CSV reader handles the fields and line endings. Check quotation syntax
+// first because its permissive reader may accept incomplete quoted fields.
+fn validate_csv_quotes(text: &str) -> Result<()> {
+    let mut bytes = text.as_bytes().iter().copied().peekable();
+    let (mut quoted, mut closed, mut empty) = (false, false, true);
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'"' if quoted && bytes.peek() == Some(&b'"') => {
+                bytes.next();
+            }
+            b'"' if quoted => {
+                quoted = false;
+                closed = true;
+            }
+            b'"' if empty && !closed => {
+                quoted = true;
+                empty = false;
+            }
+            _ if quoted => {}
+            b',' | b'\r' | b'\n' => {
+                empty = true;
+                closed = false;
+            }
+            b'"' => return Err("Invalid quoted CSV field".into()),
+            _ if closed => return Err("Invalid quoted CSV field".into()),
+            _ => {
+                empty = false;
+            }
+        }
+    }
+    if quoted {
+        return Err("Unclosed CSV quote".into());
+    }
+    Ok(())
 }
 fn merge_unique<T: Clone>(current: &mut Vec<T>, incoming: Vec<T>, key: impl Fn(&T) -> String) {
     let mut used: HashSet<_> = current.iter().map(&key).collect();
@@ -677,7 +793,7 @@ fn legacy_manual(names: &[String]) -> Vec<ManualGameRecord> {
                 });
             ManualGameRecord {
                 id: format!("manual:legacy-{hash:016x}-{index}"),
-                name: name.clone(),
+                name: name.trim().to_string(),
             }
         })
         .collect()
@@ -688,12 +804,13 @@ fn candidate_state(
     replace: bool,
 ) -> Result<DesktopLocalState> {
     let mut next = current.clone();
-    if let Some(records) = backup.manual_records.clone().or_else(|| {
+    let incoming_manual = backup.manual_records.clone().or_else(|| {
         backup
             .manual_games
             .as_ref()
             .map(|names| legacy_manual(names))
-    }) {
+    });
+    if let Some(records) = incoming_manual.clone() {
         if !records.iter().all(|item| {
             item.id.starts_with("manual:") && portable_id(&item.id) && valid_name(&item.name)
         }) {
@@ -719,7 +836,18 @@ fn candidate_state(
                 return Err("Invalid spin history record".into());
             }
             entries.push(SpinHistoryItem {
-                id: item.id.clone().filter(|id| portable_id(id)),
+                id: item.id.clone().filter(|id| portable_id(id)).or_else(|| {
+                    (item.id.is_none() && item.sources.contains(&SourceId::Manual))
+                        .then(|| {
+                            unique_manual_id(
+                                incoming_manual
+                                    .as_deref()
+                                    .unwrap_or(&current.manual_records),
+                                &item.name,
+                            )
+                        })
+                        .flatten()
+                }),
                 name: item.name.clone(),
                 display_name: item.name.clone(),
                 sources: item
@@ -788,13 +916,15 @@ fn candidate_state(
     if let Some(profiles) = &backup.profiles {
         let mut incoming = Vec::new();
         for profile in &profiles.items {
-            if profile.id.is_empty()
-                || profile.id.contains(['\\', '/'])
-                || !valid_name(&profile.name)
-            {
+            if !safe_profile_id(&profile.id) || !valid_name(&profile.name) {
                 return Err("Invalid profile".into());
             }
-            let mut settings = LocalSettings::default();
+            let mut settings = current
+                .profiles
+                .iter()
+                .find(|existing| existing.id == profile.id)
+                .map(|existing| existing.settings.clone())
+                .unwrap_or_default();
             profile.settings.apply(&mut settings);
             incoming.push(LocalProfile {
                 id: profile.id.clone(),
@@ -822,22 +952,25 @@ fn candidate_state(
         }
     }
     if let Some(exclusions) = &backup.exclusions {
-        let ids = |entries: &[ManualGameRecord], names: &[String]| {
-            let mut output: Vec<_> = entries
-                .iter()
-                .filter(|entry| portable_id(&entry.id))
-                .map(|entry| entry.id.clone())
-                .collect();
-            for name in names {
-                let matches: Vec<_> = next
-                    .manual_records
+        let ids = |entries: &Option<Vec<ManualGameRecord>>, names: &[String]| {
+            let mut output: Vec<_> = match entries {
+                Some(records) => records
                     .iter()
-                    .filter(|entry| entry.name.eq_ignore_ascii_case(name))
-                    .collect();
-                if matches.len() == 1 {
-                    output.push(matches[0].id.clone());
-                }
-            }
+                    .filter(|entry| portable_id(&entry.id))
+                    .map(|entry| entry.id.clone())
+                    .collect(),
+                None => names
+                    .iter()
+                    .filter_map(|name| {
+                        unique_manual_id(
+                            incoming_manual
+                                .as_deref()
+                                .unwrap_or(&current.manual_records),
+                            name,
+                        )
+                    })
+                    .collect(),
+            };
             output.sort();
             output.dedup();
             output
@@ -845,8 +978,10 @@ fn candidate_state(
         let played = ids(&exclusions.played_records, &exclusions.played_games);
         let completed = ids(&exclusions.completed_records, &exclusions.completed_games);
         if replace {
-            next.played_ids = played;
-            next.completed_ids = completed;
+            next.played_ids.retain(|id| !portable_id(id));
+            next.completed_ids.retain(|id| !portable_id(id));
+            merge_unique(&mut next.played_ids, played, Clone::clone);
+            merge_unique(&mut next.completed_ids, completed, Clone::clone);
         } else {
             merge_unique(&mut next.played_ids, played, Clone::clone);
             merge_unique(&mut next.completed_ids, completed, Clone::clone);
@@ -859,8 +994,14 @@ fn candidate_state(
         for (id, value) in attributes {
             if portable_id(id) {
                 let overrides = GameAttributes {
-                    genres: value.genres.clone(),
-                    play_modes: value.play_modes.clone(),
+                    genres: value
+                        .genres
+                        .as_deref()
+                        .map(|values| normalized_categories(values, classify_genres)),
+                    play_modes: value
+                        .play_modes
+                        .as_deref()
+                        .map(|values| normalized_categories(values, classify_modes)),
                     owned: value.owned.clone(),
                     installed: value.installed.clone(),
                     favorite: value.favorite.clone(),
@@ -891,6 +1032,10 @@ fn candidate_state(
         }
     }
     if let Some(events) = &backup.journal {
+        let unique: HashSet<_> = events.iter().map(|event| &event.id).collect();
+        if unique.len() != events.len() || events.iter().any(|event| !safe_profile_id(&event.id)) {
+            return Err("Invalid or duplicate journal event ID".into());
+        }
         let incoming: Vec<_> = events
             .iter()
             .filter(|event| portable_id(&event.game_id))
@@ -911,6 +1056,7 @@ fn candidate_state(
                         .unwrap_or_default();
                 }
                 event.reason = event.reason.filter(|reason| valid_name(reason));
+                event.at = safe_timestamp(&event.at);
                 event
             })
             .collect();
@@ -922,6 +1068,17 @@ fn candidate_state(
         next.journal.truncate(1000);
     }
     if let Some(collections) = &backup.collections {
+        let unique: HashSet<_> = collections.iter().map(|item| &item.id).collect();
+        if unique.len() != collections.len()
+            || collections.iter().any(|item| {
+                !safe_profile_id(&item.id)
+                    || !valid_name(&item.name)
+                    || item.name.len() > 256
+                    || item.game_ids.iter().collect::<HashSet<_>>().len() != item.game_ids.len()
+            })
+        {
+            return Err("Invalid or duplicate collection".into());
+        }
         let incoming: Vec<_> = collections
             .iter()
             .filter(|item| safe_profile_id(&item.id) && valid_name(&item.name))
@@ -932,7 +1089,19 @@ fn candidate_state(
             })
             .collect();
         if replace {
-            next.collections = incoming;
+            let mut replacement = incoming;
+            for mut local in next.collections {
+                local.game_ids.retain(|id| !portable_id(id));
+                if local.game_ids.is_empty() {
+                    continue;
+                }
+                if let Some(existing) = replacement.iter_mut().find(|item| item.id == local.id) {
+                    merge_unique(&mut existing.game_ids, local.game_ids, Clone::clone);
+                } else {
+                    replacement.push(local);
+                }
+            }
+            next.collections = replacement;
         } else {
             merge_unique(&mut next.collections, incoming, |item| item.id.clone());
         }
@@ -1028,7 +1197,7 @@ pub(crate) fn render_backup(
                     }
                 },{tr(lang,"Open JSON or CSV file","Abrir archivo JSON o CSV")}}
                 for (replace,label) in [(false,tr(lang,"Preview merge","Vista previa: combinar")),(true,tr(lang,"Preview replacement","Vista previa: reemplazar"))] {
-                    button {disabled:busy, class:"ghost",onclick:move |_|{
+                    button {disabled:busy || (replace && !text.trim_start_matches('\u{feff}').trim_start().starts_with('{')), class:"ghost",onclick:move |_|{
                         let before=capture_local_state(data,settings,spin);
                         match parse_backup(&(backup.text)()).and_then(|incoming|candidate_state(&before,&incoming,replace)){
                             Ok(after)=>{backup.preview.set(Some(Preview{before,after,replace}));backup.message.set(tr(lang,"Preview ready. Confirm to apply.","Vista previa lista. Confirma para aplicar.").into());},
@@ -1071,6 +1240,207 @@ pub(crate) fn render_backup(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_parity_fixture_preserves_ids_categories_profiles_and_local_machine_state() {
+        let snapshot = parse_backup(include_str!(
+            "../../../tests/fixtures/portable-parity-v2.json"
+        ))
+        .unwrap();
+        let mut current = DesktopLocalState::default();
+        current.settings.approved_scan_roots = "folder|D:\\protected-local-path".into();
+        let local_profile = LocalSettings {
+            approved_scan_roots: "folder|D:\\protected-profile-path".into(),
+            ..LocalSettings::default()
+        };
+        current.profiles.push(LocalProfile {
+            id: "profile-parity-alpha".into(),
+            name: "Previously saved".into(),
+            updated_at: String::new(),
+            settings: local_profile,
+        });
+        current.collections.push(crate::collections::Collection {
+            id: "shelf-parity".into(),
+            name: "Local shelf".into(),
+            game_ids: vec!["scan:protected-local-game".into()],
+        });
+        current.played_ids.push("scan:protected-local-game".into());
+        let state = candidate_state(&current, &snapshot, true).unwrap();
+        assert_eq!(state.manual_records[0].name, state.manual_records[1].name);
+        assert_ne!(state.manual_records[0].id, state.manual_records[1].id);
+        assert_eq!(state.settings.filters.genres, ["shooter", "rpg"]);
+        assert_eq!(
+            state.settings.filters.play_modes,
+            ["single-player", "online-coop"]
+        );
+        assert_eq!(
+            state.settings.filters.collection_id.as_deref(),
+            Some("shelf-parity")
+        );
+        assert_eq!(
+            state.settings.approved_scan_roots,
+            current.settings.approved_scan_roots
+        );
+        assert!(state.active_profile_id.is_none());
+        assert_eq!(state.profiles[0].name, state.profiles[1].name);
+        assert_eq!(
+            state.profiles[0].settings.approved_scan_roots,
+            current.profiles[0].settings.approved_scan_roots
+        );
+        assert_eq!(state.profiles[0].settings.filters.genres, ["shooter"]);
+        assert_eq!(state.profiles[1].settings.filters.genres, ["rpg"]);
+        assert_eq!(
+            state.played_ids,
+            ["scan:protected-local-game", "manual:parity-alpha"]
+        );
+        assert_eq!(state.completed_ids, ["manual:parity-beta"]);
+        assert!(state.collections[0]
+            .game_ids
+            .contains(&"manual:orphaned".into()));
+        assert!(state.collections[0]
+            .game_ids
+            .contains(&"scan:protected-local-game".into()));
+        assert_eq!(
+            state.category_overrides["manual:parity-alpha"]
+                .genres
+                .as_deref(),
+            Some(&["shooter".into()][..])
+        );
+        assert_eq!(
+            state.category_overrides["manual:parity-gamma"]
+                .linked_to
+                .as_deref(),
+            Some("steam:424242")
+        );
+        assert_eq!(state.journal.len(), 2);
+
+        let exported = export_backup(&state).unwrap();
+        for secret in [
+            "synthetic-gist-canary",
+            "synthetic-steam-canary",
+            "synthetic-account",
+            "protected-local-path",
+            "protected-profile-path",
+            "scan:protected-local-game",
+        ] {
+            assert!(!exported.contains(secret));
+        }
+        let restored = candidate_state(&state, &parse_backup(&exported).unwrap(), true).unwrap();
+        assert_eq!(restored, state);
+        let mut actual: serde_json::Value = serde_json::from_str(&exported).unwrap();
+        let mut golden: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/portable-native-v2.json"
+        ))
+        .unwrap();
+        actual.as_object_mut().unwrap().remove("exportedAt");
+        golden.as_object_mut().unwrap().remove("exportedAt");
+        assert_eq!(actual, golden);
+        if std::env::var_os("WSIP_PRINT_PORTABLE_PARITY_FIXTURE").is_some() {
+            println!(
+                "PORTABLE_FIXTURE={}",
+                serde_json::to_string(
+                    &serde_json::from_str::<serde_json::Value>(&exported).unwrap()
+                )
+                .unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn shared_legacy_fixture_attaches_only_unambiguous_manual_references() {
+        let input = parse_backup(include_str!(
+            "../../../tests/fixtures/portable-parity-legacy-v1.json"
+        ))
+        .unwrap();
+        let state = candidate_state(&DesktopLocalState::default(), &input, true).unwrap();
+        assert_eq!(state.manual_records.len(), 3);
+        assert_eq!(
+            state
+                .manual_records
+                .iter()
+                .map(|record| record.id.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "manual:legacy-9f8e1bfb612a2393-0",
+                "manual:legacy-9f8e1bfb612a2393-1",
+                "manual:legacy-ee8ba5702364221b-2"
+            ]
+        );
+        assert_eq!(state.manual_records[2].name, "Écho");
+        assert_eq!(
+            state.history[0].id.as_ref(),
+            Some(&state.manual_records[2].id)
+        );
+        assert!(state.history[1].id.is_none());
+        assert_eq!(state.played_ids, [state.manual_records[2].id.clone()]);
+        assert!(state.completed_ids.is_empty());
+        assert!(state.active_profile_id.is_none());
+        let first = export_backup(&state).unwrap();
+        let merged = candidate_state(&state, &input, false).unwrap();
+        assert_eq!(state, merged);
+        assert!(!first.contains("synthetic-local-path-canary"));
+        assert!(parse_backup(r#"{"version":null,"manualGames":["X"]}"#).is_err());
+        assert!(parse_backup("name\n\"Unclosed").is_err());
+        assert!(parse_backup("name\n\"Closed\"trailing").is_err());
+    }
+
+    #[test]
+    fn incompatible_portable_limits_and_duplicate_records_fail_before_application() {
+        assert!(parse_backup(r#"{"version":2,"settings":{"cooldownSpins":21}}"#).is_err());
+        let duplicate = parse_backup(r#"{"version":2,"manualRecords":[{"id":"manual:x","name":"X"},{"id":"manual:x","name":"X"}]}"#).unwrap();
+        assert!(candidate_state(&DesktopLocalState::default(), &duplicate, false).is_err());
+        let collections = parse_backup(r#"{"version":2,"collections":[{"id":"c","name":"One","gameIds":[]},{"id":"c","name":"Two","gameIds":[]}]}"#).unwrap();
+        assert!(candidate_state(&DesktopLocalState::default(), &collections, false).is_err());
+        let mut maximum = Backup {
+            version: Some(2),
+            profiles: Some(WireProfiles {
+                active_profile_id: None,
+                items: (0..100)
+                    .map(|index| WireProfile {
+                        id: format!("profile-{index}"),
+                        name: format!("Profile {index}"),
+                        updated_at: String::new(),
+                        settings: WireSettings::default(),
+                    })
+                    .collect(),
+            }),
+            ..Default::default()
+        };
+        let state = candidate_state(&DesktopLocalState::default(), &maximum, true).unwrap();
+        assert_eq!(state.profiles.len(), 100);
+        maximum.profiles.as_mut().unwrap().items.push(WireProfile {
+            id: "too-many".into(),
+            name: "Extra".into(),
+            updated_at: String::new(),
+            settings: WireSettings::default(),
+        });
+        assert!(candidate_state(&state, &maximum, true).is_err());
+    }
+
+    #[test]
+    fn thousand_csv_rows_are_additive_and_keep_duplicate_display_names() {
+        let mut csv = String::from("name\n");
+        for _ in 0..1000 {
+            csv.push_str("Same display title\n");
+        }
+        let backup = parse_backup(&csv).unwrap();
+        let mut current = DesktopLocalState::default();
+        current.manual_records.push(ManualGameRecord {
+            id: "manual:existing".into(),
+            name: "Same display title".into(),
+        });
+        let next = candidate_state(&current, &backup, false).unwrap();
+        assert_eq!(next.manual_records.len(), 1001);
+        assert_eq!(next.manual_records[0], current.manual_records[0]);
+        assert_eq!(
+            next.manual_records
+                .iter()
+                .map(|record| &record.id)
+                .collect::<HashSet<_>>()
+                .len(),
+            1001
+        );
+    }
     #[test]
     fn actual_web_v2_fixture_imports_and_reexports_supported_identity_context_and_events() {
         let backup =

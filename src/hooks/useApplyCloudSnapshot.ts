@@ -184,14 +184,18 @@ export const useApplyCloudSnapshot = <
 
       if (snapshot.steamImport) {
         const sanitized = sanitizeSteamImport(snapshot.steamImport);
-        setSteamId(sanitized.steamId);
+        if (typeof snapshot.steamImport === "object" && "steamId" in snapshot.steamImport && typeof snapshot.steamImport.steamId === "string") {
+          setSteamId(sanitized.steamId);
+        }
         setSteamImportGames(sanitized.steamImportGames);
       }
 
       if (snapshot.exclusions) {
         const sanitized = migrateExclusions(sanitizeExclusions(snapshot.exclusions), incomingManualRecords, snapshot.exclusions);
-        setExcludePlayed(sanitized.excludePlayed);
-        setExcludeCompleted(sanitized.excludeCompleted);
+        if (typeof snapshot.exclusions === "object") {
+          if ("excludePlayed" in snapshot.exclusions && typeof snapshot.exclusions.excludePlayed === "boolean") setExcludePlayed(sanitized.excludePlayed);
+          if ("excludeCompleted" in snapshot.exclusions && typeof snapshot.exclusions.excludeCompleted === "boolean") setExcludeCompleted(sanitized.excludeCompleted);
+        }
         setPlayedGames(sanitized.playedGames);
         setCompletedGames(sanitized.completedGames);
         setPlayedRecords(sanitized.playedRecords);
@@ -212,7 +216,7 @@ export const useApplyCloudSnapshot = <
         const incomingActiveId = snapshot.profiles.activeProfileId ?? "";
         const resolvedActiveId = incomingProfiles.some((profile) => profile.id === incomingActiveId)
           ? incomingActiveId
-          : incomingProfiles[0]?.id ?? "";
+          : "";
         setActiveAccountProfileId(resolvedActiveId);
       }
 

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "gistToken": "synthetic-gist-canary",
+  "manualGames": ["Twin", "Twin", " Écho "],
+  "spinHistory": [
+    {"name": "ÉCHO", "sources": ["manual"], "odds": 0.5, "spunAt": "2026-12-18T17:00:00Z"},
+    {"name": "Twin", "sources": ["manual"], "odds": 0.5, "spunAt": "2026-12-18T16:00:00Z"}
+  ],
+  "exclusions": {"playedGames": ["écho"], "completedGames": ["Twin"]},
+  "profiles": {"activeProfileId": "missing-legacy-profile", "items": [{"id": "profile-legacy", "name": "Evening", "updatedAt": "2026-12-18T14:00:00Z", "settings": {"filters": {"genres": ["FPS"], "playModes": ["Single-player"]}}}]},
+  "scanPath": "D:\\synthetic-local-path-canary"
+}

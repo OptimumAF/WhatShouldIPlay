@@ -24,11 +24,14 @@ const legacyManualId = (name: string): string => {
 
 const migrateLegacyManual = (names: readonly string[]): ManualGameRecord[] =>
   names.map((name, index) => ({ id: `${legacyManualId(name)}-${index}`, name: name.trim() }));
+const localScanIdentity = (id: string | undefined) => Boolean(id?.startsWith("scan:") || id?.startsWith("source:scan:"));
 /** Only the schema's named portable fields may cross a sync or restore boundary. */
 export const serializePortableSnapshot = (candidate: unknown): CloudSyncSnapshot => {
   const snapshot = cloudSyncSnapshotSchema.parse(candidate);
   if (!snapshot.manualRecords && snapshot.manualGames) snapshot.manualRecords = migrateLegacyManual(snapshot.manualGames);
   if (snapshot.manualRecords) {
+    snapshot.manualRecords = sanitizeManualRecords(snapshot.manualRecords, []);
+    snapshot.manualGames = snapshot.manualRecords.map(record => record.name);
     if (snapshot.spinHistory) snapshot.spinHistory = attachLegacyManualHistoryIds(snapshot.spinHistory, snapshot.manualRecords);
     const rawExclusions = candidate && typeof candidate === "object" && "exclusions" in candidate ? candidate.exclusions : undefined;
     if (snapshot.exclusions && rawExclusions && typeof rawExclusions === "object") {
@@ -38,14 +41,30 @@ export const serializePortableSnapshot = (candidate: unknown): CloudSyncSnapshot
       });
       if (!Object.hasOwn(rawExclusions, "playedRecords")) snapshot.exclusions.playedRecords = attach(snapshot.exclusions.playedGames);
       if (!Object.hasOwn(rawExclusions, "completedRecords")) snapshot.exclusions.completedRecords = attach(snapshot.exclusions.completedGames);
-      const completed = new Set(snapshot.exclusions.completedRecords.map((entry) => entry.id));
-      snapshot.exclusions.playedRecords = snapshot.exclusions.playedRecords.filter((entry) => !completed.has(entry.id));
     }
   }
-  if (snapshot.spinHistory) snapshot.spinHistory = snapshot.spinHistory.map((entry) => ({ ...entry, url: safeUrl(entry.url) }));
+  if (snapshot.exclusions) {
+    snapshot.exclusions.completedRecords = snapshot.exclusions.completedRecords.filter(record => !localScanIdentity(record.id));
+    const completed = new Set(snapshot.exclusions.completedRecords.map((entry) => entry.id));
+    snapshot.exclusions.playedRecords = snapshot.exclusions.playedRecords.filter((entry) => !completed.has(entry.id) && !localScanIdentity(entry.id));
+  }
+  if (snapshot.spinHistory) snapshot.spinHistory = snapshot.spinHistory.map((entry) => ({
+    ...entry, id: localScanIdentity(entry.id) ? undefined : entry.id, url: safeUrl(entry.url),
+  }));
   if (snapshot.steamImport) snapshot.steamImport.steamImportGames =
     snapshot.steamImport.steamImportGames.map((entry) => ({ ...entry, url: safeUrl(entry.url) }));
-  if (snapshot.journal) snapshot.journal = snapshot.journal.slice(0, MAX_JOURNAL_EVENTS);
+  if (snapshot.attributes) snapshot.attributes = Object.fromEntries(
+    Object.entries(snapshot.attributes).filter(([id]) => !localScanIdentity(id)).map(([id, value]) => [
+      id, { ...value, linkedTo: localScanIdentity(value.linkedTo) ? undefined : value.linkedTo },
+    ]),
+  );
+  if (snapshot.collections) snapshot.collections = snapshot.collections.map(collection => ({
+    ...collection, gameIds: collection.gameIds.filter(id => !localScanIdentity(id)),
+  }));
+  if (snapshot.journal) snapshot.journal = snapshot.journal.filter(event => !localScanIdentity(event.gameId)).slice(0, MAX_JOURNAL_EVENTS);
+  if (snapshot.profiles && !snapshot.profiles.items.some(profile => profile.id === snapshot.profiles?.activeProfileId)) {
+    snapshot.profiles.activeProfileId = "";
+  }
   return snapshot;
 };
 
@@ -85,7 +104,7 @@ export const mergePortableBackups = (local: CloudSyncSnapshot, incoming: CloudSy
     manualRecords,
     manualGames: manualRecords.map((entry) => entry.name),
     spinHistory: [...history.values()].sort((a, b) => b.spunAt.localeCompare(a.spunAt)).slice(0, 50),
-    steamImport: { steamId: local.steamImport?.steamId || incoming.steamImport?.steamId || "", steamImportGames: [...steamGames.values()] },
+    steamImport: { steamId: local.steamImport?.steamId || incoming.steamImport?.steamId, steamImportGames: [...steamGames.values()] },
     exclusions: exclusions && {
       ...exclusions,
       playedGames: [...new Set([...(local.exclusions?.playedGames ?? []), ...(incoming.exclusions?.playedGames ?? [])])],
@@ -138,8 +157,10 @@ export const parseManualCsv = (text: string, makeId: () => string = () => `manua
   const header = rows.shift()?.map((value) => value.replace(/^\uFEFF/, "").trim().toLowerCase()) ?? [];
   const nameIndex = header.indexOf("name");
   if (nameIndex < 0) throw new Error('CSV requires a "name" column.');
-  return rows.filter((row) => row.some((value) => value.trim())).map((row) => {
+  const records = rows.filter((row) => row.some((value) => value.trim())).map((row) => {
     if (row.length !== header.length || !row[nameIndex].trim()) throw new Error("CSV rows must have a name and match the header.");
     return { id: makeId(), name: row[nameIndex].trim() };
   });
+  if (!records.length) throw new Error("CSV has no game rows.");
+  return serializePortableSnapshot({ version: 2, manualRecords: records }).manualRecords!;
 };

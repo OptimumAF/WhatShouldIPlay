@@ -2,6 +2,7 @@ import { normalizeGames } from "./wheel";
 import { MAX_CLOUD_RESTORE_POINTS } from "./storageKeys";
 import {
   accountProfilesSchema,
+  MAX_PORTABLE_PROFILES,
   cloudRestorePointsSchema,
   storedCloudSyncSchema,
   storedExclusionsSchema,
@@ -609,5 +610,5 @@ export const sanitizeAccountProfiles = (input: AccountProfilePreset[] | null): A
       settings: sanitizeSettings(entry.settings as StoredSettings),
     });
   });
-  return [...deduped.values()].slice(0, 20);
+  return [...deduped.values()].slice(0, MAX_PORTABLE_PROFILES);
 };

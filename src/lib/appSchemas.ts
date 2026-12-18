@@ -12,6 +12,12 @@ export const payloadSchema = topGamesPayloadSchema;
 
 export const pathFreeString = z.string().refine((value) =>
   !/(?:^|:)(?:[a-z]:[\\/]|\\\\|file:\/\/|\/)/i.test(value), "Local paths are not portable.");
+const portableText = pathFreeString.refine((value) =>
+  !/[\u0000-\u001f\u007f]/.test(value) && !/(?:[a-z]:[\\/]|\\\\|file:\/\/)/i.test(value), "Local paths and control characters are not portable.");
+const portableName = portableText.refine((value) => value.trim().length > 0 && new TextEncoder().encode(value).length <= 1024, "Invalid portable name.");
+const portableObjectId = z.string().regex(/^[a-zA-Z0-9:._-]{1,256}$/);
+const uniqueIds = (records: { id: string }[]) => new Set(records.map(({ id }) => id)).size === records.length;
+export const MAX_PORTABLE_PROFILES = 100;
 const portableUrl = z.string().optional().transform((value) => {
   if (!value) return undefined;
   try {
@@ -45,8 +51,19 @@ export const storedSteamImportSchema = z.object({
 
 // Portable snapshots deliberately omit the locally stored Steam API key.
 export const portableSteamImportSchema = z.object({
-  steamId: pathFreeString.default(""),
-  steamImportGames: z.array(gameMetadataSchema.extend({ name: pathFreeString, providerId: pathFreeString.optional(), url: portableUrl, artworkUrl: portableUrl, source: z.literal("steamImport").default("steamImport") })).default([]),
+  steamId: portableText.optional(),
+  steamImportGames: z.array(gameMetadataSchema.extend({
+    name: portableName,
+    providerId: portableText.optional(),
+    appId: z.number().int().positive().max(0xffff_ffff).optional(),
+    tags: z.array(portableText).optional(), genres: z.array(portableText).optional(),
+    playModes: z.array(portableText).optional(), features: z.array(portableText).optional(),
+    releaseDate: portableText.optional(), metadataObservedAt: portableText.optional(),
+    url: portableUrl, artworkUrl: portableUrl, source: z.literal("steamImport").default("steamImport"),
+  })).refine((games) => {
+    const ids = games.flatMap((game) => game.appId === undefined ? [] : [game.appId]);
+    return new Set(ids).size === ids.length;
+  }, "Steam App IDs must be unique.").default([]),
 });
 
 export const storedExclusionsSchema = z.object({
@@ -123,12 +140,36 @@ export const cloudSettingsSchema = z.object({
     .optional(),
 });
 
+const portableSettingsSchema = cloudSettingsSchema.extend({
+  activePreset: portableText.optional(),
+  sourceWeights: z.partialRecord(sourceToggleIdSchema, z.number().min(0).max(3)).optional(),
+  cooldownSpins: z.number().int().min(0).max(20).optional(),
+  filters: cloudSettingsSchema.shape.filters.unwrap().extend({
+    platform: z.enum(["any", "windows", "linux", "mac"]).optional(),
+    length: z.enum(["any", "short", "medium", "long"]).optional(),
+    tag: portableText.refine((value) => new TextEncoder().encode(value).length <= 256).optional(),
+    releaseFrom: z.iso.date().or(z.literal("")).optional(), releaseTo: z.iso.date().or(z.literal("")).optional(),
+    preferenceTag: portableText.refine((value) => new TextEncoder().encode(value).length <= 256).optional(),
+    collectionId: portableObjectId.or(z.literal("")).optional(),
+    sessionMinutes: z.number().int().min(0).max(10080).optional(),
+    minPlayers: z.number().int().min(0).max(64).optional(),
+    maxPriceUsd: z.number().min(0).max(120).optional(),
+  }).optional(),
+});
+
 const accountProfileSchema = z.object({
   id: z.string(),
   name: z.string(),
   updatedAt: z.string(),
   settings: cloudSettingsSchema,
 });
+
+const portableProfilesSchema = z.array(accountProfileSchema.extend({
+  id: portableObjectId,
+  name: portableName,
+  updatedAt: portableText,
+  settings: portableSettingsSchema,
+})).max(MAX_PORTABLE_PROFILES).refine(uniqueIds, "Profile IDs must be unique.");
 
 export const gameAttributesSchema = z.object({
   owned: z.boolean().optional(),
@@ -171,21 +212,33 @@ export const manualRecordListSchema = z.array(z.object({ id: z.string().regex(/^
 
 export const cloudSyncSnapshotSchema = z.object({
   version: z.union([z.literal(1), z.literal(2)]).default(1),
-  exportedAt: z.string().optional(),
-  settings: cloudSettingsSchema.optional(),
-  spinHistory: spinHistorySchema.optional(),
-  manualGames: z.array(pathFreeString.refine((name) => name.trim().length > 0)).optional(),
-  manualRecords: manualRecordListSchema.optional(),
+  exportedAt: portableText.optional(),
+  settings: portableSettingsSchema.optional(),
+  spinHistory: z.array(spinHistorySchema.element.extend({ odds: z.number().min(0).max(1), name: portableName, spunAt: portableText })).optional(),
+  manualGames: z.array(portableName).optional(),
+  manualRecords: manualRecordListSchema.refine((records) => records.every((record) => portableName.safeParse(record.name).success), "Invalid portable manual name.").optional(),
   steamImport: portableSteamImportSchema.optional(),
-  exclusions: storedExclusionsSchema.optional(),
+  exclusions: storedExclusionsSchema.extend({
+    excludePlayed: z.boolean().optional(), excludeCompleted: z.boolean().optional(),
+    playedGames: z.array(portableName).default([]), completedGames: z.array(portableName).default([]),
+    playedRecords: z.array(z.object({ id: portableText, name: portableName })).default([]),
+    completedRecords: z.array(z.object({ id: portableText, name: portableName })).default([]),
+  }).optional(),
   notifications: storedNotificationSettingsSchema.optional(),
-  attributes: attributesSchema.optional(),
-  collections: collectionsSchema.optional(),
-  journal: journalSchema.optional(),
+  attributes: z.record(pathFreeString, gameAttributesSchema.extend({
+    tags: z.array(portableText.refine((tag) => new TextEncoder().encode(tag).length <= 256)).max(100).optional(),
+    reason: portableText.optional(), updatedAt: portableText.optional(), snoozeUntil: portableText.optional(),
+  })).optional(),
+  collections: z.array(collectionsSchema.element.extend({
+    id: portableObjectId,
+    name: portableName.refine((name) => new TextEncoder().encode(name).length <= 256),
+    gameIds: z.array(portableText).max(100000).refine((ids) => new Set(ids).size === ids.length, "Duplicate collection member."),
+  })).max(1000).refine(uniqueIds, "Collection IDs must be unique.").optional(),
+  journal: z.array(journalSchema.element.extend({ id: portableObjectId, gameId: portableText, at: portableText, reason: portableText.optional(), name: portableText.optional() })).max(10000).refine(uniqueIds, "Journal IDs must be unique.").optional(),
   profiles: z
     .object({
-      activeProfileId: z.string().optional(),
-      items: z.array(accountProfileSchema).max(20).default([]),
+      activeProfileId: portableObjectId.or(z.literal("")).optional(),
+      items: portableProfilesSchema.default([]),
     })
     .optional(),
 });
@@ -199,7 +252,7 @@ export const cloudRestorePointsSchema = z.array(
   }),
 );
 
-export const accountProfilesSchema = z.array(accountProfileSchema).max(20);
+export const accountProfilesSchema = z.array(accountProfileSchema).max(MAX_PORTABLE_PROFILES);
 
 export type CloudSyncSnapshot = z.infer<typeof cloudSyncSnapshotSchema>;
 

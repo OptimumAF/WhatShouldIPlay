@@ -1,5 +1,6 @@
 import { Download, History, Library, Play, Settings2, WandSparkles } from "lucide-react";
 import { useRoom } from "../RoomContext";
+import { profileDisplayName } from "../../lib/profileLabels";
 import { useTranslation } from "react-i18next";
 
 type HeaderTab = "play" | "library" | "history" | "settings";
@@ -40,7 +41,7 @@ export function AppHeader({
             <span className="sr-only">{es ? "Perfil local" : "Local profile"}</span>
             <select value={workspace.activeProfileId || ""} onChange={event => {
               const id = event.target.value;
-              if (id === "manage") { onTabChange("library"); return; }
+              if (id === "@manage-library") { onTabChange("library"); return; }
               const target = workspace.profiles.find(profile => profile.id === id);
               if (!target || id === workspace.activeProfileId) return;
               const previous = workspace.currentSettings();
@@ -53,8 +54,8 @@ export function AppHeader({
               workspace.applySettings(target.settings);
             }}>
               {!workspace.activeProfileId && <option value="">{es ? "Perfil local" : "Local profile"}</option>}
-              {workspace.profiles.map(profile => <option value={profile.id} key={profile.id}>{profile.name}</option>)}
-              <option value="manage">{es ? "Gestionar en Biblioteca" : "Manage in Library"}</option>
+              {workspace.profiles.map(profile => <option value={profile.id} key={profile.id}>{profileDisplayName(profile, workspace.profiles)}</option>)}
+              <option value="@manage-library">{es ? "Gestionar en Biblioteca" : "Manage in Library"}</option>
             </select>
           </label>
         </div>

@@ -1,0 +1,54 @@
+{
+  "version": 2,
+  "exportedAt": "2026-12-18T18:00:00Z",
+  "gistToken": "synthetic-gist-canary",
+  "settings": {
+    "enabledSources": {"manual": true, "steamImport": false, "steamcharts": false, "steamdb": false, "twitchmetrics": false, "itchio": false},
+    "sourceWeights": {"manual": 1.7, "steamImport": 0.8, "steamcharts": 1, "steamdb": 1, "twitchmetrics": 1, "itchio": 1},
+    "weightedMode": true,
+    "adaptiveRecommendations": false,
+    "cooldownSpins": 3,
+    "spinSpeedProfile": "rapid",
+    "reducedSpinAnimation": true,
+    "filters": {"platform": "windows", "length": "any", "availability": "any", "genres": ["FPS", "RPG", "unknown-provider-category"], "playModes": ["Single-player", "Online Co-op"], "includeUnknownCategories": false, "collectionId": "shelf-parity", "selectionScope": "collection", "sessionParty": "solo", "sessionMinutes": 45, "includeUnknownSession": true, "gamesOnly": true},
+    "approvedScanRoots": "D:\\synthetic-local-path-canary"
+  },
+  "manualRecords": [
+    {"id": "manual:parity-alpha", "name": "Twin Game"},
+    {"id": "manual:parity-beta", "name": "Twin Game"},
+    {"id": "manual:parity-gamma", "name": "Linked Edition"}
+  ],
+  "manualGames": ["Twin Game", "Twin Game", "Linked Edition"],
+  "steamImport": {
+    "steamApiKey": "synthetic-steam-canary",
+    "steamId": "synthetic-account",
+    "steamImportGames": [{"name": "Linked Edition on Steam", "appId": 424242, "source": "steamImport", "score": 400, "url": "https://store.steampowered.com/app/424242/"}]
+  },
+  "spinHistory": [
+    {"id": "manual:parity-alpha", "name": "Twin Game", "sources": ["manual"], "spunAt": "2026-12-18T17:00:00Z", "odds": 0.6},
+    {"id": "manual:parity-beta", "name": "Twin Game", "sources": ["manual"], "spunAt": "2026-12-18T16:00:00Z", "odds": 0.4}
+  ],
+  "exclusions": {
+    "excludePlayed": true, "excludeCompleted": true,
+    "playedGames": ["Twin Game"], "completedGames": ["Twin Game"],
+    "playedRecords": [{"id": "manual:parity-alpha", "name": "Twin Game"}],
+    "completedRecords": [{"id": "manual:parity-beta", "name": "Twin Game"}]
+  },
+  "attributes": {
+    "manual:parity-alpha": {"genres": ["FPS"], "playModes": ["Single-player", "Online Co-op"], "owned": true, "installed": false, "favorite": true, "platforms": ["windows"], "players": 1, "sessionMinutes": 45, "tags": ["Relaxing"], "cover": "https://example.test/alpha.png"},
+    "manual:parity-beta": {"genres": ["RPG"], "playModes": ["Competitive multiplayer"], "favorite": false},
+    "manual:parity-gamma": {"linkedTo": "steam:424242", "genres": ["Shooter"], "playModes": ["Single-player"]}
+  },
+  "collections": [{"id": "shelf-parity", "name": "Weekend shelf", "gameIds": ["manual:parity-alpha", "manual:parity-beta", "manual:parity-gamma", "manual:orphaned"]}],
+  "journal": [
+    {"id": "event:alpha", "gameId": "manual:parity-alpha", "name": "Twin Game", "kind": "started", "at": "2026-12-18T17:00:00Z"},
+    {"id": "event:beta", "gameId": "manual:parity-beta", "name": "Twin Game", "kind": "completed", "at": "2026-12-18T16:00:00Z", "reason": "Reached the ending"}
+  ],
+  "profiles": {
+    "activeProfileId": "missing-legacy-profile",
+    "items": [
+      {"id": "profile-parity-alpha", "name": "Evening", "updatedAt": "2026-12-18T14:00:00Z", "settings": {"weightedMode": false, "cooldownSpins": 2, "filters": {"genres": ["FPS"], "playModes": ["Single-player"], "includeUnknownCategories": false, "collectionId": "shelf-parity"}}},
+      {"id": "profile-parity-beta", "name": "Evening", "updatedAt": "2026-12-18T15:00:00Z", "settings": {"weightedMode": true, "cooldownSpins": 5, "filters": {"genres": ["RPG"], "playModes": ["Online Co-op"], "includeUnknownCategories": true}}}
+    ]
+  }
+}

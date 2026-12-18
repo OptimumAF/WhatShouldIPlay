@@ -16,14 +16,8 @@ export const useActiveProfileSelection = ({
   setActiveAccountProfileId,
 }: UseActiveProfileSelectionInput) => {
   useEffect(() => {
-    if (accountProfiles.length === 0) {
-      if (activeAccountProfileId) {
-        setActiveAccountProfileId("");
-      }
-      return;
-    }
-    if (!activeAccountProfileId || !accountProfiles.some((profile) => profile.id === activeAccountProfileId)) {
-      setActiveAccountProfileId(accountProfiles[0].id);
+    if (activeAccountProfileId && !accountProfiles.some((profile) => profile.id === activeAccountProfileId)) {
+      setActiveAccountProfileId("");
     }
   }, [accountProfiles, activeAccountProfileId, setActiveAccountProfileId]);
 };

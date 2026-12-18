@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { formatSyncTimestamp } from "../lib/appUtils";
+import { MAX_PORTABLE_PROFILES } from "../lib/appSchemas";
 
 type ToastTone = "info" | "success" | "error";
 
@@ -108,13 +109,18 @@ export const useCloudProfileActions = <TSettings, TSnapshot>({
       updatedAt: new Date().toISOString(),
       settings: currentSettingsSnapshot(),
     };
-    setAccountProfiles((current) => [profile, ...current].slice(0, 20));
+    if (accountProfiles.length >= MAX_PORTABLE_PROFILES) {
+      pushToast("error", t("messages.profileLimitReached"));
+      return;
+    }
+    setAccountProfiles((current) => [profile, ...current]);
     setActiveAccountProfileId(id);
     setAccountProfileDraftName("");
     setCloudSyncStatus(t("messages.profileCreatedStatus", { name }));
     pushToast("success", t("messages.profileCreated", { name }));
   }, [
     accountProfileDraftName,
+    accountProfiles.length,
     currentSettingsSnapshot,
     pushToast,
     setAccountProfileDraftName,

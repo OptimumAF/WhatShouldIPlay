@@ -1,8 +1,11 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccountProfilePreset, CloudRestorePoint, PoolGame, StoredSettings } from "../../lib/appConfig";
 import type { CloudSyncSnapshot, Collection, JournalEvent } from "../../lib/appSchemas";
+import { MAX_PORTABLE_PROFILES } from "../../lib/appSchemas";
 import { backupSummary, MAX_BACKUP_BYTES, mergePortableBackups, parseManualCsv, parsePortableBackup } from "../../lib/portableSnapshot";
+import { snapshotsEqual } from "../../lib/cloudSyncClient";
+import { profileDisplayName } from "../../lib/profileLabels";
 import type { WorkspacePersistence } from "../../hooks/useAppPersistence";
 import { formatDateTime, formatList, formatNumber } from "../../lib/appUtils";
 import { buildCollectionRows, paginateCollectionRows } from "../../lib/collectionView";
@@ -29,7 +32,10 @@ export interface LocalWorkspacePanelProps {
 }
 
 const download = (filename: string, data: unknown) => {
-  const objectUrl = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const content = JSON.stringify(data, null, 2);
+  const blob = new Blob([content], { type: "application/json" });
+  if (blob.size > MAX_BACKUP_BYTES) throw new Error("Backup exceeds the 10 MB limit.");
+  const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;
   anchor.download = filename;
@@ -46,7 +52,9 @@ export const LocalWorkspacePanel = ({
   const l = (english: string, spanish: string) => i18n.resolvedLanguage?.startsWith("es") ? spanish : english;
   const dateLabel = (value: string) => formatDateTime(value, t("unknown"), i18n.resolvedLanguage);
   const numberLabel = (value: number) => formatNumber(value, undefined, i18n.resolvedLanguage);
-  const [incoming, setIncoming] = useState<CloudSyncSnapshot | null>(null);
+  const [preview, setPreview] = useState<{ incoming: CloudSyncSnapshot; before: CloudSyncSnapshot; csv: boolean } | null>(null);
+  const previewRequest = useRef(0);
+  const incoming = preview?.incoming;
   const [message, setMessage] = useState("");
   const [profileName, setProfileName] = useState("");
   const [collectionName, setCollectionName] = useState("");
@@ -81,41 +89,53 @@ export const LocalWorkspacePanel = ({
   const saveProfile = (id: string) => setProfiles((current) => current.map((profile) =>
     profile.id === id ? { ...profile, settings: currentSettings(), updatedAt: new Date().toISOString() } : profile));
   const openBackup = async (file: File) => {
-    setIncoming(null);
+    const request = ++previewRequest.current;
+    setPreview(null);
     setMessage("");
     try {
       if (file.size > MAX_BACKUP_BYTES) throw new Error("File exceeds the 10 MB limit.");
-      const text = await file.text();
-      if (file.name.toLowerCase().endsWith(".csv")) {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      const csv = file.name.toLowerCase().endsWith(".csv");
+      let snapshot: CloudSyncSnapshot;
+      if (csv) {
         const manualRecords = parseManualCsv(text);
-        setIncoming({ version: 2, manualRecords, manualGames: manualRecords.map((entry) => entry.name) });
-      } else setIncoming(parsePortableBackup(text));
-    } catch { setMessage(l("Could not read the backup. Check its size (10 MB maximum), format and version.", "No se pudo leer el archivo. Comprueba su tamaño (máximo 10 MB), formato y versión.")); }
+        snapshot = { version: 2, manualRecords, manualGames: manualRecords.map((entry) => entry.name) };
+      } else snapshot = parsePortableBackup(text);
+      if (request === previewRequest.current) setPreview({ incoming: snapshot, before: buildSnapshot(), csv });
+    } catch {
+      if (request === previewRequest.current) setMessage(l("Could not read the backup. Check its size (10 MB maximum), format and version.", "No se pudo leer el archivo. Comprueba su tamaño (máximo 10 MB), formato y versión."));
+    }
   };
   const applyIncoming = (replace: boolean) => {
-    if (!incoming) return;
+    if (!preview || (replace && preview.csv)) return;
     try {
       const before = buildSnapshot();
+      if (!snapshotsEqual(before, preview.before)) {
+        setPreview(null);
+        setMessage(l("The workspace changed after the preview. Choose the file again to review the current state.", "El espacio cambió después de la vista previa. Vuelve a elegir el archivo para revisar el estado actual."));
+        return;
+      }
       // CSV is an additive, manual-only import; JSON replacement applies
       // supplied sections and keeps unsupported or absent sections intact.
-      const snapshot = replace ? incoming : mergePortableBackups(before, incoming);
+      const snapshot = replace ? preview.incoming : mergePortableBackups(before, preview.incoming);
       if (!persistence.beginTransaction(() => applySnapshot(before, { updateReference: false }))) {
         setMessage(l("Wait for the workspace to save before importing.", "Espera a que se guarde el espacio de trabajo antes de importar.")); return;
       }
       pushRestorePoint(l("Before local backup import", "Antes de importar la copia local"));
       applySnapshot(snapshot, { updateReference: false });
-      setIncoming(null);
+      setPreview(null);
       setMessage(l("Backup applied in this workspace. Check the save status before closing.", "Copia aplicada. Comprueba el estado de guardado antes de cerrar."));
     } catch { setMessage(l("The backup could not be applied. The existing workspace is available.", "No se pudo aplicar la copia. El espacio existente sigue disponible.")); }
   };
   const createProfile = (duplicate = false) => {
     const name = profileName.trim();
-    if (!name || profiles.length >= 20 || profiles.some((profile) => profile.name.toLowerCase() === name.toLowerCase())) {
-      setMessage(l("Choose a unique profile name. Up to 20 profiles are supported.", "Elige un nombre de perfil único. Se admiten hasta 20 perfiles."));
+    if (!name || profiles.length >= MAX_PORTABLE_PROFILES || profiles.some((profile) => profile.name.trim().toLowerCase() === name.toLowerCase())) {
+      setMessage(l("Choose a unique profile name. Up to 100 profiles are supported.", "Elige un nombre de perfil único. Se admiten hasta 100 perfiles."));
       return;
     }
     const id = crypto.randomUUID();
     const settings = duplicate && active && !dirty ? active.settings : currentSettings();
+    setMessage("");
     if (active && dirty) saveProfile(active.id);
     setProfiles((current) => [{ id, name, updatedAt: new Date().toISOString(), settings }, ...current]);
     setActiveProfileId(id);
@@ -126,6 +146,7 @@ export const LocalWorkspacePanel = ({
     if (!id || id === activeProfileId) return;
     const target = profiles.find((profile) => profile.id === id);
     if (!target) return;
+    setMessage("");
     if (active && dirty) saveProfile(active.id);
     setActiveProfileId(id);
     applySettings(target.settings);
@@ -183,11 +204,11 @@ export const LocalWorkspacePanel = ({
             t("backupPreview.collections", { count: backupStats.collections }),
             t("backupPreview.journal", { count: backupStats.journal }),
           ], i18n.resolvedLanguage) })}</p>
-          <p>{l("Merge keeps existing records when the same ID or Steam account conflicts. Replace updates only sections present in the file. Credentials and unsupported fields are excluded.", "Combinar conserva los registros existentes si hay conflicto de ID o cuenta de Steam. Reemplazar actualiza las secciones incluidas. Se excluyen credenciales y campos no compatibles.")}</p>
+          <p>{preview?.csv ? l("CSV adds manual titles with new IDs; existing games are preserved.", "CSV añade títulos manuales con ID nuevos; se conservan los juegos existentes.") : l("Merge keeps existing records when the same ID or Steam account conflicts. Replace updates only sections present in the file. Credentials and unsupported fields are excluded.", "Combinar conserva los registros existentes si hay conflicto de ID o cuenta de Steam. Reemplazar actualiza las secciones incluidas. Se excluyen credenciales y campos no compatibles.")}</p>
           <div className="button-row">
             <button type="button" onClick={() => applyIncoming(false)}>{l("Merge backup", "Combinar copia")}</button>
-            <button type="button" onClick={() => applyIncoming(true)}>{l("Replace included sections", "Reemplazar secciones incluidas")}</button>
-            <button type="button" onClick={() => setIncoming(null)}>{l("Cancel import", "Cancelar importación")}</button>
+            {!preview?.csv && <button type="button" onClick={() => applyIncoming(true)}>{l("Replace included sections", "Reemplazar secciones incluidas")}</button>}
+            <button type="button" onClick={() => setPreview(null)}>{l("Cancel import", "Cancelar importación")}</button>
           </div>
         </div>}
         <p>{l("The last 50 picks, 1,000 journal events, five restore points and one previous saved workspace are retained. Export a backup before clearing.", "Se conservan las últimas 50 elecciones, 1000 eventos del diario, cinco puntos de restauración y un espacio anterior. Exporta una copia antes de borrar.")}</p>
@@ -213,10 +234,10 @@ export const LocalWorkspacePanel = ({
         <p>{l("Profiles save selection settings. Your library and journal are shared. Switching saves pending settings first.", "Los perfiles guardan las reglas de selección. La biblioteca y el diario son compartidos. Al cambiar se guardan los cambios pendientes.")}</p>
         <label>{l("Active profile", "Perfil activo")} <select value={activeProfileId} onChange={(event) => switchProfile(event.target.value)}>
           {!activeProfileId && <option value="">{l("Current settings", "Configuración actual")}</option>}
-          {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+          {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profileDisplayName(profile, profiles)}</option>)}
         </select></label>
         {dirty && <p>{l("Settings have pending changes.", "Hay cambios de configuración pendientes.")}</p>}
-        <label>{l("Profile name", "Nombre del perfil")} <input value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label>
+        <label>{l("Profile name", "Nombre del perfil")} <input maxLength={100} value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label>
         <div className="button-row">
           <button type="button" onClick={() => createProfile()}>{l("Create profile", "Crear perfil")}</button>
           {active && <>
@@ -224,8 +245,11 @@ export const LocalWorkspacePanel = ({
             <button type="button" onClick={() => createProfile(true)}>{l("Duplicate", "Duplicar")}</button>
             <button type="button" onClick={() => {
               const name = profileName.trim();
-              if (name && !profiles.some((profile) => profile.id !== active.id && profile.name.toLowerCase() === name.toLowerCase()))
-                setProfiles((current) => current.map((profile) => profile.id === active.id ? { ...profile, name } : profile));
+              if (!name || profiles.some((profile) => profile.id !== active.id && profile.name.trim().toLowerCase() === name.toLowerCase())) {
+                setMessage(l("Choose a unique profile name.", "Elige un nombre de perfil único.")); return;
+              }
+              setMessage("");
+              setProfiles((current) => current.map((profile) => profile.id === active.id ? { ...profile, name, updatedAt: new Date().toISOString() } : profile));
             }}>{l("Rename", "Renombrar")}</button>
             <button type="button" onClick={() => {
               if (!window.confirm(l("Delete this settings profile? The library and journal will be preserved.", "¿Eliminar este perfil de configuración? Se conservarán la biblioteca y el diario."))) return;

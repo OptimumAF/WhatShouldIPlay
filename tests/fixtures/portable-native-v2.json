@@ -1,0 +1,290 @@
+{
+  "attributes": {
+    "manual:parity-alpha": {
+      "cover": "https://example.test/alpha.png",
+      "favorite": true,
+      "genres": [
+        "shooter"
+      ],
+      "installed": false,
+      "owned": true,
+      "platforms": [
+        "windows"
+      ],
+      "playModes": [
+        "single-player",
+        "online-coop"
+      ],
+      "players": 1,
+      "sessionMinutes": 45,
+      "tags": [
+        "Relaxing"
+      ]
+    },
+    "manual:parity-beta": {
+      "favorite": false,
+      "genres": [
+        "rpg"
+      ],
+      "playModes": [
+        "competitive-multiplayer"
+      ]
+    },
+    "manual:parity-gamma": {
+      "genres": [
+        "shooter"
+      ],
+      "linkedTo": "steam:424242",
+      "playModes": [
+        "single-player"
+      ]
+    }
+  },
+  "collections": [
+    {
+      "gameIds": [
+        "manual:parity-alpha",
+        "manual:parity-beta",
+        "manual:parity-gamma",
+        "manual:orphaned"
+      ],
+      "id": "shelf-parity",
+      "name": "Weekend shelf"
+    }
+  ],
+  "exclusions": {
+    "completedGames": [],
+    "completedRecords": [
+      {
+        "id": "manual:parity-beta",
+        "name": "Twin Game"
+      }
+    ],
+    "playedGames": [],
+    "playedRecords": [
+      {
+        "id": "manual:parity-alpha",
+        "name": "Twin Game"
+      }
+    ]
+  },
+  "exportedAt": "2026-12-18T19:05:18.1973166Z",
+  "journal": [
+    {
+      "at": "2026-12-18T17:00:00Z",
+      "gameId": "manual:parity-alpha",
+      "id": "event:alpha",
+      "kind": "started",
+      "name": "Twin Game"
+    },
+    {
+      "at": "2026-12-18T16:00:00Z",
+      "gameId": "manual:parity-beta",
+      "id": "event:beta",
+      "kind": "completed",
+      "name": "Twin Game",
+      "reason": "Reached the ending"
+    }
+  ],
+  "manualRecords": [
+    {
+      "id": "manual:parity-alpha",
+      "name": "Twin Game"
+    },
+    {
+      "id": "manual:parity-beta",
+      "name": "Twin Game"
+    },
+    {
+      "id": "manual:parity-gamma",
+      "name": "Linked Edition"
+    }
+  ],
+  "profiles": {
+    "items": [
+      {
+        "id": "profile-parity-alpha",
+        "name": "Evening",
+        "settings": {
+          "adaptiveRecommendations": false,
+          "cooldownSpins": 2,
+          "enabledSources": {
+            "itchio": true,
+            "manual": true,
+            "steamImport": true,
+            "steamcharts": true,
+            "steamdb": true,
+            "twitchmetrics": true
+          },
+          "filters": {
+            "availability": "any",
+            "collectionId": "shelf-parity",
+            "freeOnly": false,
+            "gamesOnly": false,
+            "genres": [
+              "shooter"
+            ],
+            "includeUnknownCategories": false,
+            "includeUnknownSession": false,
+            "includeUnknowns": false,
+            "length": "any",
+            "maxPriceUsd": 70.0,
+            "platform": "any",
+            "playModes": [
+              "single-player"
+            ],
+            "releaseFrom": "",
+            "releaseTo": "",
+            "selectionScope": "any",
+            "sessionMinutes": 0,
+            "sessionParty": "any",
+            "tag": "any"
+          },
+          "reducedSpinAnimation": false,
+          "sourceWeights": {
+            "itchio": 1.0,
+            "manual": 0.9,
+            "steamImport": 1.35,
+            "steamcharts": 1.2,
+            "steamdb": 1.15,
+            "twitchmetrics": 1.0
+          },
+          "spinSpeedProfile": "balanced",
+          "weightedMode": false
+        },
+        "updatedAt": "2026-12-18T14:00:00Z"
+      },
+      {
+        "id": "profile-parity-beta",
+        "name": "Evening",
+        "settings": {
+          "adaptiveRecommendations": false,
+          "cooldownSpins": 5,
+          "enabledSources": {
+            "itchio": true,
+            "manual": true,
+            "steamImport": true,
+            "steamcharts": true,
+            "steamdb": true,
+            "twitchmetrics": true
+          },
+          "filters": {
+            "availability": "any",
+            "freeOnly": false,
+            "gamesOnly": false,
+            "genres": [
+              "rpg"
+            ],
+            "includeUnknownCategories": true,
+            "includeUnknownSession": false,
+            "includeUnknowns": false,
+            "length": "any",
+            "maxPriceUsd": 70.0,
+            "platform": "any",
+            "playModes": [
+              "online-coop"
+            ],
+            "releaseFrom": "",
+            "releaseTo": "",
+            "selectionScope": "any",
+            "sessionMinutes": 0,
+            "sessionParty": "any",
+            "tag": "any"
+          },
+          "reducedSpinAnimation": false,
+          "sourceWeights": {
+            "itchio": 1.0,
+            "manual": 0.9,
+            "steamImport": 1.35,
+            "steamcharts": 1.2,
+            "steamdb": 1.15,
+            "twitchmetrics": 1.0
+          },
+          "spinSpeedProfile": "balanced",
+          "weightedMode": true
+        },
+        "updatedAt": "2026-12-18T15:00:00Z"
+      }
+    ]
+  },
+  "settings": {
+    "adaptiveRecommendations": false,
+    "cooldownSpins": 3,
+    "enabledSources": {
+      "itchio": false,
+      "manual": true,
+      "steamImport": false,
+      "steamcharts": false,
+      "steamdb": false,
+      "twitchmetrics": false
+    },
+    "filters": {
+      "availability": "any",
+      "collectionId": "shelf-parity",
+      "freeOnly": false,
+      "gamesOnly": true,
+      "genres": [
+        "shooter",
+        "rpg"
+      ],
+      "includeUnknownCategories": false,
+      "includeUnknownSession": true,
+      "includeUnknowns": false,
+      "length": "any",
+      "maxPriceUsd": 70.0,
+      "platform": "windows",
+      "playModes": [
+        "single-player",
+        "online-coop"
+      ],
+      "releaseFrom": "",
+      "releaseTo": "",
+      "selectionScope": "collection",
+      "sessionMinutes": 45,
+      "sessionParty": "solo",
+      "tag": "any"
+    },
+    "reducedSpinAnimation": true,
+    "sourceWeights": {
+      "itchio": 1.0,
+      "manual": 1.7,
+      "steamImport": 0.8,
+      "steamcharts": 1.0,
+      "steamdb": 1.0,
+      "twitchmetrics": 1.0
+    },
+    "spinSpeedProfile": "rapid",
+    "weightedMode": true
+  },
+  "spinHistory": [
+    {
+      "id": "manual:parity-alpha",
+      "name": "Twin Game",
+      "odds": 0.6,
+      "sources": [
+        "manual"
+      ],
+      "spunAt": "2026-12-18T17:00:00Z"
+    },
+    {
+      "id": "manual:parity-beta",
+      "name": "Twin Game",
+      "odds": 0.4,
+      "sources": [
+        "manual"
+      ],
+      "spunAt": "2026-12-18T16:00:00Z"
+    }
+  ],
+  "steamImport": {
+    "steamImportGames": [
+      {
+        "appId": 424242,
+        "name": "Linked Edition on Steam",
+        "score": 400,
+        "source": "steamImport"
+      }
+    ]
+  },
+  "version": 2
+}

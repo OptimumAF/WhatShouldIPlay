@@ -380,6 +380,41 @@ fn commit(
         }
     }
 }
+// Save the exact game's metadata edit before changing the visible Library, just
+// as for rename and bulk actions. Do not create an empty record for a no-op.
+pub(crate) fn edit_attributes(
+    controls: ManualControls,
+    data: DesktopDataState,
+    lang: UiLang,
+    id: &str,
+    edit: impl FnOnce(&mut GameAttributes),
+) -> bool {
+    commit(controls, data, lang, |state| {
+        let before = state
+            .category_overrides
+            .get(id)
+            .cloned()
+            .unwrap_or_default();
+        let mut after = before.clone();
+        edit(&mut after);
+        if after != before {
+            after.updated_at = Some(crate::current_timestamp());
+            state.category_overrides.insert(id.into(), after);
+        }
+        Ok(())
+    })
+}
+pub(crate) fn clear_metadata_overrides(value: &mut GameAttributes) {
+    value.genres = None;
+    value.play_modes = None;
+    value.platforms = None;
+    value.owned = None;
+    value.installed = None;
+    value.session_minutes = None;
+    value.players = None;
+    value.tags = None;
+    value.cover = None;
+}
 fn restore_undo(current: LibrarySnapshot, entry: &LibraryUndo) -> Option<LibrarySnapshot> {
     let mut comparable = current.clone();
     comparable.journal = entry.after.journal.clone();
@@ -1263,5 +1298,38 @@ mod tests {
                 ["manual:alias", "steam:42"]
             );
         }
+    }
+    #[test]
+    fn reset_details_preserves_status_learning_and_identity_link() {
+        let mut attr = GameAttributes {
+            genres: Some(vec!["shooter".into()]),
+            play_modes: Some(vec!["single-player".into()]),
+            platforms: Some(vec!["windows".into()]),
+            owned: Some(true),
+            installed: Some(false),
+            session_minutes: Some(24),
+            players: Some(2),
+            tags: Some(vec!["calm".into()]),
+            cover: Some("https://example.com/cover.jpg".into()),
+            favorite: Some(true),
+            enjoyed: Some(false),
+            status: Some("playing".into()),
+            snooze_until: Some("2026-12-31T00:00:00Z".into()),
+            linked_to: Some("steam:42".into()),
+            updated_at: Some("2026-12-18T00:00:00Z".into()),
+        };
+        clear_metadata_overrides(&mut attr);
+        assert_eq!(
+            attr,
+            GameAttributes {
+                favorite: Some(true),
+                enjoyed: Some(false),
+                status: Some("playing".into()),
+                snooze_until: Some("2026-12-31T00:00:00Z".into()),
+                linked_to: Some("steam:42".into()),
+                updated_at: Some("2026-12-18T00:00:00Z".into()),
+                ..Default::default()
+            }
+        );
     }
 }

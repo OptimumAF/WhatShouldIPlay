@@ -67,7 +67,7 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
         mut page,
         played,
         completed,
-        mut overrides,
+        overrides,
         mut editing,
         mut controls,
         mut data,
@@ -205,8 +205,8 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
         if let Some(game)=detail{
             {
                 let id=game.id.clone();let close_id=id.clone();let escape_id=id.clone();
-                let current=attrs.get(&id).cloned().unwrap_or_default();let inferred=crate::categories::Categories::for_game(game,Some(&current));
-                let genre_id=id.clone();let mode_id=id.clone();let restore_id=id.clone();
+                let current=attrs.get(&id).cloned().unwrap_or_default();let inferred=crate::categories::Categories::direct_for_game(game,Some(&current));
+                let genre_id=id.clone();let mode_id=id.clone();let restore_id=id.clone();let restore_genre=id.clone();let restore_mode=id.clone();
                 let game_status=library_edit::status_for(game,&attrs,&canonical,&played_ids,&completed_ids);
                 rsx!{
                     dialog{id:"native-game-detail",class:"native-catalog-detail", "aria-labelledby":"native-game-heading",
@@ -222,12 +222,20 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                         {library_edit::render_detail_collection(lang,controls,data,&id)}
                         {library_edit::render_manual_details(lang,controls,data,game,editing)}
                         if !(controls.message)().is_empty(){p{role:"status","{controls.message}"}}
-                        {crate::metadata_details::render_details(lang,game,overrides,metadata_editor)}
-                        {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,inferred.genres.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(genre_id.clone()).or_default();item.genres=Some(values);item.updated_at=Some(crate::current_timestamp());})}
-                        {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,inferred.play_modes.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(mode_id.clone()).or_default();item.play_modes=Some(values);item.updated_at=Some(crate::current_timestamp());})}
-                        {crate::filters::render_game_context(lang,&id,overrides)}
+                        {crate::metadata_details::render_details(lang,game,data,controls,metadata_editor)}
+                        h3{{tr(lang,"Your metadata overrides","Tus datos personalizados")}}
+                        p{class:"muted",{tr(lang,"Your category choices replace provider classifications in that dimension. Reset details to use provider observations again.","Tus categorías reemplazan las clasificaciones del proveedor en esa dimensión. Restablece los datos para usar las observaciones del proveedor.")}}
+                        p{class:"muted",{if current.genres.is_some(){tr(lang,"Genre · Your override","Género · Tu personalización")}else{tr(lang,"Genre · Provider observations","Género · Observaciones del proveedor")}}}
+                        p{class:"muted",{if current.play_modes.is_some(){tr(lang,"Play mode · Your override","Modo de juego · Tu personalización")}else{tr(lang,"Play mode · Provider observations","Modo de juego · Observaciones del proveedor")}}}
+                        {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,inferred.genres.into_iter().collect(),move |values|{library_edit::edit_attributes(controls,data,lang,&genre_id,|item|item.genres=Some(values));})}
+                        {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,inferred.play_modes.into_iter().collect(),move |values|{library_edit::edit_attributes(controls,data,lang,&mode_id,|item|item.play_modes=Some(values));})}
+                        div{class:"button-row",
+                            if current.genres.is_some(){button{class:"ghost",onclick:move |_|{library_edit::edit_attributes(controls,data,lang,&restore_genre,|item|item.genres=None);},{tr(lang,"Restore provider genres","Restaurar géneros del proveedor")}}}
+                            if current.play_modes.is_some(){button{class:"ghost",onclick:move |_|{library_edit::edit_attributes(controls,data,lang,&restore_mode,|item|item.play_modes=None);},{tr(lang,"Restore provider play modes","Restaurar modos del proveedor")}}}
+                        }
+                        {crate::filters::render_game_context(lang,&id,data,controls)}
                         {crate::identity::render_link_editor(lang,game,all_catalog,overrides,link_target,move |id,target|library_edit::set_link(controls,data,lang,id,target))}
-                        button{class:"ghost",onclick:move |_|{if let Some(value)=overrides.write().get_mut(&restore_id){value.genres=None;value.play_modes=None;}},{tr(lang,"Restore provider categories","Restaurar categorías del proveedor")}}
+                        button{class:"ghost",onclick:move |_|{if library_edit::edit_attributes(controls,data,lang,&restore_id,library_edit::clear_metadata_overrides){metadata_editor.reset();}},{tr(lang,"Reset details to provider","Restablecer datos del proveedor")}}
                     }
                 }
             }

@@ -595,9 +595,13 @@ impl LocalFilters {
 pub(crate) fn render_game_context(
     lang: UiLang,
     id: &str,
-    mut attributes: Signal<std::collections::BTreeMap<String, GameAttributes>>,
+    data: crate::DesktopDataState,
+    controls: crate::library_edit::ManualControls,
 ) -> Element {
-    let value = attributes().get(id).cloned().unwrap_or_default();
+    let value = (data.category_overrides)()
+        .get(id)
+        .cloned()
+        .unwrap_or_default();
     let owned = match value.owned {
         Some(true) => "yes",
         Some(false) => "no",
@@ -633,12 +637,11 @@ pub(crate) fn render_game_context(
                         let key=platform_id.clone();
                         let checked=platforms.iter().any(|value|value==platform);
                         rsx!{label{input{r#type:"checkbox",checked,onchange:move |event|{
-                            let mut all=attributes.write();
-                            let item=all.entry(key.clone()).or_default();
-                            let values=item.platforms.get_or_insert_with(Vec::new);
-                            values.retain(|value|value!=platform);
-                            if event.checked(){values.push(platform.into());}
-                            item.updated_at=Some(crate::current_timestamp());
+                            crate::library_edit::edit_attributes(controls,data,lang,&key,|item|{
+                                let values=item.platforms.get_or_insert_with(Vec::new);
+                                values.retain(|value|value!=platform);
+                                if event.checked(){values.push(platform.into());}
+                            });
                         }}"{label}"}}
                     }
                 }
@@ -646,15 +649,15 @@ pub(crate) fn render_game_context(
         }
         div {class:"filter-grid",
             label {span { {tr(lang,"My ownership confirmation","Mi confirmación de propiedad")} }
-                select {value:"{owned}",onchange:move |event|attributes.write().entry(owned_id.clone()).or_default().owned=match event.value().as_str(){"yes"=>Some(true),"no"=>Some(false),_=>None},
-                    option {value:"unknown",{tr(lang,"Unknown","Desconocido")}}
+                select {value:"{owned}",onchange:move |event|{crate::library_edit::edit_attributes(controls,data,lang,&owned_id,|item|item.owned=match event.value().as_str(){"yes"=>Some(true),"no"=>Some(false),_=>None});},
+                    option {value:"unknown",{tr(lang,"No personal confirmation","Sin confirmación personal")}}
                     option {value:"yes",{tr(lang,"Confirmed owned","Propiedad confirmada")}}
                     option {value:"no",{tr(lang,"Not owned","No lo tengo")}}
                 }
             }
             label {span { {tr(lang,"My installation confirmation","Mi confirmación de instalación")} }
-                select {value:"{installed}",onchange:move |event|attributes.write().entry(installed_id.clone()).or_default().installed=match event.value().as_str(){"yes"=>Some(true),"no"=>Some(false),_=>None},
-                    option {value:"unknown",{tr(lang,"Unknown","Desconocido")}}
+                select {value:"{installed}",onchange:move |event|{crate::library_edit::edit_attributes(controls,data,lang,&installed_id,|item|item.installed=match event.value().as_str(){"yes"=>Some(true),"no"=>Some(false),_=>None});},
+                    option {value:"unknown",{tr(lang,"No personal confirmation","Sin confirmación personal")}}
                     option {value:"yes",{tr(lang,"Confirmed installed","Instalación confirmada")}}
                     option {value:"no",{tr(lang,"Not installed","No instalado")}}
                 }
@@ -662,17 +665,17 @@ pub(crate) fn render_game_context(
             label {span { {tr(lang,"My session estimate (minutes)","Mi estimación de sesión (minutos)")} }
                 input{r#type:"number",min:"1",max:"10080",value:"{minutes}",oninput:move |event|{
                     let value=event.value();
-                    if value.is_empty()||value.parse::<u32>().is_ok_and(|item|item>0&&item<=10080){attributes.write().entry(minutes_id.clone()).or_default().session_minutes=value.parse().ok();}
+                    if value.is_empty()||value.parse::<u32>().is_ok_and(|item|item>0&&item<=10080){crate::library_edit::edit_attributes(controls,data,lang,&minutes_id,|item|item.session_minutes=value.parse().ok());}
                 }}
             }
             label {span { {tr(lang,"My supported player count","Número de jugadores según yo")} }
                 input{r#type:"number",min:"1",max:"64",value:"{players}",oninput:move |event|{
                     let value=event.value();
-                    if value.is_empty()||value.parse::<u32>().is_ok_and(|item|item>0&&item<=64){attributes.write().entry(players_id.clone()).or_default().players=value.parse().ok();}
+                    if value.is_empty()||value.parse::<u32>().is_ok_and(|item|item>0&&item<=64){crate::library_edit::edit_attributes(controls,data,lang,&players_id,|item|item.players=value.parse().ok());}
                 }}
             }
             label{span {{tr(lang,"My mood / energy tags (comma separated)","Mis etiquetas de ánimo o energía (separadas por comas)")}}
-                input{value:"{tags}",oninput:move |event|attributes.write().entry(id.clone()).or_default().tags=Some(event.value().split(',').map(str::trim).filter(|value|!value.is_empty()).take(100).map(|value|value.chars().take(256).collect()).collect())}
+                input{value:"{tags}",onchange:move |event|{crate::library_edit::edit_attributes(controls,data,lang,&id,|item|{item.tags=Some(event.value().split(',').map(str::trim).filter(|value|!value.is_empty()).take(100).map(|value|value.chars().take(256).collect()).collect());});}}
             }
         }
     }

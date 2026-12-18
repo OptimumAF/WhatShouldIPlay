@@ -124,11 +124,22 @@ impl Categories {
             .unwrap_or(tags);
         Self {
             genres: classify_genres(genres),
-            play_modes: expand_modes(classify_modes(modes)),
+            play_modes: classify_modes(modes),
         }
     }
 
     pub(crate) fn for_game(game: &WeightedPoolGame, overrides: Option<&GameAttributes>) -> Self {
+        let mut categories = Self::direct_for_game(game, overrides);
+        categories.play_modes = expand_modes(categories.play_modes);
+        categories
+    }
+
+    // Editor selections show exact observed/override categories. Aggregate
+    // membership belongs to matching, not to the stored user selection.
+    pub(crate) fn direct_for_game(
+        game: &WeightedPoolGame,
+        overrides: Option<&GameAttributes>,
+    ) -> Self {
         let tags: Vec<_> = game
             .metadata_observations
             .iter()
@@ -161,6 +172,15 @@ impl Categories {
             .any(|observation| observation.metadata.play_modes.is_some())
             .then_some(modes.as_slice());
         Self::from_observations(&tags, explicit_genres, explicit_modes, overrides)
+    }
+
+    pub(crate) fn for_metadata(metadata: &crate::GameMetadata) -> Self {
+        Self::from_observations(
+            metadata.tags.as_deref().unwrap_or_default(),
+            metadata.genres.as_deref(),
+            metadata.play_modes.as_deref(),
+            None,
+        )
     }
 
     pub(crate) fn unknown_for(&self, genres: &[String], modes: &[String]) -> bool {
@@ -276,12 +296,18 @@ mod tests {
                 .games
                 .iter()
                 .filter(|game| {
-                    Categories::from_observations(&game.tags, None, None, game.overrides.as_ref())
-                        .matches(
-                            &case.genres,
-                            &case.play_modes,
-                            case.include_unknown_categories,
-                        )
+                    let mut categories = Categories::from_observations(
+                        &game.tags,
+                        None,
+                        None,
+                        game.overrides.as_ref(),
+                    );
+                    categories.play_modes = expand_modes(categories.play_modes);
+                    categories.matches(
+                        &case.genres,
+                        &case.play_modes,
+                        case.include_unknown_categories,
+                    )
                 })
                 .map(|game| game.id.clone())
                 .collect();

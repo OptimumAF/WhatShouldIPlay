@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Exe,
     [string]$Revision=(git rev-parse HEAD),
-    [ValidateSet('all','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group')][string]$Only='all',
+    [ValidateSet('all','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
     [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
     [ValidateRange(1024,65535)][int]$Port=9431
 )
@@ -99,6 +99,21 @@ function New-Workspace([string]$Case,[int]$Count){
     } elseif($Count -gt 0) {
         $records=@(for($i=1;$i -le $Count;$i++){ @{id=('manual:quality-'+$i);name=('Synthetic Title {0:D5}' -f $i)} })
     }
+    if($Case -eq 'couch'){
+        # Synthetic evidence only. There is no executable and no real Steam
+        # installation. The test cancels the review without opening a protocol.
+        $steamApps=Join-Path $dir 'synthetic-steamapps'
+        New-Item -ItemType Directory -Path (Join-Path $steamApps 'common\SyntheticFixture') -Force | Out-Null
+        @'
+"AppState"
+{
+    "appid" "99999999"
+    "name" "Synthetic Couch Launch Candidate"
+    "installdir" "SyntheticFixture"
+}
+'@ | Set-Content -LiteralPath (Join-Path $steamApps 'appmanifest_99999999.acf') -Encoding utf8NoBOM
+        $settings.approved_scan_roots='steam|'+$steamApps
+    }
     $state=@{version=4;state=@{
         manual_records=$records;history=@();played_ids=@();completed_ids=@();settings=$settings;profiles=$profiles
         category_overrides=$attributes;collections=$collections
@@ -168,5 +183,6 @@ if($Only -eq 'categories'){
     Invoke-Case 'categories-restart' $categories 1224 880
 }
 if($Only -eq 'group'){Invoke-Case 'group' (New-Workspace 'group' 5) 412 760}
+if($Only -eq 'couch'){Invoke-Case 'couch' (New-Workspace 'couch' 4) 1224 880}
 Write-Output "Native quality evidence saved: $root"
 if($report.phases.Where({$_.exitCode -ne 0}).Count -gt 0){exit 1}

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { cpus, totalmem, platform, release } from "node:os";
 import { runCategoryJourney, runGroupJourney } from "./decision-journeys.mjs";
+import { runCouchJourney } from "./couch-journey.mjs";
 
 const root = process.env.WSIP_NATIVE_QUALITY_ROOT;
 const phase = process.env.WSIP_NATIVE_QUALITY_CASE;
@@ -13,7 +14,7 @@ const endpoint = process.env.WSIP_NATIVE_QUALITY_CDP;
 const stateDir = process.env.WSIP_DATA_DIR;
 if (!root?.startsWith("D:\\") || !stateDir?.startsWith(root + "\\") ||
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint ?? "") ||
-    !["journey", "restart", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow"].includes(phase)) {
+    !["journey", "restart", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
   throw Error("Run the synthetic Windows native quality PowerShell harness.");
 }
 const report = { phase, hardware: { cpu: cpus()[0]?.model, logicalProcessors: cpus().length, memoryBytes: totalmem(), platform: platform(), release: release() },
@@ -177,6 +178,8 @@ try {
     await runCategoryJourney({page,state,shot,check,nav,pool,button,root,phase,mark});
   } else if (phase==="group") {
     await runGroupJourney({page,state,shot,check,nav,pool,button,root,mark});
+  } else if (phase==="couch") {
+    await runCouchJourney({page,state,shot,check,observe,nav,pool,button,mark});
   } else if (phase === "journey") {
     await mark("session time context");
     await pool(4);

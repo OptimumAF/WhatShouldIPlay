@@ -184,8 +184,8 @@ pub(crate) fn source_status(lang: UiLang, state: &str) -> &'static str {
         ),
         "bundled" => tr(
             lang,
-            "Shared feed unavailable; bundled snapshot loaded.",
-            "Fuente compartida no disponible; instantánea incluida cargada.",
+            "Used the bundled snapshot for missing, invalid or older sources.",
+            "Se usó la instantánea incluida para fuentes ausentes, no válidas o anteriores.",
         ),
         "loaded" => tr(lang, "Loaded online sources.", "Fuentes en línea cargadas."),
         "failed" => tr(

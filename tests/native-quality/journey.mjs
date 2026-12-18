@@ -388,6 +388,21 @@ try {
     for (const [theme,lang] of themeCases) await overview(theme,lang);
     await expect.poll(() => state().settings.theme).toBe("high-contrast");
     await expect.poll(() => state().settings.ui_lang).toBe("en");
+    await mark("bundled sources after blocked network request");
+    await page.getByRole("button", {name:"Sources",exact:true}).click();
+    await page.getByRole("button", {name:"Load Online Sources",exact:true}).click();
+    const observations = page.locator(".source-health-card");
+    await expect(observations.filter({hasText:"Bundled snapshot"})).toHaveCount(4);
+    await expect(observations.filter({hasText:"Observed"})).toHaveCount(4);
+    await expect(page.locator(".room-status")).toContainText("Used the bundled snapshot");
+    await shot("journey-bundled-sources", observations.first());
+    await page.locator(".room-preferences select").first().selectOption("es");
+    await expect(observations.filter({hasText:"Instantánea incluida"})).toHaveCount(4);
+    await expect(page.locator(".room-status")).toContainText("Se usó la instantánea incluida");
+    await shot("journey-bundled-sources-es", observations.first());
+    await page.locator(".room-preferences select").first().selectOption("en");
+    await expect.poll(() => state().settings.ui_lang).toBe("en");
+    check("Unavailable shared feed shows four bundled observations in both languages");
     writeFileSync(join(root,"restart-expected.json"),JSON.stringify(state(),null,2));
   } else if (phase === "restart" || phase === "rollback") {
     const previous = JSON.parse(readFileSync(join(root,"restart-expected.json")));

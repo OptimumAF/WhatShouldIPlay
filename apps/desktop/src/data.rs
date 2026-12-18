@@ -12,8 +12,8 @@ use crate::{
     SHARED_TOP_GAMES_URL, TOP_N, USER_AGENT,
 };
 
-async fn fetch_shared_top_games(client: &Client) -> Result<TopGamesPayloadContract> {
-    const MAX_FEED_BYTES: usize = 5 * 1024 * 1024;
+async fn fetch_shared_top_games(client: &Client) -> Result<Value> {
+    const MAX_FEED_BYTES: usize = 1024 * 1024;
     let mut response = client
         .get(SHARED_TOP_GAMES_URL)
         .send()
@@ -32,18 +32,88 @@ async fn fetch_shared_top_games(client: &Client) -> Result<TopGamesPayloadContra
         }
         bytes.extend_from_slice(&chunk);
     }
-    serde_json::from_slice::<TopGamesPayloadContract>(&bytes)
-        .context("shared top-games json parse failed")
+    serde_json::from_slice::<Value>(&bytes).context("shared top-games json parse failed")
 }
 
-fn bundled_online_data() -> Result<OnlineData> {
-    let payload = serde_json::from_str::<TopGamesPayloadContract>(include_str!(
+// A newer document may still contain an older observation for one provider.
+// Decode each provider independently so one bad entry cannot hide a valid peer.
+fn reviewed_source(
+    feed: &Value,
+    id: &str,
+    bundled: &crate::contracts::SourcePayloadContract,
+) -> Option<crate::contracts::SourcePayloadContract> {
+    use crate::contracts::{SourcePayloadContract, SourceStatusContract};
+    use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+    let parse = |s: &str| OffsetDateTime::parse(s, &Rfc3339).ok();
+    if feed
+        .get("schemaVersion")
+        .is_some_and(|v| v.as_u64() != Some(1))
+    {
+        return None;
+    }
+    let published = parse(feed.get("generatedAt")?.as_str()?)?;
+    let source: SourcePayloadContract = serde_json::from_value(feed["sources"][id].clone()).ok()?;
+    let observed = parse(&source.fetched_at)?;
+    if observed < parse(&bundled.fetched_at)?
+        || observed > published
+        || published > OffsetDateTime::now_utc() + time::Duration::minutes(5)
+        || source.id != id
+        || source.label.trim().is_empty()
+        || !(1..=TOP_N).contains(&source.games.len())
+        || source.games.iter().any(|game| {
+            game.name.trim().is_empty()
+                || game.name.chars().count() > 300
+                || game.source.as_deref() != Some(id)
+                || game.rank == Some(0)
+                || game.app_id == Some(0)
+                || game
+                    .app_id
+                    .zip(game.provider_id.as_ref())
+                    .is_some_and(|(app, provider)| *provider != app.to_string())
+        })
+    {
+        return None;
+    }
+    if let Some(at) = &source.attempted_at {
+        let attempt = parse(at)?;
+        if attempt > published
+            || (source.status == Some(SourceStatusContract::Fresh) && attempt > observed)
+            || (source.status == Some(SourceStatusContract::Cached) && attempt < observed)
+        {
+            return None;
+        }
+    } else if source.status.is_some() {
+        return None;
+    }
+    Some(source)
+}
+
+fn resolve_online_data(remote: Option<Value>) -> Result<OnlineData> {
+    use crate::provenance::SourceId;
+    let mut payload = serde_json::from_str::<TopGamesPayloadContract>(include_str!(
         "../../../public/data/top-games.json"
     ))
     .context("bundled top-games invalid")?;
+    let mut chosen = HashSet::new();
+    if let Some(feed) = remote {
+        let sources = &mut payload.sources;
+        for (id, slot) in [
+            (SourceId::Steamcharts, &mut sources.steamcharts),
+            (SourceId::Steamdb, &mut sources.steamdb),
+            (SourceId::Twitchmetrics, &mut sources.twitchmetrics),
+            (SourceId::Itchio, &mut sources.itchio),
+        ] {
+            if let Some(incoming) = reviewed_source(&feed, id.as_str(), slot) {
+                *slot = incoming;
+                chosen.insert(id);
+            }
+        }
+    }
     let mut data = crate::online_data_from_contract(payload);
     for source in &mut data.health {
-        source.status = crate::source_health::HealthStatus::Bundled;
+        if !chosen.contains(&source.id) {
+            source.status = crate::source_health::HealthStatus::Bundled;
+        }
     }
     Ok(data)
 }
@@ -55,11 +125,8 @@ pub(crate) async fn fetch_online_sources() -> Result<OnlineData> {
         .build()
         .context("failed to build fetch client")?;
 
-    if let Ok(payload) = fetch_shared_top_games(&client).await {
-        return Ok(crate::online_data_from_contract(payload));
-    }
-    if let Ok(bundled) = bundled_online_data() {
-        return Ok(bundled);
+    if let Ok(data) = resolve_online_data(fetch_shared_top_games(&client).await.ok()) {
+        return Ok(data);
     }
 
     let steamcharts_html = client
@@ -938,8 +1005,47 @@ mod identity_tests {
     use crate::{engine::build_weighted_pool, provenance::SourceId};
 
     #[test]
+    fn first_online_load_cannot_downgrade_a_newer_package() {
+        let mut remote: serde_json::Value =
+            serde_json::from_str(include_str!("../../../public/data/top-games.json")).unwrap();
+        for source in remote["sources"].as_object_mut().unwrap().values_mut() {
+            source["fetchedAt"] = "2020-09-29T00:45:26Z".into();
+            source.as_object_mut().unwrap().remove("attemptedAt");
+            source.as_object_mut().unwrap().remove("status");
+            source["games"][0]["name"] = "Older publication".into();
+        }
+        let data = super::resolve_online_data(Some(remote)).unwrap();
+        assert_eq!(
+            data.health,
+            super::resolve_online_data(None).unwrap().health
+        );
+        assert_ne!(data.steamcharts[0].name, "Older publication");
+    }
+
+    #[test]
+    fn one_bad_provider_does_not_discard_other_valid_observations() {
+        let mut remote: serde_json::Value =
+            serde_json::from_str(include_str!("../../../public/data/top-games.json")).unwrap();
+        remote["sources"]["steamcharts"]["games"] = serde_json::json!([]);
+        remote["sources"]["steamdb"]["games"][0]["source"] = "itchio".into();
+        remote["sources"]["twitchmetrics"]["games"][0]["name"] = "Reviewed change".into();
+        remote["sources"]["itchio"]["games"] = "invalid".into();
+        let data = super::resolve_online_data(Some(remote)).unwrap();
+        let fallback = super::resolve_online_data(None).unwrap();
+        assert_eq!(data.steamcharts[0].name, fallback.steamcharts[0].name);
+        assert_eq!(data.steamdb[0].name, fallback.steamdb[0].name);
+        assert_eq!(data.itchio[0].name, fallback.itchio[0].name);
+        assert_eq!(data.twitchmetrics[0].name, "Reviewed change");
+        for item in &data.health {
+            assert_eq!(
+                item.status == crate::source_health::HealthStatus::Bundled,
+                item.id != SourceId::Twitchmetrics
+            );
+        }
+    }
+    #[test]
     fn bundled_feed_requires_no_request_and_labels_cached_records() {
-        let data = super::bundled_online_data().unwrap();
+        let data = super::resolve_online_data(None).unwrap();
         assert_eq!(data.health.len(), 4);
         assert!(data.health.iter().all(|source| source.status
             == crate::source_health::HealthStatus::Bundled

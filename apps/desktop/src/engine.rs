@@ -101,6 +101,7 @@ impl SpinOperation {
             effective_weights: effective_weights.to_vec(),
             winner_index,
             winner: SpinHistoryItem {
+                spun_at: Some(crate::current_timestamp()),
                 id: Some(selected.id.clone()),
                 name: selected.name.clone(),
                 display_name: selected.display_name.clone(),
@@ -699,6 +700,7 @@ mod tests {
             vec!["steam:20202"]
         );
         let legacy = SpinHistoryItem {
+            spun_at: None,
             id: None,
             name: "Echo Harbor".into(),
             display_name: "Echo Harbor".into(),
@@ -856,6 +858,7 @@ mod tests {
             &[],
         );
         let prior_history = SpinHistoryItem {
+            spun_at: None,
             id: Some("manual:synthetic-one".into()),
             name: "Echo Harbor".into(),
             display_name: "Echo Harbor (1)".into(),
@@ -941,6 +944,7 @@ mod tests {
             let cooldown = ids("cooldown")
                 .into_iter()
                 .map(|id| SpinHistoryItem {
+                    spun_at: None,
                     id: Some(id),
                     ..Default::default()
                 })

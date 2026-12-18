@@ -9,6 +9,7 @@ mod data;
 mod engine;
 mod filters;
 mod manual_store;
+mod portable;
 mod profiles;
 mod provenance;
 mod scan;
@@ -102,6 +103,8 @@ struct SpinHistoryItem {
     sources: String,
     source_ids: Vec<provenance::SourceId>,
     odds: f64,
+    #[serde(default)]
+    spun_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -489,6 +492,7 @@ fn App() -> Element {
     let mut storage_error = data.manual_storage_error;
     let mut storage_blocked = data.manual_storage_blocked;
     let mut retry_save = use_signal(|| 0_u64);
+    let backup = portable::use_backup_state();
     use_effect(move || {
         let _ = retry_save();
         let snapshot = capture_local_state(data, settings, spin);
@@ -709,6 +713,7 @@ fn App() -> Element {
                     {render_library_catalog(lang, &browsed_catalog, layout.library_query, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories)}
                 }
                 if (layout.active_task)() == "settings" {
+                    {portable::render_backup(lang,backup,data,settings,spin,last_saved,storage_blocked)}
                     {profiles::render_profiles(lang, data.profiles, data, settings)}
                 }
                 if matches!((layout.active_task)().as_str(), "library" | "settings") {
@@ -851,6 +856,60 @@ fn capture_local_state(
         active_profile_id: (data.profiles.active)(),
         category_overrides: (data.category_overrides)(),
     }
+}
+
+fn restore_local_state(
+    mut data: DesktopDataState,
+    settings: DesktopSettingsState,
+    mut spin: DesktopSpinState,
+    value: DesktopLocalState,
+) {
+    apply_local_settings(data, settings, value.settings);
+    data.manual_games.set(value.manual_records);
+    data.played_ids.set(value.played_ids);
+    data.completed_ids.set(value.completed_ids);
+    data.steam_import_games.set(
+        value
+            .steam_import_records
+            .iter()
+            .map(SteamImportRecord::to_game)
+            .collect(),
+    );
+    data.profiles.items.set(value.profiles);
+    data.profiles.active.set(value.active_profile_id);
+    data.category_overrides.set(value.category_overrides);
+    spin.winner.set(
+        value
+            .history
+            .first()
+            .map(|entry| entry.display_name.clone())
+            .unwrap_or_default(),
+    );
+    spin.winner_sources.set(
+        value
+            .history
+            .first()
+            .map(|entry| entry.sources.clone())
+            .unwrap_or_default(),
+    );
+    spin.winner_odds.set(
+        value
+            .history
+            .first()
+            .map(|entry| entry.odds)
+            .unwrap_or_default(),
+    );
+    spin.spin_history.set(value.history);
+    spin.pending_spin.set(None);
+    spin.display_spin.set(None);
+    spin.spinning.set(false);
+    spin.wheel_rotation.set(0.0);
+}
+
+fn current_timestamp() -> String {
+    time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
 }
 
 fn capture_local_settings(data: DesktopDataState, settings: DesktopSettingsState) -> LocalSettings {

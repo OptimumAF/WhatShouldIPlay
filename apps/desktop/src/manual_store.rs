@@ -512,6 +512,7 @@ fn load_legacy_desktop_state_at(
             .history
             .into_iter()
             .map(|item| SpinHistoryItem {
+                spun_at: None,
                 id: item.id,
                 name: item.name,
                 display_name: item.display_name,
@@ -559,7 +560,7 @@ fn write_state_file(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
     write_atomically(path, &payload)
 }
 
-fn write_atomically(path: &Path, payload: &[u8]) -> io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, payload: &[u8]) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid_data("state path has no parent"))?;
@@ -648,6 +649,7 @@ mod tests {
         state.profiles = vec![crate::profiles::LocalProfile {
             id: "profile:synthetic".into(),
             name: "Synthetic profile".into(),
+            updated_at: String::new(),
             settings: state.settings.clone(),
         }];
         state.category_overrides.insert(
@@ -831,6 +833,7 @@ mod tests {
         assert!(state.played_ids.is_empty());
         assert_eq!(state.completed_ids, ["manual:synthetic-one"]);
         state.history.push(SpinHistoryItem {
+            spun_at: None,
             id: Some("manual:synthetic-one".into()),
             name: "Echo Harbor".into(),
             display_name: "Echo Harbor (1)".into(),

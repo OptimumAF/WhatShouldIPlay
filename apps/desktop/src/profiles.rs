@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct LocalProfile {
     pub(crate) id: String,
     pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) updated_at: String,
     pub(crate) settings: LocalSettings,
 }
 
@@ -90,7 +92,7 @@ pub(crate) fn render_profiles(
                             return;
                         }
                         let id = format!("profile:{:032x}",rand::rng().random::<u128>());
-                        profiles.items.write().push(LocalProfile {id:id.clone(),name,settings:capture_local_settings(data,settings)});
+                        profiles.items.write().push(LocalProfile {id:id.clone(),name,updated_at:crate::current_timestamp(),settings:capture_local_settings(data,settings)});
                         profiles.selected.set(id.clone());
                         profiles.active.set(Some(id));
                         profiles.message.set(tr(lang,"Profile saved.","Perfil guardado.").into());
@@ -116,6 +118,7 @@ pub(crate) fn render_profiles(
                                 }
                                 if let Some(item)=profiles.items.write().iter_mut().find(|item|item.id==update_id) {
                                     item.name=name;
+                                    item.updated_at=crate::current_timestamp();
                                     item.settings=capture_local_settings(data,settings);
                                 }
                                 profiles.message.set(tr(lang,"Selected profile updated.","Perfil seleccionado actualizado.").into());

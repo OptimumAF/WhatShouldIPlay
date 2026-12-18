@@ -52,8 +52,10 @@ test("first service-worker claim and later replacement preserve the active page 
     serviceWorker.register = (() => new Promise(() => undefined)) as typeof serviceWorker.register;
   });
   let appNavigations = 0;
-  page.on("framenavigated", (frame) => {
-    if (frame === page.mainFrame() && new URL(frame.url()).pathname === "/") {
+  // A task hash change is a same-document navigation. Count document
+  // requests so an automatic reload, even with the same hash, fails the test.
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame() && new URL(request.url()).pathname === "/") {
       appNavigations += 1;
     }
   });

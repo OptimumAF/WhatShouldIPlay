@@ -74,7 +74,7 @@ export function WorkspaceShell({
           !showSettingsPane && "settings-tab-hidden",
           `tab-${activeTab}`,
         )}
-        id="main-content"
+        id="main-content" tabIndex={-1}
       >
         <aside ref={sheet}
           id="settings-sidebar"

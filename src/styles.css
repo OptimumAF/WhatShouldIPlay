@@ -1961,3 +1961,11 @@ a { color: var(--brand); text-underline-offset: 3px; }
 @media (max-width: 360px) {
   .category-filters { grid-template-columns:minmax(0,1fr); }
 }
+
+.onboarding-card h2 { margin:.5rem 0; font-size:clamp(1.9rem,4vw,2.8rem); }
+.onboarding-card label { display:block; margin-top:1.25rem; font-weight:600; }
+.onboarding-card textarea { display:block; margin:.35rem 0 .9rem; width:100%; }
+.onboarding-card .start-options { display:flex; flex-wrap:wrap; gap:.65rem; margin-bottom:1.1rem; }
+.start-options button { flex:1 1 auto; }
+.onboarding-card details { border-block:1px solid var(--rule); padding-bottom:.35rem; }
+.onboarding-card .button-row { margin-top:.4rem; justify-content:end; }

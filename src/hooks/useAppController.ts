@@ -241,7 +241,7 @@ export const useAppController = () => {
     updateReadyEventName: SW_UPDATE_READY_EVENT,
   });
 
-  const { completeOnboarding, handleSidebarToggle, handleOpenQuickTour, handleHeaderTabChange } = useNavigationActions({
+  const { completeOnboarding, closeSettings, handleSidebarToggle, handleOpenQuickTour, handleHeaderTabChange } = useNavigationActions({
     activeTab,
     isMobileLayout,
     setShowOnboarding,
@@ -733,9 +733,9 @@ export const useAppController = () => {
     onApplyServiceWorkerUpdate: applyServiceWorkerUpdate,
     onDismissUpdate: () => setDismissedUpdate(true),
     onDismissFreshTrends: () => setFreshTrendsNotice(false),
-    onCloseSettings: () => setSidebarOpen(false),
+    onCloseSettings: closeSettings,
     onStepSelect: setOnboardingStep,
-    onSkipOnboarding: () => completeOnboarding("play"),
+    onSkipOnboarding: () => completeOnboarding(),
     onBackOnboarding: () => setOnboardingStep((current) => current - 1),
     onNextOnboarding: () => setOnboardingStep((current) => current + 1),
     onFinishOnboarding: () => completeOnboarding("play"),
@@ -758,6 +758,15 @@ export const useAppController = () => {
       wheelIndex, decisionTrace, categoryUnknownExcludedCount, instantPick: () => handleSpin(true), adaptiveRecommendations,
       mergePendingCloudConflict, attributes, setAttributes, activePool, adaptivePoolWeights, filters, setFilters,
       openSettings: () => handleHeaderTabChange("settings"),
+      manualInput, setManualInput,
+      startWithList: () => {
+        if (!/[^,\s]/.test(manualInput)) return;
+        addManualGames();
+        setEnabledSources({ manual: true, steamImport: false, itchio: false, steamdb: false, steamcharts: false, twitchmetrics: false });
+        setWeightedMode(false);
+        completeOnboarding("play");
+      },
+      openImport: () => completeOnboarding("settings"),
     },
     ...shellLayoutProps,
     settingsContentProps,

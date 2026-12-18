@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import type { WorkspaceTab } from "../lib/appConfig";
 
 type ToastTone = "info" | "success" | "error";
@@ -26,55 +26,46 @@ export const useNavigationActions = ({
   t,
   onboardingStorageKey,
 }: UseNavigationActionsInput) => {
-  const completeOnboarding = useCallback(
-    (nextTab: WorkspaceTab = "play") => {
-      setShowOnboarding(false);
-      setOnboardingStep(0);
-      setActiveTab(nextTab);
-      setSidebarOpen(nextTab === "settings");
-      try { localStorage.setItem(onboardingStorageKey, JSON.stringify(true)); }
-      catch { pushToast("error", t("storageUnavailable", { defaultValue: "This device could not save your preference." })); }
-    },
-    [onboardingStorageKey, pushToast, setActiveTab, setOnboardingStep, setShowOnboarding, setSidebarOpen, t],
-  );
+  const selectTab = useCallback((tab: WorkspaceTab) => {
+    setSidebarOpen(tab === "settings");
+    if (tab !== "settings" || !isMobileLayout) setActiveTab(tab);
+  }, [isMobileLayout, setSidebarOpen, setActiveTab]);
 
-  const handleSidebarToggle = useCallback(
-    () =>
-      setSidebarOpen((current) => {
-        const next = !current;
-        if (!next && activeTab === "settings") {
-          setActiveTab("play");
-        }
-        return next;
-      }),
-    [activeTab, setActiveTab, setSidebarOpen],
-  );
+  useEffect(() => {
+    const follow = () => {
+      const routes: Record<string, WorkspaceTab> = { "#tonight": "play", "#library": "library", "#journal": "history", "#settings": "settings" };
+      if (location.hash && !routes[location.hash]) return;
+      selectTab(routes[location.hash] ?? "play");
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [selectTab]);
 
-  const handleOpenQuickTour = useCallback(() => {
+  const handleHeaderTabChange = useCallback((value: WorkspaceTab, replace = false) => {
+    const hash = "#" + ({ play: "tonight", library: "library", history: "journal", settings: "settings" })[value];
+    if (location.hash !== hash) {
+      if (replace) history.replaceState(null, "", hash);
+      else history.pushState(null, "", hash);
+    }
+    selectTab(value);
+  }, [selectTab]);
+
+  const completeOnboarding = useCallback((nextTab?: WorkspaceTab) => {
+    setShowOnboarding(false);
+    setOnboardingStep(0);
+    if (nextTab) handleHeaderTabChange(nextTab);
+    else if (location.hash === "#settings") selectTab("settings");
+    try { localStorage.setItem(onboardingStorageKey, JSON.stringify(true)); }
+    catch { pushToast("error", t("storageUnavailable")); }
+  }, [onboardingStorageKey, pushToast, setOnboardingStep, setShowOnboarding, t, handleHeaderTabChange, selectTab]);
+
+  const closeSettings = () => handleHeaderTabChange(activeTab === "settings" ? "play" : activeTab, true);
+  const handleSidebarToggle = () => location.hash === "#settings" || activeTab === "settings"
+    ? closeSettings() : handleHeaderTabChange("settings");
+  const handleOpenQuickTour = () => {
     setOnboardingStep(0);
     setShowOnboarding(true);
-  }, [setOnboardingStep, setShowOnboarding]);
-
-  const handleHeaderTabChange = useCallback(
-    (value: WorkspaceTab) => {
-      if (value === "settings") {
-        if (isMobileLayout) {
-          setSidebarOpen(true);
-          return;
-        }
-        setActiveTab("settings");
-        return;
-      }
-      setSidebarOpen(false);
-      setActiveTab(value);
-    },
-    [isMobileLayout, setActiveTab, setSidebarOpen],
-  );
-
-  return {
-    completeOnboarding,
-    handleSidebarToggle,
-    handleOpenQuickTour,
-    handleHeaderTabChange,
   };
+  return { completeOnboarding, handleSidebarToggle, handleOpenQuickTour, handleHeaderTabChange, closeSettings };
 };

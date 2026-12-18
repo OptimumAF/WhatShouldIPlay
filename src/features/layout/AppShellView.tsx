@@ -64,7 +64,7 @@ export function AppShellView({
     <main className="layout">
       <div style={{ display: "contents" }} inert={modalOpen}>
       <div style={{display: "contents"}} inert={workspaceShellProps.settingsSheetMode}>
-      <a className="skip-link" href="#main-content">
+      <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>
         {skipToMainLabel}
       </a>
       <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -91,7 +91,7 @@ export function AppShellView({
 
       <div inert={workspaceShellProps.settingsSheetMode} style={{display: "contents"}}><ToastStack {...toastStackProps} /></div>
       </div>
-      <OnboardingModal {...onboardingModalProps} />
+      {onboardingModalProps.show && <OnboardingModal {...onboardingModalProps} />}
       <WinnerModal {...winnerModalProps} />
     </main>
   );

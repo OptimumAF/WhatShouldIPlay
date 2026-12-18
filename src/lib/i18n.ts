@@ -31,7 +31,8 @@ const resources = {
         history: "Journal",
         settings: "Settings",
       },
-      quickTour: "Quick Tour",
+      quickTour: "Quick start",
+      storageUnavailable: "This device could not save your preference.",
       updateReadyTitle: "Update ready",
       updateReadyDescription: "A newer version is available. Apply it now to load the latest fixes and features.",
       updateNow: "Update Now",
@@ -391,7 +392,8 @@ const resources = {
         history: "Diario",
         settings: "Ajustes",
       },
-      quickTour: "Tour rapido",
+      quickTour: "Inicio rápido",
+      storageUnavailable: "No se pudo guardar la preferencia en este dispositivo.",
       updateReadyTitle: "Actualizacion lista",
       updateReadyDescription: "Hay una version nueva. Aplicala ahora para cargar mejoras y correcciones.",
       updateNow: "Actualizar ahora",
@@ -581,7 +583,7 @@ const resources = {
       deleteActive: "Eliminar activo",
       noProfilesSaved: "Todavia no hay perfiles guardados.",
       profilesStored: "Perfiles guardados: {{count}}",
-      quickStart: "Inicio rapido",
+      quickStart: "Inicio rápido",
       importFirst: {
         title: "Empieza creando un pool",
         description:

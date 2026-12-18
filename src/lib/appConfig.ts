@@ -33,6 +33,9 @@ export interface PoolSourceObservation {
   tags?: string[];
   genres?: GenreId[];
   playModes?: PlayModeId[];
+  features?: string[];
+  contentType?: "game" | "software" | "dlc" | "demo" | "unknown";
+  artworkUrl?: string;
   releaseDate?: string;
   priceUsd?: number;
   price?: GamePrice;
@@ -55,6 +58,9 @@ export interface PoolGame {
   tags?: string[];
   genres?: GenreId[];
   playModes?: PlayModeId[];
+  features?: string[];
+  contentType?: "game" | "software" | "dlc" | "demo" | "unknown";
+  artworkUrl?: string;
   releaseDate?: string;
   priceUsd?: number;
   price?: GamePrice;
@@ -119,6 +125,7 @@ export interface AdvancedFilters {
   genres?: GenreId[];
   playModes?: PlayModeId[];
   includeUnknownCategories?: boolean;
+  gamesOnly?: boolean;
 }
 
 export interface StoredSteamImport {
@@ -400,6 +407,7 @@ export const sanitizeFilters = (input: AdvancedFilters | null | undefined): Adva
     freeOnly: Boolean(input.freeOnly),
     includeUnknowns: input.includeUnknowns === true,
     ...sanitizeCategorySelection(input),
+    gamesOnly: input.gamesOnly === true,
     availability: input.availability === "owned" || input.availability === "installed" ? input.availability : "any",
     sessionMinutes: Number.isFinite(input.sessionMinutes) && input.sessionMinutes! > 0 ? input.sessionMinutes : undefined,
     minPlayers: Number.isFinite(input.minPlayers) && input.minPlayers! > 0 ? Math.round(input.minPlayers!) : undefined,
@@ -475,24 +483,7 @@ export const sanitizeSteamImport = (input: StoredSteamImport | null): StoredStea
     if (!cleaned) return;
     const key = gameIdentity({ ...entry, name: cleaned, source: "steamImport" });
     if (deduped.has(key)) return;
-    deduped.set(key, {
-      name: cleaned,
-      source: "steamImport",
-      rank: entry.rank,
-      score: entry.score,
-      appId: entry.appId,
-      providerId: entry.providerId,
-      url: entry.url,
-      platforms: entry.platforms,
-      tags: entry.tags,
-      releaseDate: entry.releaseDate,
-      priceUsd: entry.priceUsd,
-      price: entry.price,
-      isFree: entry.isFree,
-      estimatedLength: entry.estimatedLength,
-      lengthEstimate: entry.lengthEstimate,
-      metadataObservedAt: entry.metadataObservedAt,
-    });
+    deduped.set(key, { ...entry, name: cleaned, source: "steamImport" });
   });
 
   return {

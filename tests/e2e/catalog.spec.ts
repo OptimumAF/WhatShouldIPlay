@@ -1,0 +1,83 @@
+import { expect, test } from "@playwright/test";
+
+test.use({ serviceWorkers: "block", reducedMotion: "reduce", viewport: { width: 360, height: 780 } });
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "true");
+    localStorage.setItem("pickagame.onboarding.v1", "true");
+    localStorage.setItem("pickagame.settings.v1", JSON.stringify({
+      activePreset: "custom", weightedMode: false, cooldownSpins: 0,
+      enabledSources: { manual: true, steamImport: false, twitchmetrics: false, steamcharts: false, steamdb: false, itchio: false },
+    }));
+    localStorage.setItem("pickagame.manual-records.v1", JSON.stringify(
+      ["Alpha", "Bravo", "Charlie", "Delta"].map(name => ({ id: "manual:" + name, name }))));
+    localStorage.setItem("pickagame.attributes.v1", JSON.stringify({
+      "manual:Alpha": { genres: ["shooter"], playModes: ["single-player", "multiplayer"], cover: "https://art.example.test/alpha.png" },
+      "manual:Bravo": { genres: ["shooter"], playModes: ["multiplayer"] },
+      "manual:Charlie": { genres: ["rpg"], playModes: ["single-player"] },
+    }));
+  });
+  await page.goto("/");
+});
+
+test("keyboard filters stay strict on reload and only transfer from Library explicitly", async ({ page }) => {
+  const choose = async (id: string) => {
+    const box = page.locator("#" + id);
+    const summary = box.locator("xpath=ancestor::details[1]/summary");
+    await summary.press("Enter");
+    await box.press("Space");
+    await expect(box).toBeChecked();
+    await summary.press("Enter");
+  };
+  const wheel = page.locator(".wheel-label");
+  await choose("tonight-genre-shooter");
+  await expect(wheel).toHaveCount(2);
+  await choose("tonight-mode-single-player");
+  await expect(wheel).toHaveCount(1);
+  await expect(page.locator(".category-filters")).toContainText("1 excluded for unknown");
+  await page.getByLabel("Include unknown categories").check();
+  await expect(wheel).toHaveCount(2);
+  await page.getByLabel("Include unknown categories").uncheck();
+  await page.reload();
+  await expect(wheel).toHaveCount(1);
+  await page.getByRole("button", { name: "Instant pick" }).click();
+  await expect(page.locator("#winner-title")).toHaveText("Alpha");
+  await page.keyboard.press("Escape");
+  const library = page.getByRole("tab", { name: "Library" });
+  await library.click();
+  await choose("catalog-categories-genre-rpg");
+  await expect(page.locator(".catalog-row")).toHaveCount(1);
+  await expect(page.locator(".catalog-row")).toContainText("Charlie");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.getByRole("tab", { name: "Tonight" }).click();
+  await expect(wheel).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Remove Shooter genre filter" })).toBeVisible();
+  await library.click();
+  await page.getByRole("button", { name: "Use these filters for Tonight" }).click();
+  await expect(page.getByRole("button", { name: "Remove RPG genre filter" })).toBeVisible();
+  await page.getByRole("button", { name: "Instant pick" }).click();
+  await expect(page.locator("#winner-title")).toHaveText("Charlie");
+});
+
+test("manual details persist and remote cover requests require approval", async ({ page }) => {
+  let requests = 0;
+  await page.route("https://art.example.test/**", route => { requests++; return route.abort(); });
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Details for Alpha" }).click();
+  expect(requests).toBe(0);
+  await page.getByRole("button", { name: /Load cover from art.example.test/ }).click();
+  await page.locator(".catalog-cover").first().scrollIntoViewIfNeeded();
+  await expect.poll(() => requests).toBe(1);
+  await expect(page.locator(".catalog-cover").first()).toHaveText("A");
+  await page.getByRole("button", { name: "Close details" }).click();
+  await page.getByRole("button", { name: "Details for Delta" }).click();
+  await page.locator(".catalog-detail summary").first().click();
+  await page.locator("#game-edit-genre-rpg").check();
+  await page.reload();
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.locator(".catalog-panel summary").first().click();
+  await page.locator("#catalog-categories-genre-rpg").check();
+  await expect(page.locator(".catalog-row")).toHaveCount(2);
+});

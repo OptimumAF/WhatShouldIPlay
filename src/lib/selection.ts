@@ -32,6 +32,11 @@ export interface SelectionAttributes {
 
 export type SelectionAttributeMap = Record<string, SelectionAttributes>;
 
+export const safeArtworkUrl = (value?: string): string | undefined => {
+  if (!value) return undefined;
+  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash ? url.href : undefined; } catch { return undefined; }
+};
+
 // Compare Unicode scalar values, matching the Rust UTF-8 string order.
 const compareIdentity = (a: string, b: string) => {
   const left = [...a];
@@ -41,6 +46,11 @@ const compareIdentity = (a: string, b: string) => {
     if (diff !== 0) return diff;
   }
   return left.length - right.length;
+};
+
+const consistentContentType = (observations: PoolSourceObservation[]): PoolGame["contentType"] => {
+  const known = [...new Set(observations.flatMap((observation) => observation.contentType && observation.contentType !== "unknown" ? [observation.contentType] : []))];
+  return known.length === 1 ? known[0] : known.length > 1 || observations.some((observation) => observation.contentType === "unknown") ? "unknown" : undefined;
 };
 
 export const buildSelectionPool = (
@@ -62,7 +72,8 @@ export const buildSelectionPool = (
       const sourceWeightsById = contributions.get(key) ?? new Map<SourceToggleKey, number>();
       sourceWeightsById.set(source, Math.max(sourceWeightsById.get(source) ?? 0, computedWeight));
       contributions.set(key, sourceWeightsById);
-      const categories = categoriesOf(entry as GameEntry & CategoryMetadata);
+      const metadata = entry as GameEntry & CategoryMetadata & Pick<PoolGame, "features" | "contentType" | "artworkUrl">;
+      const categories = categoriesOf(metadata);
       const priceUsd = entry.price
         ? entry.price.currency === "USD" ? entry.price.amount : undefined
         : entry.priceUsd;
@@ -75,6 +86,9 @@ export const buildSelectionPool = (
         tags: entry.tags,
         genres: categories.genres,
         playModes: categories.playModes,
+        features: metadata.features,
+        contentType: metadata.contentType,
+        artworkUrl: safeArtworkUrl(metadata.artworkUrl),
         releaseDate: entry.releaseDate,
         priceUsd,
         price: entry.price,
@@ -87,6 +101,8 @@ export const buildSelectionPool = (
       if (current) {
         current.genres = [...new Set([...(current.genres ?? []), ...categories.genres])];
         current.playModes = [...new Set([...(current.playModes ?? []), ...categories.playModes])];
+        current.features = [...new Set([...(current.features ?? []), ...(metadata.features ?? [])])];
+        current.artworkUrl ||= safeArtworkUrl(metadata.artworkUrl);
 
         if (!current.sources.includes(entry.source)) {
           current.sources.push(entry.source);
@@ -128,6 +144,9 @@ export const buildSelectionPool = (
           tags: entry.tags,
         genres: categories.genres,
         playModes: categories.playModes,
+        features: metadata.features,
+        contentType: metadata.contentType,
+        artworkUrl: safeArtworkUrl(metadata.artworkUrl),
           releaseDate: entry.releaseDate,
           priceUsd,
           price: entry.price,
@@ -142,6 +161,7 @@ export const buildSelectionPool = (
 
     return [...byId.values()].sort((a, b) => compareIdentity(a.id, b.id)).map((entry) => ({
       ...entry,
+      contentType: consistentContentType(entry.sourceObservations),
       weight: [...contributions.get(entry.id)!.values()].reduce((sum, contribution) => sum + contribution, 0),
       observations: observeGameSources(entry.sources),
     }));
@@ -158,7 +178,7 @@ export const canonicalIdentity = (id: string, attributes: SelectionAttributeMap)
   return current;
 };
 
-type FilterReason = "genre" | "playMode" | "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
+type FilterReason = "contentType" | "genre" | "playMode" | "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
 export type FilterReasonCounts = Record<FilterReason, number>;
 
 interface SelectionInput {
@@ -195,7 +215,7 @@ export const deriveSelection = ({
     const linked = (catalogById.get(game.id) ?? []).map((entry) => attributes[entry.id] ?? {});
     return Object.assign({}, ...linked, attributes[game.id] ?? {}) as SelectionAttributes;
   };
-  const counts: FilterReasonCounts = { genre: 0, playMode: 0, availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
+  const counts: FilterReasonCounts = { contentType: 0, genre: 0, playMode: 0, availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
   let unknownExcludedCount = 0;
   let categoryUnknownExcludedCount = 0;
   const invalidFilterRange = Boolean(filters.releaseFrom && filters.releaseTo && filters.releaseFrom > filters.releaseTo) ||
@@ -203,7 +223,7 @@ export const deriveSelection = ({
     (filters.sessionMinutes !== undefined && (!Number.isFinite(filters.sessionMinutes) || filters.sessionMinutes < 0)) ||
     (filters.minPlayers !== undefined && (!Number.isFinite(filters.minPlayers) || filters.minPlayers < 1));
   const availableTags = [...new Set(pool.flatMap((game) => [...(game.tags ?? []), ...(attributed(game).tags ?? [])]))]
-    .filter((tag) => tag.trim().length > 0).sort((a, b) => a.localeCompare(b));
+    .filter((tag) => tag.trim().length > 0 && !/^(?:category:|#category|\d+$)/i.test(tag)).sort((a, b) => a.localeCompare(b));
   const filterTagUnavailable = filters.tag !== "any" && !availableTags.some((tag) => tag.toLowerCase() === filters.tag.toLowerCase());
 
   // Hard ownership and platform constraints always require supporting evidence.
@@ -223,6 +243,7 @@ export const deriveSelection = ({
     if (filters.availability === "owned" && owned !== true) return reject("availability", owned === undefined);
     if (filters.availability === "installed" && attr.installed !== true) return reject("availability", attr.installed === undefined);
     if (filters.platform !== "any" && !platforms.includes(filters.platform)) return reject("platform", platforms.length === 0);
+    if (filters.gamesOnly && game.contentType && game.contentType !== "unknown" && game.contentType !== "game") return reject("contentType");
     const categoryMatch = evaluateCategories(game, filters, attr);
     if (!categoryMatch.genreMatches || !categoryMatch.modeMatches) {
       const unknown = !categoryMatch.genreMatches ? categoryMatch.genreUnknown : categoryMatch.modeUnknown;

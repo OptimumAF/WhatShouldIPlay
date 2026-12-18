@@ -1,4 +1,4 @@
-import { List, Plus, Trash2 } from "lucide-react";
+import { List, Plus } from "lucide-react";
 import type { ManualGameRecord } from "../lib/manualIdentity";
 
 interface ManualGamesPanelProps {
@@ -23,14 +23,8 @@ export function ManualGamesPanel({
   inputValue,
   onInputChange,
   onAdd,
-  onClear,
   addLabel,
-  clearLabel,
   placeholder,
-  records,
-  onRename,
-  renameLabel,
-  saveNameLabel,
 }: ManualGamesPanelProps) {
   return (
     <section className="panel secondary-panel" aria-labelledby="manual-heading">
@@ -58,35 +52,7 @@ export function ManualGamesPanel({
             {addLabel}
           </span>
         </button>
-        <button type="button" className="ghost" onClick={onClear}>
-          <span className="button-label">
-            <Trash2 className="ui-icon" aria-hidden="true" />
-            {clearLabel}
-          </span>
-        </button>
       </div>
-      {records.length > 0 ? (
-        <ul className="manual-record-list">
-          {records.map((record) => (
-            <li key={record.id}>
-              <form onSubmit={(event) => {
-                event.preventDefault();
-                const name = new FormData(event.currentTarget).get("name");
-                if (typeof name === "string") onRename(record.id, name);
-              }}>
-                <input
-                  key={`${record.id}:${record.name}`}
-                  name="name"
-                  type="text"
-                  defaultValue={record.name}
-                  aria-label={`${renameLabel} ${record.name}`}
-                />
-                <button type="submit" className="ghost compact">{saveNameLabel}</button>
-              </form>
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </section>
   );
 }

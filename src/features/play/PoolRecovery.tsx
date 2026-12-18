@@ -23,6 +23,7 @@ export function PoolRecovery(props: PoolRecoveryProps) {
   const es = i18n.language.startsWith("es");
   const { filters, change, basePoolCount, statusExcludedCount, cooldownExcludedCount } = props;
   const reasons: Record<keyof FilterReasonCounts, [string, Partial<AdvancedFilters>]> = {
+    contentType: [es ? "Solo juegos" : "Games only", { gamesOnly: false }],
     genre: [es ? "Género" : "Genre", { genres: [] }],
     playMode: [es ? "Modo de juego" : "Play mode", { playModes: [] }],
     availability: [es ? "Disponibilidad" : "Availability", { availability: "any" }],

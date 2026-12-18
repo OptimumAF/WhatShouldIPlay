@@ -46,7 +46,7 @@ export const storedSteamImportSchema = z.object({
 // Portable snapshots deliberately omit the locally stored Steam API key.
 export const portableSteamImportSchema = z.object({
   steamId: pathFreeString.default(""),
-  steamImportGames: z.array(gameMetadataSchema.extend({ name: pathFreeString, providerId: pathFreeString.optional(), url: portableUrl })).default([]),
+  steamImportGames: z.array(gameMetadataSchema.extend({ name: pathFreeString, providerId: pathFreeString.optional(), url: portableUrl, artworkUrl: portableUrl })).default([]),
 });
 
 export const storedExclusionsSchema = z.object({
@@ -110,6 +110,7 @@ export const cloudSettingsSchema = z.object({
       genres: z.array(z.string()).transform(normalizeGenres).optional(),
       playModes: z.array(z.string()).transform(normalizePlayModes).optional(),
       includeUnknownCategories: z.boolean().optional(),
+      gamesOnly: z.boolean().optional(),
     })
     .optional(),
 });

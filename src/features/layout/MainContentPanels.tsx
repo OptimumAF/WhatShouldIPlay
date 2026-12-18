@@ -19,6 +19,7 @@ interface HistoryDisplayItem {
   odds: string;
 }
 
+import { CatalogPanel } from "../library/CatalogPanel";
 import { useRoom } from "../RoomContext";
 import { LocalWorkspacePanel } from "../settings/LocalWorkspacePanel";
 
@@ -102,7 +103,7 @@ export function MainContentPanels({
   const { t } = useTranslation();
   const paneOrder = useMemo(() => ["play", "library", "history", "settings"] as const, []);
   const activePane = showPlayPane ? "play" : showLibraryPane ? "library" : showHistoryPane ? "history" : "settings";
-  const { workspace } = useRoom();
+  const { workspace, catalogProps } = useRoom();
   const previousPaneRef = useRef<typeof activePane>(activePane);
   const paneDirection =
     paneOrder.indexOf(activePane) >= paneOrder.indexOf(previousPaneRef.current) ? "is-forward" : "is-backward";
@@ -163,6 +164,7 @@ export function MainContentPanels({
             renameLabel={t("renameGame")}
             saveNameLabel={t("saveName")}
           />
+          <CatalogPanel {...catalogProps} />
           <LocalWorkspacePanel area="library" {...workspace} />
         </div>
       ) : null}

@@ -1,3 +1,4 @@
+import type { CatalogPanelProps } from "../features/library/CatalogPanel";
 import { useCallback, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -733,6 +734,16 @@ export const useAppController = () => {
       },
       wheelIndex, decisionTrace, categoryUnknownExcludedCount, instantPick: () => handleSpin(true), adaptiveRecommendations,
       mergePendingCloudConflict, attributes, setAttributes, activePool, adaptivePoolWeights, filters, setFilters,
+      catalogProps: {
+        catalog, manualRecords, setManualRecords, attributes, setAttributes, collections, setCollections,
+        playedRecords, setPlayedRecords, completedRecords, setCompletedRecords, playedGames, completedGames, persistence,
+        onTransferFilters: next => {
+          setFilters(current => ({...current, ...next}));
+          markCustom();
+          handleHeaderTabChange("play");
+          requestAnimationFrame(() => document.querySelector<HTMLElement>(".task-trigger.is-active")?.focus());
+        },
+      } satisfies CatalogPanelProps,
       themeMode, setThemeMode, topGames, fetchingTrends: topGamesQuery.isFetching, trendsFailed: topGamesQuery.isError,
       retryTrends: () => void topGamesQuery.refetch(),
       openSettings: () => handleHeaderTabChange("settings"),

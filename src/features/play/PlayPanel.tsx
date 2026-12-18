@@ -148,6 +148,10 @@ export function PlayPanel({
           {drawn ? l("View the next pool", "Ver próximas opciones") : l("Review the wheel’s draw", "Ver el último sorteo")}
         </button>}
         <details><summary>{l("Draw settings", "Opciones de sorteo")}</summary>
+          <label className="category-option"><input type="checkbox" checked={recovery.filters.gamesOnly === true}
+            onChange={event => recovery.change({gamesOnly:event.target.checked})} />
+            {l("Hide known software, demos and add-ons", "Ocultar software, demos y complementos conocidos")}
+          </label>
           <p>{mode} · {t("setupCooldown")} {cooldownSpins}</p>
           <p>{enabledSourceLabels.join(" · ") || t("none")}</p>
           <button className="ghost" onClick={onOpenSettings}>{t("showSettings")}</button>

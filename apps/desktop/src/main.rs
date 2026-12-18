@@ -3,6 +3,7 @@
 use dioxus::prelude::*;
 use std::collections::HashSet;
 
+mod categories;
 mod contracts;
 mod data;
 mod engine;
@@ -53,6 +54,11 @@ struct GameMetadata {
     url: Option<String>,
     platforms: Option<Vec<String>>,
     tags: Option<Vec<String>>,
+    genres: Option<Vec<String>>,
+    play_modes: Option<Vec<String>>,
+    features: Option<Vec<String>>,
+    content_type: Option<contracts::GameContentTypeContract>,
+    artwork_url: Option<String>,
     release_date: Option<String>,
     price_usd: Option<f64>,
     price: Option<contracts::PriceContract>,
@@ -113,6 +119,8 @@ struct DesktopLocalState {
     profiles: Vec<profiles::LocalProfile>,
     #[serde(default)]
     active_profile_id: Option<String>,
+    #[serde(default)]
+    category_overrides: std::collections::BTreeMap<String, categories::CategoryOverrides>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -253,6 +261,7 @@ struct DesktopDataState {
     steamdb_note: Signal<String>,
     scan: scan::ScanState,
     profiles: profiles::ProfileState,
+    category_overrides: Signal<std::collections::BTreeMap<String, categories::CategoryOverrides>>,
 }
 
 #[derive(Clone, Copy)]
@@ -297,6 +306,8 @@ struct DesktopSpinState {
 struct DesktopLayoutState {
     active_task: Signal<String>,
     library_query: Signal<String>,
+    library_filters: Signal<filters::LocalFilters>,
+    editing_categories: Signal<Option<String>>,
     active_settings_section: Signal<String>,
 }
 
@@ -410,6 +421,7 @@ fn App() -> Element {
         steamdb_note: use_signal(String::new),
         scan,
         profiles: profile_state,
+        category_overrides: use_signal(|| initial_state.category_overrides.clone()),
     };
 
     let settings = DesktopSettingsState {
@@ -466,6 +478,8 @@ fn App() -> Element {
     let layout = DesktopLayoutState {
         active_task: use_signal(|| "tonight".into()),
         library_query: use_signal(String::new),
+        library_filters: use_signal(filters::LocalFilters::default),
+        editing_categories: use_signal(|| None),
         active_settings_section: use_signal(|| "sources".to_string()),
     };
 
@@ -521,7 +535,9 @@ fn App() -> Element {
     );
 
     let current_filters = (settings.filters)();
-    let catalog = if (layout.active_task)() == "library" || current_filters.availability != "any" {
+    let catalog = if (layout.active_task)() == "library"
+        || current_filters != filters::LocalFilters::default()
+    {
         build_weighted_pool_with_itchio(
             true,
             true,
@@ -549,14 +565,45 @@ fn App() -> Element {
     } else {
         Vec::new()
     };
+    let overrides = (data.category_overrides)();
     let filter_pool: Vec<_> = full_pool
         .iter()
         .filter(|game| {
-            current_filters.matches(game, catalog.iter().find(|entry| entry.id == game.id))
+            current_filters.matches(
+                game,
+                catalog.iter().find(|entry| entry.id == game.id),
+                overrides.get(&game.id),
+            )
         })
         .cloned()
         .collect();
     let filter_excluded = full_pool.len() - filter_pool.len();
+    let filter_unknown = full_pool
+        .iter()
+        .filter(|game| {
+            let observed = catalog
+                .iter()
+                .find(|entry| entry.id == game.id)
+                .unwrap_or(game);
+            categories::Categories::for_game(observed, overrides.get(&game.id)).unknown_for(
+                &current_filters.selected_genres(),
+                &current_filters.selected_modes(),
+            )
+        })
+        .count();
+    let browsing = (layout.library_filters)();
+    let browsed_catalog: Vec<_> = catalog
+        .iter()
+        .filter(|game| browsing.matches(game, Some(game), overrides.get(&game.id)))
+        .cloned()
+        .collect();
+    let library_unknown = catalog
+        .iter()
+        .filter(|game| {
+            categories::Categories::for_game(game, overrides.get(&game.id))
+                .unknown_for(&browsing.selected_genres(), &browsing.selected_modes())
+        })
+        .count();
     let derived_wheel = derive_selection_data(
         &filter_pool,
         &(spin.spin_history)(),
@@ -654,7 +701,12 @@ fn App() -> Element {
 
             div { class: "workspace task-workspace",
                 if (layout.active_task)() == "library" {
-                    {render_library_catalog(lang, &catalog, layout.library_query, data.played_ids, data.completed_ids)}
+                    {filters::render_filters(lang, layout.library_filters, catalog.len()-browsed_catalog.len(), library_unknown,true)}
+                    button { class:"ghost", onclick:move |_| {
+                        let mut destination=settings.filters;
+                        destination.set((layout.library_filters)());
+                    }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
+                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories)}
                 }
                 if (layout.active_task)() == "settings" {
                     {profiles::render_profiles(lang, data.profiles, data, settings)}
@@ -734,7 +786,7 @@ fn App() -> Element {
 
                 if (layout.active_task)() == "tonight" {
                     div { class: "content-stack",
-                    {filters::render_filters(lang, settings.filters, filter_excluded)}
+                    {filters::render_filters(lang, settings.filters, filter_excluded, filter_unknown,false)}
                     {render_wheel_panel(
                         lang,
                         derived_wheel.spin_pool.clone(),
@@ -797,6 +849,7 @@ fn capture_local_state(
         settings: capture_local_settings(data, settings),
         profiles: (data.profiles.items)(),
         active_profile_id: (data.profiles.active)(),
+        category_overrides: (data.category_overrides)(),
     }
 }
 
@@ -958,6 +1011,11 @@ fn map_contract_games(items: Vec<contracts::GameContract>, fetched_at: &str) -> 
                 url: entry.url,
                 platforms: entry.platforms,
                 tags: entry.tags,
+                genres: entry.genres,
+                play_modes: entry.play_modes,
+                features: entry.features,
+                content_type: entry.content_type,
+                artwork_url: entry.artwork_url,
                 release_date: entry.release_date,
                 price_usd: entry.price_usd,
                 price: entry.price,

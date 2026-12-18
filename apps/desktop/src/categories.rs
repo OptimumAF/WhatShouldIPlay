@@ -1,0 +1,262 @@
+use std::{collections::HashSet, sync::OnceLock};
+
+use dioxus::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::{tr, UiLang, WeightedPoolGame};
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Category {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    pub(crate) es: String,
+    aliases: Vec<String>,
+}
+impl Category {
+    fn label(&self, lang: UiLang) -> &str {
+        match lang {
+            UiLang::En => &self.label,
+            UiLang::Es => &self.es,
+        }
+    }
+}
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Taxonomy {
+    version: u32,
+    pub(crate) genres: Vec<Category>,
+    pub(crate) play_modes: Vec<Category>,
+}
+pub(crate) fn taxonomy() -> &'static Taxonomy {
+    static VALUE: OnceLock<Taxonomy> = OnceLock::new();
+    VALUE.get_or_init(|| {
+        let value: Taxonomy = serde_json::from_str(include_str!("../../../shared/categories.json"))
+            .expect("shared taxonomy must parse");
+        assert_eq!(value.version, 1);
+        value
+    })
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CategoryOverrides {
+    pub(crate) genres: Option<Vec<String>>,
+    pub(crate) play_modes: Option<Vec<String>>,
+}
+
+fn normalized(value: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    value.nfkc().collect::<String>().trim().to_lowercase()
+}
+pub(crate) fn classify(values: &[String], categories: &[Category]) -> HashSet<String> {
+    let values: HashSet<_> = values.iter().map(|value| normalized(value)).collect();
+    categories
+        .iter()
+        .filter(|category| {
+            values.contains(&normalized(&category.id))
+                || category
+                    .aliases
+                    .iter()
+                    .any(|alias| values.contains(&normalized(alias)))
+        })
+        .map(|category| category.id.clone())
+        .collect()
+}
+fn expand_modes(mut modes: HashSet<String>) -> HashSet<String> {
+    if modes.contains("local-coop") || modes.contains("online-coop") {
+        modes.insert("coop".into());
+    }
+    if modes.contains("coop") || modes.contains("competitive-multiplayer") {
+        modes.insert("multiplayer".into());
+    }
+    modes
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Categories {
+    pub(crate) genres: HashSet<String>,
+    pub(crate) play_modes: HashSet<String>,
+}
+impl Categories {
+    fn from_observations(
+        tags: &[String],
+        explicit_genres: Option<&[String]>,
+        explicit_modes: Option<&[String]>,
+        overrides: Option<&CategoryOverrides>,
+    ) -> Self {
+        let taxonomy = taxonomy();
+        let genres = overrides
+            .and_then(|value| value.genres.as_deref())
+            .or(explicit_genres)
+            .unwrap_or(tags);
+        let modes = overrides
+            .and_then(|value| value.play_modes.as_deref())
+            .or(explicit_modes)
+            .unwrap_or(tags);
+        Self {
+            genres: classify(genres, &taxonomy.genres),
+            play_modes: expand_modes(classify(modes, &taxonomy.play_modes)),
+        }
+    }
+
+    pub(crate) fn for_game(game: &WeightedPoolGame, overrides: Option<&CategoryOverrides>) -> Self {
+        let tags: Vec<_> = game
+            .metadata_observations
+            .iter()
+            .filter_map(|observation| observation.metadata.tags.as_ref())
+            .flatten()
+            .cloned()
+            .collect();
+        let genres: Vec<_> = game
+            .metadata_observations
+            .iter()
+            .filter_map(|observation| observation.metadata.genres.as_ref())
+            .flatten()
+            .cloned()
+            .collect();
+        let modes: Vec<_> = game
+            .metadata_observations
+            .iter()
+            .filter_map(|observation| observation.metadata.play_modes.as_ref())
+            .flatten()
+            .cloned()
+            .collect();
+        let explicit_genres = game
+            .metadata_observations
+            .iter()
+            .any(|observation| observation.metadata.genres.is_some())
+            .then_some(genres.as_slice());
+        let explicit_modes = game
+            .metadata_observations
+            .iter()
+            .any(|observation| observation.metadata.play_modes.is_some())
+            .then_some(modes.as_slice());
+        Self::from_observations(&tags, explicit_genres, explicit_modes, overrides)
+    }
+
+    pub(crate) fn unknown_for(&self, genres: &[String], modes: &[String]) -> bool {
+        (!genres.is_empty() && self.genres.is_empty())
+            || (!modes.is_empty() && self.play_modes.is_empty())
+    }
+
+    pub(crate) fn matches(
+        &self,
+        genres: &[String],
+        modes: &[String],
+        include_unknown: bool,
+    ) -> bool {
+        let group = |selected: &[String], known: &HashSet<String>| {
+            selected.is_empty()
+                || selected.iter().any(|id| known.contains(id))
+                || (known.is_empty() && include_unknown)
+        };
+        group(genres, &self.genres) && group(modes, &self.play_modes)
+    }
+}
+
+pub(crate) fn selected_labels(
+    values: &[String],
+    categories: &[Category],
+    lang: UiLang,
+) -> Vec<String> {
+    categories
+        .iter()
+        .filter(|item| values.contains(&item.id))
+        .map(|item| item.label(lang).to_string())
+        .collect()
+}
+
+pub(crate) fn render_category_group(
+    lang: UiLang,
+    title: &str,
+    choices: &'static [Category],
+    selected: Vec<String>,
+    change: impl FnMut(Vec<String>) + Clone + 'static,
+) -> Element {
+    rsx! {
+        details {class:"category-picker",
+            summary { "{title} · " {if selected.is_empty(){tr(lang,"Any","Cualquiera").to_string()}else{selected_labels(&selected,choices,lang).join(", ")}} }
+            fieldset {
+                legend { "{title}" }
+                div {class:"category-options",
+                    for category in choices {
+                        {
+                            let id = category.id.clone();
+                            let checked = selected.contains(&id);
+                            let current = selected.clone();
+                            let mut callback=change.clone();
+                            rsx! {
+                                label { key:"{id}", input {r#type:"checkbox",checked,onchange:move |event|{
+                                    let mut next=current.clone();
+                                    next.retain(|value|value!=&id);
+                                    if event.checked(){next.push(id.clone());}
+                                    callback(next);
+                                }} "{category.label(lang)}" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        div {class:"category-chips",
+            for category in choices.iter().filter(|category|selected.contains(&category.id)) {
+                {
+                    let id=category.id.clone();
+                    let current=selected.clone();
+                    let mut callback=change.clone();
+                    rsx! {button {class:"ghost", onclick:move |_|{
+                        let mut next=current.clone();next.retain(|value|value!=&id);callback(next);
+                    }, {format!("{} ×",category.label(lang))}}}
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[derive(Deserialize)]
+    struct Fixture {
+        games: Vec<FixtureGame>,
+        cases: Vec<FixtureCase>,
+    }
+    #[derive(Deserialize)]
+    struct FixtureGame {
+        id: String,
+        tags: Vec<String>,
+        overrides: Option<CategoryOverrides>,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct FixtureCase {
+        name: String,
+        genres: Vec<String>,
+        play_modes: Vec<String>,
+        include_unknown_categories: bool,
+        eligible_ids: Vec<String>,
+    }
+    #[test]
+    fn golden_category_filters_agree_with_shared_fixture() {
+        let fixture: Fixture = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/category-selection-v1.json"
+        ))
+        .unwrap();
+        for case in fixture.cases {
+            let eligible: Vec<_> = fixture
+                .games
+                .iter()
+                .filter(|game| {
+                    Categories::from_observations(&game.tags, None, None, game.overrides.as_ref())
+                        .matches(
+                            &case.genres,
+                            &case.play_modes,
+                            case.include_unknown_categories,
+                        )
+                })
+                .map(|game| game.id.clone())
+                .collect();
+            assert_eq!(eligible, case.eligible_ids, "{}", case.name);
+        }
+    }
+}

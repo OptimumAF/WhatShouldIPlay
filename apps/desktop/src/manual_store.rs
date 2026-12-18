@@ -358,6 +358,33 @@ pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()
         .iter()
         .map(|record| record.id.as_str())
         .collect::<HashSet<_>>();
+    if state.category_overrides.len() > 10000 {
+        return Err(invalid_data("too many category overrides"));
+    }
+    for (id, overrides) in &state.category_overrides {
+        if !valid_status_id(id, &manual_ids)
+            || overrides.genres.as_ref().is_some_and(|values| {
+                values.len() > crate::categories::taxonomy().genres.len()
+                    || values.iter().any(|id| {
+                        !crate::categories::taxonomy()
+                            .genres
+                            .iter()
+                            .any(|category| category.id == *id)
+                    })
+            })
+            || overrides.play_modes.as_ref().is_some_and(|values| {
+                values.len() > crate::categories::taxonomy().play_modes.len()
+                    || values.iter().any(|id| {
+                        !crate::categories::taxonomy()
+                            .play_modes
+                            .iter()
+                            .any(|category| category.id == *id)
+                    })
+            })
+        {
+            return Err(invalid_data("invalid category override"));
+        }
+    }
     let mut seen = HashSet::new();
     for status_ids in [&state.played_ids, &state.completed_ids] {
         for id in status_ids {
@@ -623,6 +650,13 @@ mod tests {
             name: "Synthetic profile".into(),
             settings: state.settings.clone(),
         }];
+        state.category_overrides.insert(
+            "manual:synthetic".into(),
+            crate::categories::CategoryOverrides {
+                genres: Some(vec!["shooter".into()]),
+                play_modes: Some(vec!["single-player".into()]),
+            },
+        );
         state.active_profile_id = Some("profile:synthetic".into());
         save_desktop_state_at(&path, &state).unwrap();
         assert_eq!(

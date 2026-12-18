@@ -296,6 +296,8 @@ pub(crate) fn render_library_catalog(
     mut query: Signal<String>,
     played: Signal<Vec<String>>,
     completed: Signal<Vec<String>>,
+    mut overrides: Signal<std::collections::BTreeMap<String, crate::categories::CategoryOverrides>>,
+    mut editing: Signal<Option<String>>,
 ) -> Element {
     let search = query().to_lowercase();
     let matching: Vec<_> = games
@@ -327,7 +329,32 @@ pub(crate) fn render_library_catalog(
                             p { class: "muted", {localize_source_chain(lang, &game.sources.join(" + "))} }
                             small { "{availability_summary(lang, &game.source_ids, &game.scan_evidence)}" }
                         }
-                        {game_status_actions(lang, &game.id, played, completed)}
+                        div {
+                            {game_status_actions(lang, &game.id, played, completed)}
+                            {
+                                let id=game.id.clone();
+                                rsx!{button{class:"ghost",onclick:move |_|editing.set(Some(id.clone())),{tr(lang,"Edit categories","Editar categorías")}}}
+                            }
+                        }
+                        if editing().as_deref()==Some(&game.id) {
+                            div {class:"category-editor",
+                                {
+                                    let id=game.id.clone();
+                                    let observed=(overrides)();
+                                    let current=observed.get(&id).cloned().unwrap_or_default();
+                                    let inferred=crate::categories::Categories::for_game(game,Some(&current));
+                                    let genre_id=id.clone();
+                                    let mode_id=id.clone();
+                                    rsx!{
+                                        p {class:"muted", {tr(lang,"Explicit user categories override provider classifications for that dimension.","Las categorías indicadas por ti sustituyen los datos del proveedor en esa dimensión.")}}
+                                        {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,inferred.genres.into_iter().collect(),move |values|overrides.write().entry(genre_id.clone()).or_default().genres=Some(values))}
+                                        {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,inferred.play_modes.into_iter().collect(),move |values|overrides.write().entry(mode_id.clone()).or_default().play_modes=Some(values))}
+                                        button {class:"ghost",onclick:move |_|{overrides.write().remove(&id);},{tr(lang,"Restore provider categories","Restaurar categorías del proveedor")}}
+                                        button {class:"ghost",onclick:move |_|editing.set(None),{tr(lang,"Done","Listo")}}
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -78,3 +78,11 @@ textarea { resize: vertical; margin-top: var(--space-2); }
 .filter-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr)); gap:var(--space-3); align-items:end; }
 .filter-grid label { display:flex; flex-wrap:wrap; gap:var(--space-1); align-items:center; color:var(--muted); }
 .filter-grid label span { width:100%; }
+.category-picker {margin:var(--space-2) 0;border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-2);}
+.category-picker summary {cursor:pointer;color:var(--brand);font-weight:600;}
+.category-picker fieldset {border:0;margin:var(--space-2) 0;padding:0;}
+.category-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:var(--space-2);}
+.category-options label {display:flex;align-items:center;gap:var(--space-2);}
+.category-chips {display:flex;flex-wrap:wrap;gap:var(--space-1);}
+.category-chips button {padding:3px 8px;min-height:34px;}
+.category-editor {grid-column:1/-1;border-top:1px solid var(--rule);padding:var(--space-2) 0;}

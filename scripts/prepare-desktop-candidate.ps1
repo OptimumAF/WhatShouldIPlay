@@ -14,18 +14,36 @@ $formats = @{
     macos = @{ kind = 'app-bundle'; extension = '.app.zip' }
 }
 $format = $formats[$Platform]
+$expectedSigning = @{
+    windows = @('signed-authenticode', 'unsigned')
+    linux = @('not-applicable')
+    macos = @('not-verified')
+}
+if ($Signing -cnotin $expectedSigning[$Platform]) {
+    throw "Signing state $Signing is incompatible with $Platform."
+}
 $source = Get-Item -LiteralPath $SourcePath
 if ($source.PSIsContainer -or -not $source.Name.EndsWith($format.extension)) {
     throw "Expected a $($format.extension) file for $Platform."
+}
+if ($Platform -eq 'windows' -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+    $expectedSignature = if ($Signing -eq 'signed-authenticode') { 'Valid' } else { 'NotSigned' }
+    if ((Get-AuthenticodeSignature -LiteralPath $source.FullName).Status.ToString() -cne $expectedSignature) {
+        throw 'The source executable signature does not match the declared Windows signing state.'
+    }
 }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $stem = "WhatShouldIPlay-$Version-$Platform-$Architecture-$($format.kind)"
 $packageName = $stem + $format.extension
 $package = Join-Path $OutputDirectory $packageName
-if (Test-Path -LiteralPath $package) { throw "Candidate already exists: $package" }
+$checksumName = "$stem-SHA256SUMS.txt"
+$manifestName = "$stem-candidate.json"
+foreach ($name in @($packageName, $checksumName, $manifestName)) {
+    $destination = Join-Path $OutputDirectory $name
+    if (Test-Path -LiteralPath $destination) { throw "Candidate already exists: $destination" }
+}
 Copy-Item -LiteralPath $source.FullName -Destination $package
 $hash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
-$checksumName = "$stem-SHA256SUMS.txt"
 "$hash *$packageName" | Set-Content -LiteralPath (Join-Path $OutputDirectory $checksumName) -Encoding ascii
 $manifest = [ordered]@{
     version = $Version
@@ -39,5 +57,5 @@ $manifest = [ordered]@{
     signing = $Signing
     notarization = if ($Platform -eq 'macos') { 'not-verified' } else { 'not-applicable' }
 }
-$manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDirectory "$stem-candidate.json") -Encoding utf8
+$manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDirectory $manifestName) -Encoding utf8
 Write-Output "Prepared $packageName (SHA-256 $hash)"

@@ -26,6 +26,8 @@ Verify the downloaded bytes with:
 ./scripts/verify-desktop-candidate.ps1 -CandidateDirectory <download-directory> -ExpectedVersion 0.1.1 -ExpectedCommit <40-character-commit>
 ```
 
+For a local, unpublished Windows portable rehearsal, build the locked release and stage the unsigned executable in a fresh output directory using `prepare-desktop-candidate.ps1`. Verify that single artifact with `verify-desktop-candidate.ps1 -LocalPlatform windows` plus the exact candidate directory, Cargo version and commit. On Windows, both scripts check the executable's actual Authenticode status. Local verification cannot satisfy the publication signing gate, which still requires the complete three-platform set, signed Windows build and workflow attestations. Run `scripts/test-desktop-candidate.ps1` with the unsigned executable, new fixture directory, Cargo version and exact commit to exercise checksum tampering, incompatible metadata and publication rejection. Its Linux and macOS fixtures represent manifest verification only.
+
 Verify the attestation of each package, checksum and JSON manifest against the packaging workflow:
 
 ```bash

@@ -32,6 +32,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Install Rust
         run: rustup show
@@ -78,6 +80,15 @@ jobs:
             exit 1
           fi
           ditto -c -k --sequesterRsrc --keepParent "${bundles[0]}" "${bundles[0]}.zip"
+
+      - name: Rehearse Windows candidate verification failure paths
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $cargo = cargo metadata --manifest-path apps/desktop/Cargo.toml --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw "Could not read locked Cargo metadata." }
+          $version = ($cargo.packages | Where-Object name -eq 'pick-a-game-desktop').version
+          ./scripts/test-desktop-candidate.ps1 -WindowsExecutable apps/desktop/target/release/pick-a-game-desktop.exe -FixtureDirectory (Join-Path $env:RUNNER_TEMP "candidate-tests-$([Guid]::NewGuid())") -Version $version -Commit $env:GITHUB_SHA -WindowsArchitecture ($env:RUNNER_ARCH.ToLowerInvariant())
 
       - name: Sign Windows candidate when explicitly requested
         if: matrix.platform == 'windows' && inputs.sign_windows
@@ -133,6 +144,7 @@ jobs:
           if ($files.Count -ne 1) { throw "Expected one final package, found $($files.Count)." }
           $architecture = $env:RUNNER_ARCH.ToLowerInvariant()
           ./scripts/prepare-desktop-candidate.ps1 -SourcePath $files[0].FullName -OutputDirectory candidate -Version $version -Commit $env:GITHUB_SHA -Platform $env:PLATFORM -Architecture $architecture -Signing $signing
+          ./scripts/verify-desktop-candidate.ps1 -CandidateDirectory candidate -ExpectedVersion $version -ExpectedCommit $env:GITHUB_SHA -LocalPlatform $env:PLATFORM | Out-Null
 
       - name: Attest final package, manifest and checksum
         uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4

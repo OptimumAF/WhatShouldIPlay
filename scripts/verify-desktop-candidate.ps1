@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string]$CandidateDirectory,
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$')][string]$ExpectedVersion,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedCommit,
-    [switch]$RequireSignedWindows
+    [switch]$RequireSignedWindows,
+    [ValidateSet('windows', 'linux', 'macos')][string]$LocalPlatform
 )
 $ErrorActionPreference = 'Stop'
 $formats = @{
@@ -10,14 +11,25 @@ $formats = @{
     linux = @{ kind = 'deb'; extension = '.deb' }
     macos = @{ kind = 'app-bundle'; extension = '.app.zip' }
 }
+if ($LocalPlatform -and $RequireSignedWindows) {
+    throw 'Local single-platform verification cannot be combined with the publication signing gate.'
+}
+$expectedPlatforms = if ($LocalPlatform) { @($LocalPlatform) } else { @('windows', 'linux', 'macos') }
 $manifests = @(Get-ChildItem -LiteralPath $CandidateDirectory -Filter '*-candidate.json' -File -Recurse)
-if ($manifests.Count -ne 3) { throw 'Expected exactly one candidate manifest for each of Windows, Linux and macOS.' }
+if ($manifests.Count -ne $expectedPlatforms.Count) {
+    throw "Expected exactly one candidate manifest for each requested platform: $($expectedPlatforms -join ', ')."
+}
+$expectedSigning = @{
+    windows = @('signed-authenticode', 'unsigned')
+    linux = @('not-applicable')
+    macos = @('not-verified')
+}
 $platforms = @{}
 $verified = @()
 foreach ($manifestFile in $manifests) {
     $manifest = Get-Content -LiteralPath $manifestFile.FullName -Raw | ConvertFrom-Json
     $platform = $manifest.platform
-    if (-not $formats.ContainsKey($platform) -or $platforms.ContainsKey($platform)) {
+    if ($platform -cnotin $expectedPlatforms -or $platforms.ContainsKey($platform)) {
         throw "Missing, duplicate or unsupported platform: $platform"
     }
     if ($manifest.version -cne $ExpectedVersion -or $manifest.commit -cne $ExpectedCommit) {
@@ -40,9 +52,16 @@ foreach ($manifestFile in $manifests) {
         (Get-Content -LiteralPath $checksum -Raw).Trim() -cne "$actual *$($manifest.package)") {
         throw "Candidate integrity check failed for $($manifest.package)"
     }
-    if ($manifest.signing -cnotmatch '^(signed-authenticode|unsigned|not-verified|not-applicable)$' -or
-        $manifest.notarization -cnotmatch '^(not-verified|not-applicable)$') {
+    $expectedNotarization = if ($platform -eq 'macos') { 'not-verified' } else { 'not-applicable' }
+    if ($manifest.signing -cnotin $expectedSigning[$platform] -or
+        $manifest.notarization -cne $expectedNotarization) {
         throw "Unsupported signing or notarization status: $($manifestFile.Name)"
+    }
+    if ($platform -eq 'windows' -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+        $expectedSignature = if ($manifest.signing -eq 'signed-authenticode') { 'Valid' } else { 'NotSigned' }
+        if ((Get-AuthenticodeSignature -LiteralPath $package).Status.ToString() -cne $expectedSignature) {
+            throw 'The Windows package signature does not match its manifest.'
+        }
     }
     if ($RequireSignedWindows -and $platform -eq 'windows' -and $manifest.signing -cne 'signed-authenticode') {
         throw 'Publication requires a verified Authenticode-signed Windows candidate.'

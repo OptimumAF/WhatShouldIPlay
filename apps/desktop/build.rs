@@ -48,6 +48,9 @@ fn embed_windows_icon() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut resources = winres::WindowsResource::new();
     resources.set_icon(icon_path.to_string_lossy().as_ref());
+    resources.set("ProductName", "WhatShouldIPlay");
+    resources.set("FileDescription", "WhatShouldIPlay Game Room");
+    resources.set("OriginalFilename", "pick-a-game-desktop.exe");
     resources.compile()?;
 
     Ok(())

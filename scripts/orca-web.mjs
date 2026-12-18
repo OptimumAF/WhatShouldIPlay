@@ -277,6 +277,9 @@ try {
   expect(feedRequests).toBeGreaterThan(requestsBeforeFailure);
   await speech("Feed failure and local data retained", offset, ["Couldn't refresh trends", "Saved games remain available"]);
   failedFeed = false;
+  // The disabled retry button can surrender DOM focus while Orca still
+  // tracks it. Revisit the active section before navigating back to retry.
+  await focus(page.locator(".settings-section-switcher").getByRole("tab", { name: "Sources" }), "Sources after failure", "Sources");
   const requestsBeforeRecovery = feedRequests;
   await activate(button("Retry latest feed"), "Retry latest feed");
   await expect(page.getByText("Couldn’t refresh trends. Saved games remain available.")).toHaveCount(0);

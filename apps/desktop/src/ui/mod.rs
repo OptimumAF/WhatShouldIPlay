@@ -93,6 +93,31 @@ pub(crate) fn availability_summary(
     }
 }
 
+fn personal_availability(
+    lang: UiLang,
+    attributes: &crate::categories::GameAttributes,
+    reported_by_steam: bool,
+) -> Option<String> {
+    if attributes.owned.is_none() && attributes.installed.is_none() {
+        return None;
+    }
+    let ownership = match attributes.owned {
+        Some(true) => tr(lang, "You own this", "Lo tienes"),
+        Some(false) => tr(lang, "You don’t own this", "No lo tienes"),
+        None if reported_by_steam => tr(lang, "Steam import", "Importado de Steam"),
+        None => tr(lang, "Ownership unknown", "Propiedad desconocida"),
+    };
+    let installation = match attributes.installed {
+        Some(true) => tr(lang, "Installed", "Instalado"),
+        Some(false) => tr(lang, "Not installed", "Sin instalar"),
+        None => tr(lang, "Installation unknown", "Instalación desconocida"),
+    };
+    Some(format!(
+        "{} · {ownership} · {installation}",
+        tr(lang, "Your library now", "Tu biblioteca actual")
+    ))
+}
+
 fn winner_availability(lang: UiLang, winner: &str, display: Option<&SpinOperation>) -> String {
     display
         .filter(|operation| operation.winner.display_name == winner)
@@ -114,6 +139,26 @@ mod availability_tests {
         provenance::{LauncherId, ScanEvidence, ScanEvidenceKind, SourceId},
         UiLang, WeightedPoolGame,
     };
+
+    #[test]
+    fn personal_observations_take_precedence_without_inventing_an_install() {
+        let mut authored = crate::categories::GameAttributes::default();
+        assert_eq!(
+            super::personal_availability(UiLang::En, &authored, true),
+            None
+        );
+        authored.owned = Some(false);
+        assert_eq!(
+            super::personal_availability(UiLang::En, &authored, true).as_deref(),
+            Some("Your library now · You don’t own this · Installation unknown")
+        );
+        authored.owned = None;
+        authored.installed = Some(true);
+        assert_eq!(
+            super::personal_availability(UiLang::Es, &authored, false).as_deref(),
+            Some("Tu biblioteca actual · Propiedad desconocida · Instalado")
+        );
+    }
 
     #[test]
     fn copy_keeps_trends_imports_and_uncertain_scan_results_distinct() {
@@ -466,7 +511,22 @@ pub(crate) fn render_wheel_panel(
         .and_then(|operation| operation.winner.id.clone())
         .or_else(|| spin_history().first().and_then(|item| item.id.clone()));
     let winner_name = winner();
-    let winner_availability = if display.is_some() {
+    let personal_note = result_id.as_ref().and_then(|id| {
+        let map = attributes.read();
+        if map.is_empty() {
+            return None;
+        }
+        let current = crate::identity::canonical_identity(id, &map);
+        let resolved = crate::identity::canonical_attributes(&map);
+        let authored = resolved.get(&current)?;
+        let imported = catalog
+            .iter()
+            .any(|game| game.id == current && game.source_ids.contains(&SourceId::SteamImport));
+        personal_availability(lang, authored, imported)
+    });
+    let winner_availability = if let Some(note) = personal_note {
+        note
+    } else if display.is_some() {
         winner_availability(lang, &winner_name, display.as_ref())
     } else {
         spin_history()

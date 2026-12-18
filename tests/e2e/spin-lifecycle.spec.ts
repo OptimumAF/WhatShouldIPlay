@@ -36,7 +36,7 @@ const selectedAtPointer = async (page: import("@playwright/test").Page) => {
 
 test("pool changes during a spin do not relabel that spin or its result", async ({ page }) => {
   const initialLabels = await page.locator(".wheel-label span").allTextContents();
-  const spinButton = page.getByRole("button", { name: "Spin The Wheel" });
+  const spinButton = page.getByRole("button", { name: "Pick my game" });
   await spinButton.click();
   await page.getByRole("tab", { name: "Library" }).click();
   await page.locator("#manual-input").fill("Epsilon");
@@ -55,7 +55,7 @@ test("pool changes during a spin do not relabel that spin or its result", async 
 });
 
 test("child transitions cannot finish a spin, and duplicate completion records one result", async ({ page }) => {
-  const spinButton = page.getByRole("button", { name: "Spin The Wheel" });
+  const spinButton = page.getByRole("button", { name: "Pick my game" });
   await spinButton.click();
   await page.locator(".wheel-label").first().evaluate((element) => {
     element.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true, propertyName: "transform" }));
@@ -99,7 +99,7 @@ test("synchronous repeat activation selects only once", async ({ page }) => {
 
 test("OS reduced motion resolves instantly and the dialog waits for dismissal", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("button", { name: "Spin The Wheel" }).click();
+  await page.getByRole("button", { name: "Pick my game" }).click();
   await expect(page.getByRole("dialog")).toBeVisible({timeout: 1100});
   await expect(page.locator(".wheel")).toHaveCSS("transition-duration", "0s");
   await page.getByRole("tab").first().evaluate((tab) => (tab as HTMLElement).focus());

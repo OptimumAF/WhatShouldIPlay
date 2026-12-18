@@ -32,8 +32,8 @@ export const useNavigationActions = ({
       setOnboardingStep(0);
       setActiveTab(nextTab);
       setSidebarOpen(nextTab === "settings");
-      localStorage.setItem(onboardingStorageKey, JSON.stringify(true));
-      pushToast("success", t("messages.quickStartComplete"));
+      try { localStorage.setItem(onboardingStorageKey, JSON.stringify(true)); }
+      catch { pushToast("error", t("storageUnavailable", { defaultValue: "This device could not save your preference." })); }
     },
     [onboardingStorageKey, pushToast, setActiveTab, setOnboardingStep, setShowOnboarding, setSidebarOpen, t],
   );

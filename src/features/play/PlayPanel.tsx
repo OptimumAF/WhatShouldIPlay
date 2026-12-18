@@ -1,5 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Download, Eraser, Gamepad2, RotateCw, Settings2, SquareLibrary } from "lucide-react";
+import { useState } from "react";
+import { useRoom } from "../RoomContext";
+import { CategoryFilters } from "../../components/CategoryFilters";
+import { calculateEffectiveWeights } from "../../lib/selectionWeights";
+import { Download, RotateCw, Settings2, SquareLibrary } from "lucide-react";
 import { PoolRecovery, type PoolRecoveryProps } from "./PoolRecovery";
 import { Wheel } from "../../components/Wheel";
 import { WinnerSummaryCard } from "../../components/WinnerSummaryCard";
@@ -59,7 +63,6 @@ export function PlayPanel({
   spinDurationMs,
   onSpinEnd,
   onSpin,
-  onClearHistory,
   winner,
   winnerMeta,
   formatSourceList,
@@ -69,41 +72,31 @@ export function PlayPanel({
   onOpenLibrary,
   onOpenSettings,
 }: PlayPanelProps) {
-  const { t } = useTranslation();
-
+  const { t, i18n } = useTranslation();
+  const es = i18n.language.startsWith("es");
+  const l = (en: string, translated: string) => es ? translated : en;
+  const { activePool, adaptivePoolWeights, adaptiveRecommendations, decisionTrace, wheelIndex, instantPick, categoryUnknownExcludedCount } = useRoom();
+  const [expanded, setExpanded] = useState(false);
+  const [limit, setLimit] = useState(40);
+  const [query, setQuery] = useState("");
+  const [reviewDraw, setReviewDraw] = useState(false);
+  const odds = calculateEffectiveWeights(adaptivePoolWeights, activePoolCount).odds;
+  const drawn = decisionTrace && reviewDraw;
+  const items = drawn
+    ? decisionTrace.candidates.map((c, index) => ({ id: c.id, name: games[index], sources: c.sources as SourceId[], odds: c.odds }))
+    : activePool.map((g, index) => ({ id: g.id, name: g.name, sources: g.sources, odds: odds[index] }));
+  const matches = items.map((game, index) => ({ ...game, index })).filter(g => !query || g.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const mode = weightedMode ? adaptiveRecommendations ? l("Adaptive odds", "Probabilidades adaptativas") : t("weightedWheel") : t("equalOdds");
   return (
-    <section className="panel play-stage" aria-labelledby="wheel-heading">
-      <h2 id="wheel-heading" className="section-heading">
-        <span className="heading-label">
-          <Gamepad2 className="ui-icon" aria-hidden="true" />
-          {t("wheelTitle")}
-        </span>
-      </h2>
-      <p className="muted">
-        {t("poolSummary", {
-          count: activePoolCount,
-          statusExcluded: exclusionSummarySuffix,
-          cooldownExcluded: cooldownExcludedSuffix,
-        })}
-      </p>
-      <div className="setup-summary-strip" aria-label={t("setupSummaryTitle")}>
-        <div className="setup-summary-item">
-          <span>{t("setupPreset")}</span>
-          <strong>{activePresetLabel}</strong>
-        </div>
-        <div className="setup-summary-item">
-          <span>{t("setupSources")}</span>
-          <strong>{enabledSourceLabels.join(" + ") || t("none")}</strong>
-        </div>
-        <div className="setup-summary-item">
-          <span>{t("setupOddsMode")}</span>
-          <strong>{weightedMode ? t("weightedWheel") : t("equalOdds")}</strong>
-        </div>
-        <div className="setup-summary-item">
-          <span>{t("setupCooldown")}</span>
-          <strong>{cooldownSpins}</strong>
-        </div>
+    <section className="play-stage" aria-labelledby="wheel-heading">
+      <div className="evening-intro">
+        <p className="kicker">{l("Tonight", "Esta noche")} / {activePresetLabel}</p>
+        <h2 id="wheel-heading">{l("Your evening.", "Tu noche.")}<br/><em>{l("One good game.", "Un buen juego.")}</em></h2>
+        <p className="muted">{t("poolSummary", { count: activePoolCount, statusExcluded: exclusionSummarySuffix, cooldownExcluded: cooldownExcludedSuffix })}</p>
       </div>
+      <div className="evening-controls">
+        <CategoryFilters value={recovery.filters} onChange={next => recovery.change(next)}
+          unknownCount={categoryUnknownExcludedCount} idPrefix="tonight"/>
       {advancedFilterExhausted ? <p className="status">{t("advancedFilterExhausted")}</p> : null}
       {statusExhausted ? <p className="status">{t("statusExhausted")}</p> : null}
       {cooldownSaturated ? <p className="status">{t("cooldownExhausted")}</p> : null}
@@ -134,26 +127,49 @@ export function PlayPanel({
           </div>
         </section>
       ) : null}
-      <Wheel
-        games={games}
-        rotation={rotation}
-        spinning={spinning}
-        spinDurationMs={spinDurationMs}
-        onSpinEnd={onSpinEnd}
-      />
-      <div className="button-row play-stage-actions">
-        <button type="button" onClick={onSpin} disabled={spinning || activePoolCount === 0}>
-          <span className="button-label">
-            <RotateCw className="ui-icon" aria-hidden="true" />
-            {spinning ? t("spinning") : t("spinTheWheel")}
-          </span>
-        </button>
-        <button type="button" className="ghost" onClick={onClearHistory}>
-          <span className="button-label">
-            <Eraser className="ui-icon" aria-hidden="true" />
-            {t("clearHistory")}
-          </span>
-        </button>
+        <div className="pool-heading">
+          <h3>{drawn ? l("Last draw", "Último sorteo") : l("Tonight’s pool", "Opciones para hoy")}</h3>
+          {items.length > 2 && <button type="button" className="text-action ghost" aria-expanded={expanded} onClick={() => { setExpanded(!expanded); setQuery(""); setLimit(40); }}>
+            {expanded ? l("Show less", "Ver menos") : l("Review all", "Ver todos") + " " + items.length}
+          </button>}
+        </div>
+        {expanded && <input type="search" aria-label={l("Search pool", "Buscar opciones")} placeholder={l("Find a game", "Buscar un juego")}
+          value={query} onChange={event => setQuery(event.target.value)} />}
+        <ol className="pool-list">
+          {matches.slice(0, expanded ? limit : 2).map(g => <li key={g.id}>
+            <span className="spine">{g.index + 1}</span>
+            <div><b>{g.name}</b><small>{formatSourceList(g.sources)}</small></div>
+            <span>{formatOdds(g.odds)}</span>
+          </li>)}
+        </ol>
+        {expanded && matches.length > limit && <button type="button" className="ghost" onClick={() => setLimit(limit + 40)}>{l("More games", "Más juegos")}</button>}
+        {expanded && !matches.length && <p>{l("No matches", "Sin resultados")}</p>}
+        {decisionTrace && <button type="button" className="text-action ghost" onClick={() => { setReviewDraw(!drawn); setExpanded(true); setQuery(""); }}>
+          {drawn ? l("View the next pool", "Ver próximas opciones") : l("Review the wheel’s draw", "Ver el último sorteo")}
+        </button>}
+        <details><summary>{l("Draw settings", "Opciones de sorteo")}</summary>
+          <p>{mode} · {t("setupCooldown")} {cooldownSpins}</p>
+          <p>{enabledSourceLabels.join(" · ") || t("none")}</p>
+          <button className="ghost" onClick={onOpenSettings}>{t("showSettings")}</button>
+        </details>
+      </div>
+      <div className="draw-well">
+        <div className="well-title"><span>{decisionTrace ? l("Last draw", "Último sorteo") : l("The evening draw", "Sorteo de hoy")}</span>
+          <span>{games.length} {l("games", "juegos")}</span></div>
+        <Wheel games={games} rotation={rotation} spinning={spinning} spinDurationMs={spinDurationMs}
+          onSpinEnd={onSpinEnd} winnerIndex={wheelIndex}/>
+        <div className="play-stage-actions">
+          <button type="button" onClick={onSpin} disabled={spinning || !activePoolCount}>
+            <span className="button-label"><RotateCw className="ui-icon" aria-hidden="true"/>{spinning ? t("spinning") : t("spinTheWheel")}</span>
+          </button>
+        </div>
+        <div className="draw-meta"><span>{mode}{!weightedMode && activePoolCount > 0 && " · " + formatOdds(1 / activePoolCount)}</span>
+          <button className="text-action ghost" disabled={!spinning && !activePoolCount} onClick={spinning ? onSpinEnd : instantPick}>
+            {spinning ? l("Skip animation", "Saltar animación") : l("Instant pick", "Elegir al instante")}
+          </button>
+        </div>
+        <p>{l("The wheel reveals the pick. See the pool for actual odds.", "La ruleta revela la elección. Consulta las probabilidades en la lista.")}
+        {games.length > 12 && l(" Eight numbers are shown at a time.", " Se muestran ocho números a la vez.")}</p>
       </div>
       {winner && winnerMeta ? (
         <WinnerSummaryCard

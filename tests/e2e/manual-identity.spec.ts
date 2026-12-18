@@ -119,7 +119,7 @@ test("two manual records with the same title remain separate wheel entries", asy
   }, settings);
   await page.goto("/");
   await expect(page.locator(".wheel-label span")).toHaveCount(2);
-  await page.getByRole("button", { name: "Spin The Wheel" }).click();
+  await page.getByRole("button", { name: "Pick my game" }).click();
   await expect(page.locator(".winner-overlay")).toBeVisible({ timeout: 10_000 });
   await page.getByRole("dialog").getByRole("button", { name: "Mark Played" }).click();
   const readPlayedId = () => page.evaluate(() => {
@@ -134,7 +134,7 @@ test("two manual records with the same title remain separate wheel entries", asy
   await page.getByRole("dialog").getByRole("button", { name: "Nice" }).click();
   await expect(page.getByText(/1 games in this spin pool/)).toBeVisible();
   const survivingId = playedId === "manual:synthetic-one" ? "manual:synthetic-two" : "manual:synthetic-one";
-  await page.getByRole("button", { name: "Spin The Wheel" }).click();
+  await page.getByRole("button", { name: "Pick my game" }).click();
   await expect(page.locator(".wheel-label span")).toHaveCount(1);
   await expect.poll(async () => page.evaluate(() =>
     (JSON.parse(localStorage.getItem("pickagame.spin-history.v1") ?? "[]") as Array<{ id: string }>).map((item) => item.id),

@@ -99,7 +99,7 @@ export const useAppController = () => {
   const {
     rotation,
     spinning,
-    wheelGames,
+    wheelGames, wheelIndex, decisionTrace,
     wheelSpinDurationMs,
     winner,
     winnerMeta,
@@ -133,7 +133,7 @@ export const useAppController = () => {
   const topGames = topGamesQuery.data;
 
   const {
-    catalog, basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
+    categoryUnknownExcludedCount, catalog, basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
     behaviorSignalsCount,
     suggestedSourceWeights,
     availableTags,
@@ -537,14 +537,14 @@ export const useAppController = () => {
     setNotificationsEnabledWithPermission,
   });
 
-  const handleSpin = () => {
+  const handleSpin = (instant = false) => {
     spin({
       activePool,
       weightedMode,
       adaptiveRecommendations,
       adaptivePoolWeights,
       spinMotion,
-      fallbackDurationMs: effectiveSpinDurationMs,
+      fallbackDurationMs: instant ? 0 : effectiveSpinDurationMs,
     });
   };
 
@@ -676,7 +676,7 @@ export const useAppController = () => {
     spinning,
     spinDurationMs: wheelSpinDurationMs ?? effectiveSpinDurationMs,
     onSpinEnd,
-    onSpin: handleSpin,
+    onSpin: () => handleSpin(),
     onClearHistory: clearHistory,
     winner,
     winnerMeta,
@@ -755,6 +755,7 @@ export const useAppController = () => {
         setProfiles: setAccountProfiles, setActiveProfileId: setActiveAccountProfileId, currentSettings: currentSettingsSnapshot,
         applySettings: applyStoredSettings, collections, setCollections, journal, setJournal, catalog, persistence,
       },
+      wheelIndex, decisionTrace, categoryUnknownExcludedCount, instantPick: () => handleSpin(true), adaptiveRecommendations,
       mergePendingCloudConflict, attributes, setAttributes, activePool, adaptivePoolWeights, filters, setFilters,
       openSettings: () => handleHeaderTabChange("settings"),
     },

@@ -100,6 +100,6 @@ test("an online installation can reopen and pick from a saved manual library off
   await expect(reopened.getByText(/Offline\. Saved games and cached trends remain available/)).toBeVisible();
   await reopened.getByRole("tab", { name: "Tonight" }).click();
   await expect(reopened.locator(".wheel-label span")).toHaveCount(2);
-  await reopened.getByRole("button", { name: "Spin The Wheel" }).click();
+  await reopened.getByRole("button", { name: "Pick my game" }).click();
   await expect(reopened.locator(".winner.winner-rich")).toBeVisible({ timeout: 10_000 });
 });

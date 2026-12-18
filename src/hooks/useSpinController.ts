@@ -171,6 +171,7 @@ export const useSpinController = <TSource extends string>({
     rotation,
     spinning,
     decisionTrace: wheelSnapshot?.trace,
+    wheelIndex: wheelSnapshot?.winnerIndex,
     wheelGames: wheelSnapshot?.entries.map((entry) => entry.name) ?? null,
     wheelSpinDurationMs: wheelSnapshot?.durationMs ?? null,
     winner,

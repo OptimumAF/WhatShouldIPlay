@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { COLOR_PALETTE } from "../lib/wheel";
 
 interface WheelProps {
   games: string[];
@@ -8,85 +7,52 @@ interface WheelProps {
   spinning: boolean;
   spinDurationMs?: number;
   onSpinEnd: () => void;
+  winnerIndex?: number;
 }
 
-export function Wheel({ games, rotation, spinning, spinDurationMs = 4800, onSpinEnd }: WheelProps) {
-  const { t } = useTranslation();
-  const count = Math.max(games.length, 1);
+// A compact reveal shows eight consecutive pool numbers, wrapping at the end.
+// The selector owns randomness. Mapping its frozen result to a slot is visual only.
+export function Wheel({ games, rotation, spinning, spinDurationMs = 4800, onSpinEnd, winnerIndex }: WheelProps) {
+  const { t, i18n } = useTranslation();
+  const es = i18n.language.startsWith("es");
+  const size = games.length;
+  const compact = size > 12;
+  const count = compact ? 8 : Math.max(size, 1);
+  const slot = (winnerIndex ?? 0) % count;
+  const offset = (winnerIndex ?? 0) - slot;
+  const indices = Array.from({ length: size ? count : 0 }, (_, i) => (i + offset) % size);
   const segment = 360 / count;
-  const background =
-    games.length > 0
-      ? `conic-gradient(${games
-          .map((_, index) => {
-            const start = index * segment;
-            const end = (index + 1) * segment;
-            const color = COLOR_PALETTE[index % COLOR_PALETTE.length];
-            return `${color} ${start}deg ${end}deg`;
-          })
-          .join(", ")})`
-      : "#f4f0e6";
+  const labels = size <= 6;
+  const turn = compact && winnerIndex !== undefined
+    ? Math.round(rotation / 360) * 360 + 360 - (slot + .5) * segment
+    : rotation;
+  const background = size ? "conic-gradient(" + indices.map((_, i) => {
+    const color = "abcdef"[i % 6];
+    return `var(--slice-${color}) ${i * segment}deg ${(i + 1) * segment}deg`;
+  }).join(",") + ")" : "var(--paper)";
 
-  return (
-    <div className="wheel-shell">
-      <div className="wheel-stage" aria-hidden="true">
-        <div className="wheel-stage-glow" />
-        <div className="wheel-stage-ring" />
-      </div>
-      <div className="wheel-pointer" aria-hidden="true" />
-      <div
-        className="wheel"
-        role="img"
-        aria-label={
-          games.length > 0
-            ? t("wheelAriaLoaded", { count: games.length })
-            : t("wheelAriaEmpty")
-        }
-        style={
-          {
-            "--segment-angle": `${segment}deg`,
-            "--segment-count": `${count}`,
-            "--rotation": `${rotation}deg`,
-            "--wheel-bg": background,
-            "--transition": spinning
-              ? `transform ${Math.max(120, spinDurationMs)}ms cubic-bezier(.17,.67,.11,.99)`
-              : "none",
-          } as CSSProperties
-        }
-        onTransitionEnd={(event) => {
-          if (event.target === event.currentTarget && event.propertyName === "transform") {
-            onSpinEnd();
-          }
-        }}
-      >
-        <div className="wheel-hub" aria-hidden="true" />
-        {games.length > 0 ? (
-          games.map((game, index) => {
-            const angle = index * segment + segment / 2;
-            const flip = angle > 90 && angle < 270 ? 180 : 0;
-            return (
-              <div
-                key={`${game}-${index}`}
-                className="wheel-label"
-                style={
-                  {
-                    "--label-angle": `${angle}deg`,
-                    "--label-flip": `${flip}deg`,
-                  } as CSSProperties
-                }
-              >
-                <span>{game}</span>
-              </div>
-            );
-          })
-        ) : (
-          <div className="wheel-empty">{t("wheelEmpty")}</div>
-        )}
-      </div>
-      <div className="wheel-caption" aria-hidden="true">
-        <span>
-          {games.length > 0 ? t("wheelCaptionLoaded", { count: games.length }) : t("wheelCaptionEmpty")}
-        </span>
-      </div>
+  return <div className="wheel-shell">
+    <div className="wheel-pointer" aria-hidden="true" />
+    <div className="wheel" role="img" aria-label={size ? t("wheelAriaLoaded", { count: size }) : t("wheelAriaEmpty")}
+      style={{
+        "--rotation": `${turn}deg`,
+        "--wheel-bg": background,
+        "--transition": spinning && spinDurationMs ? `transform ${spinDurationMs}ms cubic-bezier(.15,.65,.15,1)` : "none",
+      } as CSSProperties}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === "transform") onSpinEnd();
+      }}>
+      {indices.map((index, i) => {
+        const angle = (i + .5) * segment;
+        return <div key={i} aria-hidden="true" className="wheel-label"
+          style={{ "--label-angle": angle + "deg", "--label-flip": angle > 180 ? "180deg" : "0deg",
+            color: i % 2 === 0 ? "var(--slice-light)" : "var(--slice-dark)" } as CSSProperties}>
+          <span>{labels ? games[index] : index + 1}</span>
+        </div>;
+      })}
     </div>
-  );
+    <div className="wheel-center" aria-hidden="true">
+      {size ? es ? <>UN BUEN<br/>JUEGO</> : <>ONE GOOD<br/>GAME</> : t("wheelEmpty")}
+    </div>
+  </div>;
 }

@@ -44,7 +44,7 @@ test("cooldown and saved history distinguish same-title Steam IDs", async ({ pag
   });
   await page.route("**/data/top-games.json", async (route) => route.fulfill({ json: feed }));
   await page.goto("/");
-  const spinButton = page.getByRole("button", { name: "Spin The Wheel" });
+  const spinButton = page.getByRole("button", { name: "Pick my game" });
   await expect(page.locator(".wheel-label span")).toHaveCount(2);
   for (let count = 1; count <= 2; count += 1) {
     await spinButton.click();
@@ -91,7 +91,7 @@ for (const imported of [false, true]) {
     }, { importedGame: imported });
     await page.route("**/data/top-games.json", async (route) => route.fulfill({ json: singleTrendFeed }));
     await page.goto("/");
-    const spinButton = page.getByRole("button", { name: "Spin The Wheel" });
+    const spinButton = page.getByRole("button", { name: "Pick my game" });
     await expect(page.locator(".wheel-label span")).toHaveCount(1);
     await spinButton.click();
     const expected = imported

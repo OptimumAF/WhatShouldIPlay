@@ -24,7 +24,7 @@ test("the pointer, winner, and history agree across repeated spins", async ({ pa
     localStorage.setItem("pickagame.manual-games.v1", JSON.stringify(["Alpha", "Beta", "Gamma", "Delta"]));
   }, settings);
   await page.goto("/");
-  const spinButton = page.getByRole("button", { name: "Spin The Wheel" });
+  const spinButton = page.getByRole("button", { name: "Pick my game" });
   await expect(spinButton).toBeEnabled();
 
   for (let spin = 0; spin < 2; spin += 1) {

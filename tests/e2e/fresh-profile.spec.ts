@@ -18,7 +18,7 @@ test("a fresh profile spins manual games twice and keeps its settings after relo
 
   const winners: string[] = [];
   for (let index = 0; index < 2; index += 1) {
-    const spinButton = page.getByRole("button", { name: "Spin The Wheel" });
+    const spinButton = page.getByRole("button", { name: "Pick my game" });
     await expect(spinButton).toBeEnabled();
     await spinButton.click();
     const card = page.locator(".winner.winner-rich");

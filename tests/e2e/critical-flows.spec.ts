@@ -57,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 test("spins and records a winner in history", async ({ page }) => {
   await page.goto("/");
 
-  const spinButton = page.getByRole("button", { name: "Spin The Wheel" });
+  const spinButton = page.getByRole("button", { name: "Pick my game" });
   await expect(spinButton).toBeEnabled();
   await spinButton.click();
 

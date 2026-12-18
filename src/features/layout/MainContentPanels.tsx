@@ -172,6 +172,7 @@ export function MainContentPanels({
 
       {showHistoryPane ? (
         <div className={clsx("pane-transition", paneDirection)} key="history">
+          <button type="button" className="ghost" onClick={() => { if (window.confirm(t("clearHistory") + "?")) onClearHistory(); }}>{t("clearHistory")}</button>
           <SpinHistoryPanel title={t("spinHistoryTitle")} emptyLabel={t("noSpins")} items={historyDisplayItems} />
           <LocalWorkspacePanel area="journal" {...workspace} />
         </div>

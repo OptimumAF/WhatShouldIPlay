@@ -51,7 +51,6 @@ struct OnlineData {
     // Shared-feed metadata is retained here; desktop source selection is M06.05.
     #[allow(dead_code)]
     itchio: Vec<GameItem>,
-    steamdb_note: String,
     health: Vec<source_health::SourceHealth>,
 }
 
@@ -308,7 +307,6 @@ struct DesktopDataState {
     steam_import_status: Signal<String>,
     steam_controls: steam_import::SteamImportControls,
     status: Signal<String>,
-    steamdb_note: Signal<String>,
     source_health: Signal<Vec<source_health::SourceHealth>>,
     scan: scan::ScanState,
     profiles: profiles::ProfileState,
@@ -488,7 +486,6 @@ fn App() -> Element {
         steam_import_status: use_signal(String::new),
         steam_controls,
         status: use_signal(|| "idle".to_string()),
-        steamdb_note: use_signal(String::new),
         source_health: use_signal(Vec::new),
         scan,
         profiles: profile_state,
@@ -973,7 +970,6 @@ fn App() -> Element {
                         data.steam_import_status,
                         data.steam_controls,
                         data.status,
-                        data.steamdb_note,
                         data.source_health,
                         (layout.active_task)()=="library",
                         data.ui_lang,
@@ -1368,16 +1364,12 @@ fn online_data_from_contract(payload: TopGamesPayloadContract) -> OnlineData {
         source_health::SourceHealth::from_contract(provenance::SourceId::Twitchmetrics, &twitch),
         source_health::SourceHealth::from_contract(provenance::SourceId::Itchio, &itch),
     ];
-    let steamdb_note = db
-        .note
-        .unwrap_or_else(|| "Shared top-games contract feed.".to_string());
 
     OnlineData {
         steamcharts: map_contract_games(charts.games, &charts.fetched_at),
         steamdb: map_contract_games(db.games, &db.fetched_at),
         twitchmetrics: map_contract_games(twitch.games, &twitch.fetched_at),
         itchio: map_contract_games(itch.games, &itch.fetched_at),
-        steamdb_note,
         health,
     }
 }

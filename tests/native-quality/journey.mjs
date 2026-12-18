@@ -395,11 +395,13 @@ try {
     await expect(observations.filter({hasText:"Bundled snapshot"})).toHaveCount(4);
     await expect(observations.filter({hasText:"Observed"})).toHaveCount(4);
     await expect(page.locator(".room-status")).toContainText("Used the bundled snapshot");
-    await shot("journey-bundled-sources", observations.first());
+    const sourcePanel = page.locator("section.panel").filter({has:observations});
+    await expect(sourcePanel.locator(":scope > p.muted")).toHaveCount(0);
+    await shot("journey-bundled-sources", page.locator(".source-health-grid"));
     await page.locator(".room-preferences select").first().selectOption("es");
     await expect(observations.filter({hasText:"Instantánea incluida"})).toHaveCount(4);
     await expect(page.locator(".room-status")).toContainText("Se usó la instantánea incluida");
-    await shot("journey-bundled-sources-es", observations.first());
+    await shot("journey-bundled-sources-es", page.locator(".source-health-grid"));
     await page.locator(".room-preferences select").first().selectOption("en");
     await expect.poll(() => state().settings.ui_lang).toBe("en");
     check("Unavailable shared feed shows four bundled observations in both languages");

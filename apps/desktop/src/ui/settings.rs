@@ -50,7 +50,6 @@ pub(crate) fn render_settings_sidebar(
     steam_import_status: Signal<String>,
     steam_controls: crate::steam_import::SteamImportControls,
     status: Signal<String>,
-    steamdb_note: Signal<String>,
     source_health: Signal<Vec<crate::source_health::SourceHealth>>,
     library_task: bool,
     _ui_lang: Signal<UiLang>,
@@ -412,7 +411,6 @@ pub(crate) fn render_settings_sidebar(
                                 let mut twitch_games = twitch_games;
                                 let mut itchio_games = itchio_games;
                                 let mut status = status;
-                                let mut steamdb_note = steamdb_note;
                                 let mut source_health=source_health;
                                 spawn(async move {
                                     status.set("loading".into());
@@ -423,7 +421,7 @@ pub(crate) fn render_settings_sidebar(
                                             let incoming=&data.health;
                                             let replace=|id|crate::source_health::replace_observation(old.iter().find(|item|item.id==id),incoming.iter().find(|item|item.id==id));
                                             if replace(SourceId::Steamcharts){steamcharts_games.set(data.steamcharts);}
-                                            if replace(SourceId::Steamdb){steamdb_games.set(data.steamdb);steamdb_note.set(data.steamdb_note);}
+                                            if replace(SourceId::Steamdb){steamdb_games.set(data.steamdb);}
                                             if replace(SourceId::Twitchmetrics){twitch_games.set(data.twitchmetrics);}
                                             if replace(SourceId::Itchio){itchio_games.set(data.itchio);}
                                             let merged=crate::source_health::merged_health(&old,incoming);
@@ -470,9 +468,6 @@ pub(crate) fn render_settings_sidebar(
                         }
                     }
                     {crate::source_health::render_health(lang,&source_health())}
-                    if !steamdb_note().is_empty() {
-                        p { class: "muted", "{crate::localization::provider_note(lang,&steamdb_note())}" }
-                    }
                 }
 
                 {crate::steam_import::render_import(lang,steam_controls,steam_import_games,steam_api_key,steam_id,steam_import_status)}

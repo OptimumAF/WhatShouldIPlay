@@ -171,7 +171,7 @@ pub(crate) async fn fetch_online_sources() -> Result<OnlineData> {
     use crate::{provenance::SourceId, source_health::SourceHealth};
     let health = vec![
         SourceHealth::direct(SourceId::Steamcharts, steamcharts.len(), None),
-        SourceHealth::direct(SourceId::Steamdb, steamdb.len(), Some(steamdb_note.clone())),
+        SourceHealth::direct(SourceId::Steamdb, steamdb.len(), Some(steamdb_note)),
         SourceHealth::direct(SourceId::Twitchmetrics, twitchmetrics.len(), None),
     ];
     Ok(OnlineData {
@@ -179,7 +179,6 @@ pub(crate) async fn fetch_online_sources() -> Result<OnlineData> {
         steamdb,
         twitchmetrics,
         itchio: Vec::new(),
-        steamdb_note,
         health,
     })
 }

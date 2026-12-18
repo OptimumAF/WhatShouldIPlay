@@ -129,7 +129,7 @@ textarea { resize: vertical; margin-top: var(--space-2); }
 .artwork-preview small{grid-area:2/1;background:var(--paper);padding:var(--space-2);}
 .identity-review{padding:var(--space-3);border:1px solid var(--rule);border-radius:var(--radius-md);}
 .source-health-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:var(--space-3);margin-top:var(--space-3);}
-.source-health-card{display:grid;gap:var(--space-1);border:1px solid var(--rule);border-radius:var(--radius-md);padding:var(--space-3);}
+.source-health-card{display:grid;align-content:start;gap:var(--space-1);border:1px solid var(--rule);border-radius:var(--radius-md);padding:var(--space-3);}
 .source-health-card small{overflow-wrap:anywhere;}
 .tonight-filters{border:1px solid var(--border);border-radius:var(--radius-md);background:var(--paper);}
 .tonight-filters>summary{cursor:pointer;padding:var(--space-3);font-weight:600;color:var(--brand);}

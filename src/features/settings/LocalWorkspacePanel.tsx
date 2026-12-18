@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { AccountProfilePreset, CloudRestorePoint, PoolGame, StoredSettings } from "../../lib/appConfig";
 import type { CloudSyncSnapshot, Collection, JournalEvent } from "../../lib/appSchemas";
 import { MAX_PORTABLE_PROFILES } from "../../lib/appSchemas";
-import { backupSummary, MAX_BACKUP_BYTES, mergePortableBackups, parseManualCsv, parsePortableBackup } from "../../lib/portableSnapshot";
+import { backupSummary, MAX_BACKUP_BYTES, mergePortableBackups, parseManualCsv, parsePortableBackup, serializePortableSnapshot } from "../../lib/portableSnapshot";
 import { snapshotsEqual } from "../../lib/cloudSyncClient";
 import { profileDisplayName } from "../../lib/profileLabels";
 import type { WorkspacePersistence } from "../../hooks/useAppPersistence";
@@ -74,6 +74,14 @@ export const LocalWorkspacePanel = ({
     : [], [catalogById, collection, collectionMembership, query]);
   const { page: currentCollectionPage, pageCount: collectionPageCount, start: pageStart, visible: visibleCollectionRows } =
     paginateCollectionRows(collectionRows, collectionPage);
+  const exportEvents = (filename: string, events: JournalEvent[]) => {
+    try {
+      download(filename, serializePortableSnapshot({ version: 2, journal: events }));
+      setMessage("");
+    } catch {
+      setMessage(l("Could not export these events. Check names and notes for local paths.", "No se pudieron exportar estos eventos. Revisa si los nombres o las notas contienen rutas locales."));
+    }
+  };
   const journalRows = useMemo(() => {
     if (area && area !== "journal") return [];
     const search = journalQuery.trim().toLowerCase();
@@ -327,7 +335,12 @@ export const LocalWorkspacePanel = ({
         <h2>{l("Play journal", "Diario de juego")}</h2>
         <p>{l("The latest 1,000 journal events and 50 spin results are retained here. Export a backup to keep a longer record.", "Se conservan los últimos 1000 eventos del diario y 50 resultados de giros. Exporta una copia para guardar un registro más amplio.")}</p>
         <label>{l("Search events", "Buscar eventos")} <input type="search" value={journalQuery} onChange={(event) => setJournalQuery(event.target.value)} /></label>
-        <button type="button" onClick={() => download("whatshouldiplay-journal.json", { version: 2, journal })}>{l("Export journal", "Exportar diario")}</button>
+        <div className="button-row">
+          <button type="button" onClick={() => exportEvents("whatshouldiplay-journal.json", journal)}>{l("Export journal", "Exportar diario")}</button>
+          {journalQuery.trim() && <button type="button" className="ghost" disabled={!journalRows.length} onClick={() => exportEvents("whatshouldiplay-journal-matches.json", journalRows.map(row => row.event))}>
+            {l("Export matching journal events", "Exportar eventos coincidentes")} ({numberLabel(journalRows.length)})
+          </button>}
+        </div>
         {removedEvent && <button type="button" onClick={() => {
           setJournal((current) => [removedEvent, ...current.filter(item => item.id !== removedEvent.id)].sort((a, b) => compareTimestampsNewestFirst(a.at,b.at)).slice(0,1000)); setRemovedEvent(null);
         }}>{l("Undo removed event", "Deshacer eliminación")}</button>}

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test.use({serviceWorkers:"block", contextOptions: { reducedMotion: "reduce" }, viewport:{width:390,height:844}});
 test("pick, intent, feedback, correction and progress remain distinct through reload", async ({ page }) => {
@@ -47,6 +48,13 @@ test("pick, intent, feedback, correction and progress remain distinct through re
   await expect.poll(events).toEqual(["chosen"]);
   await button("Undo removed event").click();
   await expect.poll(events).toEqual(["started","chosen"]);
+  const download=page.waitForEvent("download");
+  await page.getByRole("button",{name:/Export matching journal events/}).click();
+  const file=await download;
+  expect(file.suggestedFilename()).toBe("whatshouldiplay-journal-matches.json");
+  const exported=JSON.parse(await readFile(await file.path(),"utf8"));
+  expect(exported.version).toBe(2);
+  expect(exported.journal.map((event:{kind:string})=>event.kind)).toEqual(["started"]);
   await page.getByRole("button",{name:"Receipt for Journal test"}).click();
   await expect(page.locator("#winner-title")).toHaveText("Journal test");
 });

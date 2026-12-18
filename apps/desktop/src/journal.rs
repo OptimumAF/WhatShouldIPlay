@@ -65,6 +65,7 @@ pub(crate) struct JournalState {
     snooze_date: Signal<String>,
     undo: Signal<Option<UndoAction>>,
     removed_event: Signal<Option<JournalEvent>>,
+    export_message: Signal<String>,
 }
 pub(crate) fn use_journal_state(events: Vec<JournalEvent>, reset: Option<String>) -> JournalState {
     JournalState {
@@ -75,6 +76,7 @@ pub(crate) fn use_journal_state(events: Vec<JournalEvent>, reset: Option<String>
         snooze_date: use_signal(String::new),
         undo: use_signal(|| None),
         removed_event: use_signal(|| None),
+        export_message: use_signal(String::new),
     }
 }
 pub(crate) fn append_event(
@@ -381,7 +383,23 @@ pub(crate) fn render_journal(
     catalog: &[crate::WeightedPoolGame],
 ) -> Element {
     let events = (journal.events)();
-    let query = (journal.query)().to_lowercase();
+    let query = (journal.query)().trim().to_lowercase();
+    let matching = events
+        .iter()
+        .filter(|item| {
+            item.name.to_lowercase().contains(&query)
+                || item.kind.label(lang).to_lowercase().contains(&query)
+                || item
+                    .reason
+                    .as_deref()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .contains(&query)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let matching_count = matching.len();
+    let export = matching.clone();
     let attrs = attributes();
     let latest = |id: &str| {
         events
@@ -423,8 +441,18 @@ pub(crate) fn render_journal(
         section {class:"panel",
             h2 { {tr(lang,"Activity journal","Diario de actividad")} }
             label {span { {tr(lang,"Search journal","Buscar diario")} } input {r#type:"search",value:"{journal.query}",oninput:move |event|journal.query.set(event.value())}}
+            p {role:"status",{format!("{matching_count} / {} {}",events.len(),tr(lang,"events matching search","eventos coincidentes"))}}
+            button {class:"ghost",disabled:matching_count==0,onclick:move |_|{
+                match crate::portable::export_journal(&export){
+                    Ok((text,count))=>{if count==0{journal.export_message.set(tr(lang,"No portable journal events match this search.","No hay eventos portátiles coincidentes.").into());return;}if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).set_file_name("whatshouldiplay-journal.json").save_file(){
+                        journal.export_message.set(if crate::manual_store::write_atomically(&path,text.as_bytes()).is_ok(){format!("{count} / {matching_count} {}",tr(lang,"matching events exported (portable IDs only).","eventos coincidentes exportados (solo IDs portátiles)."))}else{tr(lang,"Unable to save the journal file.","No se pudo guardar el diario.").into()});
+                    }},
+                    Err(_)=>journal.export_message.set(tr(lang,"Unable to prepare the journal export.","No se pudo preparar la exportación del diario.").into())
+                }
+            },{tr(lang,"Export matching journal events","Exportar eventos coincidentes")}}
+            if !(journal.export_message)().is_empty(){p{role:"status","{journal.export_message}"}}
             ul {class:"history-list",
-                for event in events.iter().filter(|item|item.name.to_lowercase().contains(&query)||item.kind.label(lang).to_lowercase().contains(&query)).take(100){
+                for event in matching.iter().take(100){
                     {
                         let event_id=event.id.clone();
                         rsx!{li {div {strong {"{event.name}"} small {"{event.kind.label(lang)} · {crate::localization::timestamp(lang,&event.at)}"} if let Some(reason)=&event.reason{small {"{reason}"}} if let Some(enjoyed)=event.enjoyed{small {{if enjoyed{tr(lang,"Enjoyed","Me gustó")}else{tr(lang,"Did not enjoy","No me gustó")}}}}}

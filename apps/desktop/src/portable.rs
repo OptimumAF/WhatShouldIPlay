@@ -476,6 +476,37 @@ fn validate_portable_settings(settings: &WireSettings) -> Result<()> {
     }
     Ok(())
 }
+
+fn portable_journal(events: &[crate::journal::JournalEvent]) -> Vec<crate::journal::JournalEvent> {
+    events
+        .iter()
+        .filter(|event| portable_id(&event.game_id) && safe_profile_id(&event.id))
+        .cloned()
+        .map(|mut event| {
+            if !valid_name(&event.name) {
+                event.name.clear();
+            }
+            event.at = safe_timestamp(&event.at);
+            event.reason = event.reason.filter(|reason| valid_name(reason));
+            event
+        })
+        .collect()
+}
+pub(crate) fn export_journal(events: &[crate::journal::JournalEvent]) -> Result<(String, usize)> {
+    let journal = portable_journal(events);
+    let count = journal.len();
+    let backup = Backup {
+        version: Some(2),
+        exported_at: Some(current_timestamp()),
+        journal: Some(journal),
+        ..Default::default()
+    };
+    let text = serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())?;
+    if text.len() > MAX_BYTES {
+        return Err("Backup exceeds 10 MiB".into());
+    }
+    Ok((text, count))
+}
 fn export_backup(state: &DesktopLocalState) -> Result<String> {
     let name_for_id = |id: &str| {
         state
@@ -621,22 +652,7 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                 })
                 .collect(),
         ),
-        journal: Some(
-            state
-                .journal
-                .iter()
-                .filter(|event| portable_id(&event.game_id) && safe_profile_id(&event.id))
-                .cloned()
-                .map(|mut event| {
-                    if !valid_name(&event.name) {
-                        event.name.clear();
-                    }
-                    event.at = safe_timestamp(&event.at);
-                    event.reason = event.reason.filter(|reason| valid_name(reason));
-                    event
-                })
-                .collect(),
-        ),
+        journal: Some(portable_journal(&state.journal)),
         collections: Some(
             state
                 .collections
@@ -1547,5 +1563,37 @@ mod tests {
         let parsed = parse_backup("name\n\"Harbor, Echo\"\n").unwrap();
         assert_eq!(parsed.manual_records.unwrap()[0].name, "Harbor, Echo");
         assert!(parse_backup("title\nEcho").is_err());
+    }
+    #[test]
+    fn journal_only_export_is_portable_and_filters_local_scan_identity() {
+        use crate::journal::{JournalEvent, JournalKind};
+        let events = vec![
+            JournalEvent {
+                id: "event:1".into(),
+                game_id: "manual:a".into(),
+                name: "Game".into(),
+                kind: JournalKind::Abandoned,
+                at: "2026-12-01T00:00:00Z".into(),
+                reason: Some("C:\\private\\path".into()),
+                enjoyed: None,
+            },
+            JournalEvent {
+                id: "event:2".into(),
+                game_id: "scan:local".into(),
+                name: "Local".into(),
+                kind: JournalKind::Chosen,
+                at: "2026-12-01T00:00:00Z".into(),
+                reason: None,
+                enjoyed: None,
+            },
+        ];
+        let (exported, count) = export_journal(&events).unwrap();
+        assert_eq!(count, 1);
+        let json: serde_json::Value = serde_json::from_str(&exported).unwrap();
+        assert_eq!(json["version"], 2);
+        assert_eq!(json["journal"].as_array().unwrap().len(), 1);
+        assert_eq!(json["journal"][0]["gameId"], "manual:a");
+        assert!(json["journal"][0].get("reason").is_none());
+        assert!(json.get("settings").is_none());
     }
 }

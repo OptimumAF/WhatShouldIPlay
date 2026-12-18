@@ -180,39 +180,154 @@ mod availability_tests {
     }
 }
 
-pub(crate) fn render_hero_masthead(
+pub(crate) fn render_task_header(
     lang: UiLang,
     platform_label: &'static str,
     status: &str,
     mut ui_lang: Signal<UiLang>,
-    mut show_sidebar: Signal<bool>,
-    sidebar_toggle_label: &'static str,
+    mut theme: Signal<String>,
+    mut task: Signal<String>,
+    mut settings_section: Signal<String>,
 ) -> Element {
+    let tabs = [
+        ("tonight", tr(lang, "Tonight", "Esta noche")),
+        ("library", tr(lang, "Library", "Biblioteca")),
+        ("journal", tr(lang, "Journal", "Diario")),
+        ("settings", tr(lang, "Settings", "Ajustes")),
+    ];
     rsx! {
-        section { class: "hero hero-masthead",
-            div { class: "hero-topline",
-                p { class: "kicker", "{tr(lang, \"PickAGame Desktop\", \"PickAGame Desktop\")}" }
-                p { class: "hero-meta", "{tr(lang, \"Platform style\", \"Estilo de plataforma\")}: {platform_label}" }
+        header { class: "room-header",
+            div { class: "room-brand",
+                strong { "WhatShouldIPlay" }
+                span { {tr(lang, "The Game Room", "Sala de juegos")} }
             }
-            div { class: "hero-main",
-                div { class: "hero-copy",
-                    h1 { "{tr(lang, \"Spin For Your Next Game\", \"Gira para tu proximo juego\")}" }
-                    p { "{tr(lang, \"Mode presets, weighted odds, cooldown history, Steam account import, and local scan in one desktop spinner.\", \"Modos predefinidos, probabilidades ponderadas, historial de enfriamiento, importacion de Steam y escaneo local en una sola ruleta desktop.\")}" }
-                    p { class: "status", "{tr(lang, \"Status\", \"Estado\")}: {status}" }
-                }
-                div { class: "hero-utility",
-                    select {
-                        value: if matches!(lang, UiLang::Es) { "es" } else { "en" },
-                        oninput: move |evt| ui_lang.set(parse_ui_lang(&evt.value())),
-                        option { value: "en", "{tr(lang, \"English\", \"Ingles\")}" }
-                        option { value: "es", "{tr(lang, \"Spanish\", \"Espanol\")}" }
+            nav { "aria-label": tr(lang, "Workspace", "Espacio de trabajo"),
+                for (id, label) in tabs {
+                    button {
+                        class: if task() == id { "nav-tab active" } else { "nav-tab" },
+                        "aria-current": if task() == id { "page" } else { "false" },
+                        onclick: move |_| {
+                            task.set(id.into());
+                            if id == "library" { settings_section.set("library".into()); }
+                            else if id == "settings" { settings_section.set("sources".into()); }
+                        },
+                        "{label}"
                     }
-                    div { class: "hero-actions-primary",
-                        button {
-                            class: "ghost",
-                            onclick: move |_| show_sidebar.set(!show_sidebar()),
-                            "{sidebar_toggle_label}"
+                }
+            }
+            div { class: "room-preferences",
+                select {
+                    "aria-label": tr(lang, "Language", "Idioma"),
+                    value: if matches!(lang, UiLang::Es) { "es" } else { "en" },
+                    oninput: move |event| ui_lang.set(parse_ui_lang(&event.value())),
+                    option { value: "en", "English" }
+                    option { value: "es", "Español" }
+                }
+                select {
+                    "aria-label": tr(lang, "Theme", "Tema"),
+                    value: "{theme}",
+                    oninput: move |event| theme.set(event.value()),
+                    option { value: "system", {tr(lang, "System", "Sistema")} }
+                    option { value: "light", {tr(lang, "Light", "Claro")} }
+                    option { value: "dark", {tr(lang, "Dark", "Oscuro")} }
+                    option { value: "high-contrast", {tr(lang, "High contrast", "Alto contraste")} }
+                }
+            }
+        }
+        p { class: "room-status", role: "status", "{platform_label} · {status}" }
+    }
+}
+
+fn set_status(
+    id: &str,
+    status: &str,
+    mut played: Signal<Vec<String>>,
+    mut completed: Signal<Vec<String>>,
+) {
+    let mut next_played = played();
+    let mut next_completed = completed();
+    next_played.retain(|value| value != id);
+    next_completed.retain(|value| value != id);
+    match status {
+        "played" => next_played.push(id.to_string()),
+        "completed" => next_completed.push(id.to_string()),
+        _ => {}
+    }
+    played.set(next_played);
+    completed.set(next_completed);
+}
+
+fn game_status_actions(
+    lang: UiLang,
+    id: &str,
+    played: Signal<Vec<String>>,
+    completed: Signal<Vec<String>>,
+) -> Element {
+    let current = if completed().iter().any(|value| value == id) {
+        "completed"
+    } else if played().iter().any(|value| value == id) {
+        "played"
+    } else {
+        "eligible"
+    };
+    let choices = [
+        ("eligible", tr(lang, "Eligible", "Disponible")),
+        ("played", tr(lang, "Played", "Jugado")),
+        ("completed", tr(lang, "Completed", "Completado")),
+    ];
+    let id = id.to_string();
+    rsx! {
+        label { class: "status-choice",
+            span { {tr(lang, "Status", "Estado")} }
+            select {
+                value: "{current}",
+                onchange: move |event| set_status(&id, &event.value(), played, completed),
+                for (value, name) in choices {
+                    option { value: "{value}", "{name}" }
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn render_library_catalog(
+    lang: UiLang,
+    games: &[WeightedPoolGame],
+    mut query: Signal<String>,
+    played: Signal<Vec<String>>,
+    completed: Signal<Vec<String>>,
+) -> Element {
+    let search = query().to_lowercase();
+    let matching: Vec<_> = games
+        .iter()
+        .filter(|game| {
+            game.name.to_lowercase().contains(&search)
+                || game
+                    .sources
+                    .iter()
+                    .any(|source| source.to_lowercase().contains(&search))
+        })
+        .collect();
+    rsx! {
+        section { class: "panel catalog",
+            h1 { {tr(lang, "Your library", "Tu biblioteca")} }
+            label { class: "catalog-search",
+                span { {tr(lang, "Search games or sources", "Buscar juegos o fuentes")} }
+                input { r#type: "search", value: "{query}", oninput: move |event| query.set(event.value()) }
+            }
+            p { class: "muted", {format!("{} / {}", matching.len(), games.len())} }
+            if matching.is_empty() {
+                p { class: "muted", {tr(lang, "No games match. Add titles or import a source below.", "No hay coincidencias. Añade títulos o importa una fuente.")} }
+            }
+            ul { class: "catalog-list",
+                for game in matching {
+                    li { key: "{game.id}", class: "catalog-row",
+                        div {
+                            strong { "{game.display_name}" }
+                            p { class: "muted", {localize_source_chain(lang, &game.sources.join(" + "))} }
+                            small { "{availability_summary(lang, &game.source_ids, &game.scan_evidence)}" }
                         }
+                        {game_status_actions(lang, &game.id, played, completed)}
                     }
                 }
             }
@@ -247,8 +362,9 @@ pub(crate) fn render_wheel_panel(
     winner_odds: Signal<f64>,
     mut spin_history: Signal<Vec<SpinHistoryItem>>,
     local_storage_error: Signal<Option<String>>,
-    show_winner_popup: Signal<bool>,
-    mut show_sidebar: Signal<bool>,
+    played_ids: Signal<Vec<String>>,
+    completed_ids: Signal<Vec<String>>,
+    mut active_task: Signal<String>,
     mut active_settings_section: Signal<String>,
     spin_button_label: &'static str,
     you_should_play_label: &'static str,
@@ -269,6 +385,10 @@ pub(crate) fn render_wheel_panel(
         || spin_transition.to_string(),
         |operation| operation.transition.clone(),
     );
+    let result_id = display
+        .as_ref()
+        .and_then(|operation| operation.winner.id.clone())
+        .or_else(|| spin_history().first().and_then(|item| item.id.clone()));
     let winner_name = winner();
     let winner_availability = winner_availability(lang, &winner_name, display.as_ref());
     let start_background = wheel_background.to_string();
@@ -295,7 +415,7 @@ pub(crate) fn render_wheel_panel(
                         button {
                             class: "ghost import-empty-card",
                             onclick: move |_| {
-                                show_sidebar.set(true);
+                                active_task.set("library".to_string());
                                 active_settings_section.set("library".to_string());
                             },
                             strong { "{tr(lang, \"Add manual games\", \"Agregar juegos manuales\")}" }
@@ -304,7 +424,7 @@ pub(crate) fn render_wheel_panel(
                         button {
                             class: "ghost import-empty-card",
                             onclick: move |_| {
-                                show_sidebar.set(true);
+                                active_task.set("settings".to_string());
                                 active_settings_section.set("sources".to_string());
                             },
                             strong { "{tr(lang, \"Import Steam account\", \"Importar cuenta de Steam\")}" }
@@ -313,7 +433,7 @@ pub(crate) fn render_wheel_panel(
                         button {
                             class: "ghost import-empty-card",
                             onclick: move |_| {
-                                show_sidebar.set(true);
+                                active_task.set("library".to_string());
                                 active_settings_section.set("library".to_string());
                             },
                             strong { "{tr(lang, \"Scan local libraries\", \"Escanear bibliotecas locales\")}" }
@@ -345,18 +465,16 @@ pub(crate) fn render_wheel_panel(
                                     winner_sources,
                                     winner_odds,
                                     spin_history,
-                                    show_winner_popup,
-                                    next_spin_id,
                                 );
                             }
                         },
                         div { class: "wheel-hub", ontransitionend: move |event| event.stop_propagation() }
                         if visible_count == 0 {
                             div { class: "wheel-empty", "{tr(lang, \"Add or load games first\", \"Agrega o carga juegos primero\")}" }
-                        } else {
-                            for (label_angle, label_flip, game_name) in visible_labels.iter() {
+                        } else if visible_count <= 12 {
+                            for (index, (label_angle, label_flip, game_name)) in visible_labels.iter().enumerate() {
                                 div {
-                                    class: "wheel-label",
+                                    class: if index % 2 == 0 { "wheel-label light-label" } else { "wheel-label dark-label" },
                                     ontransitionend: move |event| event.stop_propagation(),
                                     style: format!(
                                         "--label-angle:{}deg;--label-flip:{}deg;",
@@ -369,7 +487,7 @@ pub(crate) fn render_wheel_panel(
                         }
                     }
                 }
-                p { class: "wheel-caption", "{tr(lang, \"Focus the wheel, then keep settings out of the way until you need them.\", \"Enfoca la ruleta y deja los ajustes fuera del camino hasta necesitarlos.\")}" }
+                p { class: "wheel-caption", "{tr(lang, \"Equal-sized slices are a visual reveal. Draw odds follow your selection rules.\", \"Las secciones iguales son una representación visual. Las probabilidades siguen tus reglas.\")}" }
             }
             div { class: "button-row",
                 button {
@@ -395,7 +513,6 @@ pub(crate) fn render_wheel_panel(
                             winner_sources,
                             winner_odds,
                             spin_history,
-                            show_winner_popup,
                         );
                     },
                     "{spin_button_label}"
@@ -412,7 +529,7 @@ pub(crate) fn render_wheel_panel(
                 p { role: "alert", "{error}" }
             }
             if !winner().is_empty() {
-                div { class: "winner winner-rich",
+                div { class: "winner winner-rich", role: "status",
                     p { "{you_should_play_label}" }
                     strong { "{winner}" }
                     p { "{tr(lang, \"Sources\", \"Fuentes\")}" }
@@ -426,7 +543,14 @@ pub(crate) fn render_wheel_panel(
                         }
                     }
                     p { class: "muted", "{winner_availability}" }
-                    p { "{tr(lang, \"Odds this spin\", \"Probabilidad en este giro\")}: {format_odds(winner_odds())}" }
+                    p { {format!("{}: {}", tr(lang, "Odds this spin", "Probabilidad en este giro"), format_odds(winner_odds()))} }
+                    if let Some(id) = result_id {
+                        {game_status_actions(lang, &id, played_ids, completed_ids)}
+                        p { class: "muted", {tr(lang, "Open the game in your launcher when ready.", "Abre el juego en tu plataforma cuando quieras.")} }
+                        if let Some(app_id) = id.strip_prefix("steam:").and_then(|value| value.parse::<u64>().ok()).filter(|id| *id > 0) {
+                            a { href: "https://store.steampowered.com/app/{app_id}", target: "_blank", rel: "noopener noreferrer", {tr(lang, "Steam game page", "Página del juego en Steam")} }
+                        }
+                    }
                 }
             }
         }
@@ -441,7 +565,7 @@ pub(crate) fn render_spin_history_panel(lang: UiLang, history: &[SpinHistoryItem
                 p { class: "muted", "{tr(lang, \"No spins yet.\", \"Aun no hay giros.\")}" }
             } else {
                 ul { class: "history-list",
-                    for entry in history.iter().take(10) {
+                    for entry in history.iter() {
                         li {
                             div {
                                 strong { "{entry.display_name}" }
@@ -457,57 +581,12 @@ pub(crate) fn render_spin_history_panel(lang: UiLang, history: &[SpinHistoryItem
     }
 }
 
-pub(crate) fn render_winner_overlay(
-    lang: UiLang,
-    mut show_winner_popup: Signal<bool>,
-    display_spin: Signal<Option<SpinOperation>>,
-    winner: &str,
-    winner_sources: &str,
-    winner_odds: f64,
-) -> Element {
-    let operation = display_spin();
-    let availability = winner_availability(lang, winner, operation.as_ref());
-    rsx! {
-        if show_winner_popup() && !winner.is_empty() {
-            div {
-                class: "winner-overlay",
-                onclick: move |_| show_winner_popup.set(false),
-                div {
-                    class: "winner-popup",
-                    onclick: move |event| event.stop_propagation(),
-                    div { class: "winner-glow" }
-                    div { class: "winner-burst winner-burst-a" }
-                    div { class: "winner-burst winner-burst-b" }
-                    p { class: "winner-tag", "{tr(lang, \"Winner\", \"Ganador\")}" }
-                    h3 { "{winner}" }
-                    div { class: "source-chip-row",
-                        for source in winner_sources.split('+') {
-                            span {
-                                class: "source-chip",
-                                "data-source": source_chip_attr(source),
-                                "{source_label_for_display(lang, source)}"
-                            }
-                        }
-                    }
-                    p { "{tr(lang, \"Sources\", \"Fuentes\")}: {localize_source_chain(lang, winner_sources)}" }
-                    p { class: "muted", "{availability}" }
-                    p { "{tr(lang, \"Odds this spin\", \"Probabilidad en este giro\")}: {format_odds(winner_odds)}" }
-                    p { "{tr(lang, \"If it is available, give it a try.\", \"Si esta disponible, pruebalo.\")}" }
-                    button {
-                        onclick: move |_| show_winner_popup.set(false),
-                        {tr(lang, "Nice", "Genial")}
-                    }
-                }
-            }
-        }
-    }
-}
-
 fn source_chip_attr(source: &str) -> &'static str {
     match source.trim() {
         "SteamCharts" => "steamcharts",
         "SteamDB" => "steamdb",
         "TwitchMetrics" => "twitchmetrics",
+        "itch.io" => "itchio",
         "Steam Import" => "steamImport",
         "Manual" => "manual",
         "Scanned" => "scan",
@@ -520,6 +599,7 @@ fn source_label_for_display(lang: UiLang, source: &str) -> &'static str {
         "SteamCharts" => tr(lang, "SteamCharts", "SteamCharts"),
         "SteamDB" => tr(lang, "SteamDB", "SteamDB"),
         "TwitchMetrics" => tr(lang, "TwitchMetrics", "TwitchMetrics"),
+        "itch.io" => "itch.io",
         "Steam Import" => tr(lang, "Steam Import", "Importacion Steam"),
         "Manual" => tr(lang, "Manual", "Manual"),
         "Scanned" => tr(lang, "Scanned", "Escaneado"),
@@ -547,7 +627,6 @@ fn start_spin(
     mut winner_sources: Signal<String>,
     mut winner_odds: Signal<f64>,
     spin_history: Signal<Vec<SpinHistoryItem>>,
-    show_winner_popup: Signal<bool>,
 ) {
     if spinning() || spin_pool.is_empty() {
         return;
@@ -598,8 +677,6 @@ fn start_spin(
             winner_sources,
             winner_odds,
             spin_history,
-            show_winner_popup,
-            next_spin_id,
         );
     });
 }
@@ -612,8 +689,6 @@ fn finalize_spin_result(
     mut winner_sources: Signal<String>,
     mut winner_odds: Signal<f64>,
     mut spin_history: Signal<Vec<SpinHistoryItem>>,
-    mut show_winner_popup: Signal<bool>,
-    next_spin_id: Signal<u64>,
 ) {
     let operation = {
         let mut pending = pending_spin.write();
@@ -637,12 +712,4 @@ fn finalize_spin_result(
         history.truncate(30);
     }
     spin_history.set(history);
-
-    show_winner_popup.set(true);
-    spawn(async move {
-        sleep(Duration::from_millis(3600)).await;
-        if next_spin_id() == expected_id {
-            show_winner_popup.set(false);
-        }
-    });
 }

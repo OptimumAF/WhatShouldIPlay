@@ -1194,9 +1194,13 @@ fn suggested_source_weight(base_weight: f64, multiplier: f64) -> f64 {
 }
 
 fn segment_color(index: usize) -> &'static str {
-    const COLORS: [&str; 10] = [
-        "#f25f5c", "#247ba0", "#70c1b3", "#ffe066", "#ff9f1c", "#2ec4b6", "#e76f51", "#118ab2",
-        "#8ac926", "#ef476f",
+    const COLORS: [&str; 6] = [
+        "var(--slice-a)",
+        "var(--slice-b)",
+        "var(--slice-c)",
+        "var(--slice-d)",
+        "var(--slice-e)",
+        "var(--slice-f)",
     ];
     COLORS[index % COLORS.len()]
 }

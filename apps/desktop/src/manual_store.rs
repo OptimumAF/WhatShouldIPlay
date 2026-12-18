@@ -57,40 +57,36 @@ struct LegacySpinHistoryItem {
     odds: f64,
 }
 
-fn storage_path() -> io::Result<PathBuf> {
+fn state_directory() -> io::Result<PathBuf> {
+    if let Some(directory) = std::env::var_os("WSIP_DATA_DIR") {
+        let directory = PathBuf::from(directory);
+        if !directory.is_absolute() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "WSIP_DATA_DIR must be absolute",
+            ));
+        }
+        return Ok(directory);
+    }
     let app_data = dirs::data_local_dir().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
             "local app-data directory unavailable",
         )
     })?;
-    Ok(app_data
-        .join("WhatShouldIPlay")
-        .join("manual-games.v1.json"))
+    Ok(app_data.join("WhatShouldIPlay"))
+}
+
+fn storage_path() -> io::Result<PathBuf> {
+    Ok(state_directory()?.join("manual-games.v1.json"))
 }
 
 fn current_storage_path() -> io::Result<PathBuf> {
-    let app_data = dirs::data_local_dir().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "local app-data directory unavailable",
-        )
-    })?;
-    Ok(app_data
-        .join("WhatShouldIPlay")
-        .join("desktop-state.v4.json"))
+    Ok(state_directory()?.join("desktop-state.v4.json"))
 }
 
 fn legacy_desktop_state_path() -> io::Result<PathBuf> {
-    let app_data = dirs::data_local_dir().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "local app-data directory unavailable",
-        )
-    })?;
-    Ok(app_data
-        .join("WhatShouldIPlay")
-        .join("desktop-state.v2.json"))
+    Ok(state_directory()?.join("desktop-state.v2.json"))
 }
 
 pub(crate) struct LoadOutcome {
@@ -279,6 +275,20 @@ fn validate(records: &[ManualGameRecord]) -> io::Result<()> {
     Ok(())
 }
 
+fn valid_status_id(id: &str, manual_ids: &HashSet<&str>) -> bool {
+    if id.starts_with("manual:") {
+        return manual_ids.contains(id);
+    }
+    if let Some(raw) = id.strip_prefix("steam:") {
+        return raw.parse::<u64>().is_ok_and(|value| value > 0);
+    }
+    id.len() <= 1024
+        && !id.chars().any(char::is_control)
+        && ["source:", "itch:", "itchio:", "epic:", "scan:"]
+            .iter()
+            .any(|prefix| id.starts_with(prefix))
+}
+
 fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
     validate(&state.manual_records)?;
     let settings = &state.settings;
@@ -294,6 +304,10 @@ fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
     if !weights
         .iter()
         .all(|weight| weight.is_finite() && (0.0..=10.0).contains(weight))
+        || !matches!(
+            settings.theme.as_str(),
+            "system" | "light" | "dark" | "high-contrast"
+        )
         || settings.cooldown_spins > 30
         || !matches!(
             settings.spin_speed_profile.as_str(),
@@ -322,8 +336,8 @@ fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
     let mut seen = HashSet::new();
     for status_ids in [&state.played_ids, &state.completed_ids] {
         for id in status_ids {
-            if !manual_ids.contains(id.as_str()) || !seen.insert(id) {
-                return Err(invalid_data("invalid or conflicting manual status ID"));
+            if !valid_status_id(id, &manual_ids) || !seen.insert(id) {
+                return Err(invalid_data("invalid or conflicting status ID"));
             }
         }
     }
@@ -551,6 +565,7 @@ mod tests {
         state.settings = LocalSettings {
             ui_lang: UiLang::Es,
             approved_scan_roots: String::new(),
+            theme: "dark".into(),
             include_steamcharts: false,
             include_steamdb: false,
             include_twitch: false,

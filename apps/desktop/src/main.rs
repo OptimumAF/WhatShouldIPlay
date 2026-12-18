@@ -16,7 +16,7 @@ use engine::build_weighted_pool;
 use engine::{build_weighted_pool_with_itchio, derive_selection_data, SpinOperation};
 use ui::settings::render_settings_sidebar;
 use ui::{
-    render_hero_masthead, render_spin_history_panel, render_wheel_panel, render_winner_overlay,
+    render_library_catalog, render_spin_history_panel, render_task_header, render_wheel_panel,
 };
 
 const USER_AGENT: &str =
@@ -114,6 +114,7 @@ struct DesktopLocalState {
 struct LocalSettings {
     ui_lang: UiLang,
     approved_scan_roots: String,
+    theme: String,
     include_steamcharts: bool,
     include_steamdb: bool,
     include_twitch: bool,
@@ -140,6 +141,7 @@ impl Default for LocalSettings {
         Self {
             ui_lang: UiLang::En,
             approved_scan_roots: String::new(),
+            theme: "system".into(),
             include_steamcharts: true,
             include_steamdb: true,
             include_twitch: true,
@@ -216,7 +218,6 @@ struct UiCopy {
     reduced_spin_animation_label: &'static str,
     behavior_signal_status_label: &'static str,
     you_should_play_label: &'static str,
-    sidebar_toggle_label: &'static str,
     spin_duration_label: String,
 }
 
@@ -265,6 +266,7 @@ struct DesktopSettingsState {
     manual_weight: Signal<f64>,
     scanned_weight: Signal<f64>,
     spin_speed_profile: Signal<String>,
+    theme: Signal<String>,
     reduced_spin_animation: Signal<bool>,
 }
 
@@ -279,12 +281,12 @@ struct DesktopSpinState {
     pending_spin: Signal<Option<SpinOperation>>,
     next_spin_id: Signal<u64>,
     spin_history: Signal<Vec<SpinHistoryItem>>,
-    show_winner_popup: Signal<bool>,
 }
 
 #[derive(Clone, Copy)]
 struct DesktopLayoutState {
-    show_sidebar: Signal<bool>,
+    active_task: Signal<String>,
+    library_query: Signal<String>,
     active_settings_section: Signal<String>,
 }
 
@@ -414,24 +416,40 @@ fn App() -> Element {
         manual_weight: use_signal(|| initial_settings.manual_weight),
         scanned_weight: use_signal(|| initial_settings.scanned_weight),
         spin_speed_profile: use_signal(|| initial_settings.spin_speed_profile.clone()),
+        theme: use_signal(|| initial_settings.theme.clone()),
         reduced_spin_animation: use_signal(|| initial_settings.reduced_spin_animation),
     };
 
     let spin = DesktopSpinState {
         spinning: use_signal(|| false),
         wheel_rotation: use_signal(|| 0.0_f64),
-        winner: use_signal(String::new),
-        winner_sources: use_signal(String::new),
-        winner_odds: use_signal(|| 0.0_f64),
+        winner: use_signal(|| {
+            initial_history
+                .first()
+                .map(|item| item.display_name.clone())
+                .unwrap_or_default()
+        }),
+        winner_sources: use_signal(|| {
+            initial_history
+                .first()
+                .map(|item| item.sources.clone())
+                .unwrap_or_default()
+        }),
+        winner_odds: use_signal(|| {
+            initial_history
+                .first()
+                .map(|item| item.odds)
+                .unwrap_or_default()
+        }),
         display_spin: use_signal(|| None::<SpinOperation>),
         pending_spin: use_signal(|| None::<SpinOperation>),
         next_spin_id: use_signal(|| 0_u64),
         spin_history: use_signal(|| initial_history),
-        show_winner_popup: use_signal(|| false),
     };
 
     let layout = DesktopLayoutState {
-        show_sidebar: use_signal(|| false),
+        active_task: use_signal(|| "tonight".into()),
+        library_query: use_signal(String::new),
         active_settings_section: use_signal(|| "sources".to_string()),
     };
 
@@ -486,6 +504,34 @@ fn App() -> Element {
         &(data.itchio_games)(),
     );
 
+    let catalog = if (layout.active_task)() == "library" {
+        build_weighted_pool_with_itchio(
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            &(data.steamcharts_games)(),
+            &(data.steamdb_games)(),
+            &(data.twitch_games)(),
+            &(data.steam_import_games)(),
+            &(data.manual_games)(),
+            &(data.scanned_games)(),
+            true,
+            1.0,
+            &(data.itchio_games)(),
+        )
+    } else {
+        Vec::new()
+    };
     let derived_wheel = derive_selection_data(
         &full_pool,
         &(spin.spin_history)(),
@@ -543,15 +589,16 @@ fn App() -> Element {
         (settings.adaptive_recommendations)(),
         (settings.reduced_spin_animation)(),
         behavior_signal_count,
-        (layout.show_sidebar)(),
         profile_label,
         spin_duration_ms,
     );
 
     rsx! {
+        style { "{SHARED_GAME_ROOM_CSS}" }
+        style { "{desktop_font_css()}" }
         style { "{DESKTOP_CSS}" }
-        main { class: format!("layout {}", platform_class),
-            {render_hero_masthead(lang, platform_label, &(data.status)(), data.ui_lang, layout.show_sidebar, ui_copy.sidebar_toggle_label)}
+        main { class: format!("layout {}", platform_class), "data-theme": (settings.theme)(),
+            {render_task_header(lang, platform_label, &(data.status)(), data.ui_lang, settings.theme, layout.active_task, layout.active_settings_section)}
 
             if let Some(error) = storage_error() {
                 section { class: "panel", role: "alert",
@@ -580,8 +627,11 @@ fn App() -> Element {
                 }
             }
 
-            div { class: if (layout.show_sidebar)() { "workspace" } else { "workspace sidebar-collapsed" },
-                if (layout.show_sidebar)() {
+            div { class: "workspace task-workspace",
+                if (layout.active_task)() == "library" {
+                    {render_library_catalog(lang, &catalog, layout.library_query, data.played_ids, data.completed_ids)}
+                }
+                if matches!((layout.active_task)().as_str(), "library" | "settings") {
                     {render_settings_sidebar(
                         lang,
                         layout.active_settings_section,
@@ -654,7 +704,8 @@ fn App() -> Element {
                     )}
                 }
 
-                div { class: "content-stack",
+                if (layout.active_task)() == "tonight" {
+                    div { class: "content-stack",
                     {render_wheel_panel(
                         lang,
                         derived_wheel.spin_pool.clone(),
@@ -682,18 +733,21 @@ fn App() -> Element {
                         spin.winner_odds,
                         spin.spin_history,
                         data.manual_storage_error,
-                        spin.show_winner_popup,
-                        layout.show_sidebar,
+                        data.played_ids,
+                        data.completed_ids,
+                        layout.active_task,
                         layout.active_settings_section,
                         ui_copy.spin_button_label,
                         ui_copy.you_should_play_label,
                     )}
 
+                    }
+                }
+                if (layout.active_task)() == "journal" {
                     {render_spin_history_panel(lang, &(spin.spin_history)())}
                 }
             }
         }
-        {render_winner_overlay(lang, spin.show_winner_popup, spin.display_spin, &(spin.winner)(), &(spin.winner_sources)(), (spin.winner_odds)())}
     }
 }
 
@@ -714,6 +768,7 @@ fn capture_local_state(
         settings: LocalSettings {
             ui_lang: (data.ui_lang)(),
             approved_scan_roots: (data.scan.roots)(),
+            theme: (settings.theme)(),
             include_steamcharts: (settings.include_steamcharts)(),
             include_steamdb: (settings.include_steamdb)(),
             include_twitch: (settings.include_twitch)(),
@@ -762,7 +817,6 @@ fn make_ui_copy(
     adaptive_recommendations: bool,
     reduced_spin_animation: bool,
     behavior_signal_count: usize,
-    show_sidebar: bool,
     profile_label: &'static str,
     spin_duration_ms: f64,
 ) -> UiCopy {
@@ -782,11 +836,6 @@ fn make_ui_copy(
             tr(lang, "Ready", "Listo")
         },
         you_should_play_label: tr(lang, "You should play:", "Deberias jugar:"),
-        sidebar_toggle_label: if show_sidebar {
-            tr(lang, "Hide Settings", "Ocultar ajustes")
-        } else {
-            tr(lang, "Show Settings", "Mostrar ajustes")
-        },
         spin_duration_label: format!("{:.1}s", spin_duration_ms / 1000.0),
     }
 }
@@ -1090,3 +1139,15 @@ fn dedupe_game_items(items: Vec<GameItem>) -> Vec<GameItem> {
 }
 
 const DESKTOP_CSS: &str = include_str!("desktop.css");
+const SHARED_GAME_ROOM_CSS: &str = include_str!("../../../shared/game-room.css");
+
+fn desktop_font_css() -> &'static str {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    static FONT_CSS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FONT_CSS.get_or_init(|| {
+        [("Source Sans 3", "normal", include_bytes!("../../../src/fonts/source-sans-3.woff2").as_slice()),
+         ("Source Serif 4", "normal", include_bytes!("../../../src/fonts/source-serif-4.woff2").as_slice()),
+         ("Source Serif 4", "italic", include_bytes!("../../../src/fonts/source-serif-4-italic.woff2").as_slice())]
+            .iter().map(|(family, style, bytes)| format!("@font-face {{font-family:'{family}';font-style:{style};font-weight:200 900;src:url(data:font/woff2;base64,{}) format('woff2');font-display:swap;}}", STANDARD.encode(bytes))).collect()
+    })
+}

@@ -3446,6 +3446,7 @@ name = "pick-a-game-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "dioxus",
  "dirs",
  "ico",

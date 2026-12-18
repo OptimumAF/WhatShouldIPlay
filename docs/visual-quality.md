@@ -26,7 +26,7 @@ Commit the reviewed baselines with an explanation of the intentional visual chan
 
 Controlled manual imports of 100, 1,000 and 5,000 titles exercise actual paste/add, catalog search, transition to the wheel, and a concrete draw with a result. The script reports import event-to-next-paint and persistence times, repeated filter medians, wheel navigation and draw times, rendered wheel labels, DOM size, layout shifts and main-thread long tasks. Each report records browser, Node, runner OS, CPU, memory, viewport and exact fixture size.
 
-The 100-entry catalog is the typical interactive reference for the initial 100 ms median filter budget. Larger libraries record the same measurements, including any interaction above 100 ms. Investigate main-thread tasks over 50 ms and measured large-library delays using the actual report. The scope and hardware are important, so measurements on a hosted runner or a local Windows machine must be identified independently. Catalog rows are deliberately bounded to 40 and wheel labels to 8 for the three large-library fixtures. The initial layout-shift budget is 0.1. The diagnostic text entry has a separate 60-second timeout to measure the actual large input through the normal browser event path. It is reported separately from application import.
+The 100-entry catalog is the typical interactive reference for the initial 100 ms median filter budget. Larger libraries record the same measurements, including any interaction above 100 ms. Investigate main-thread tasks over 50 ms and measured large-library delays using the actual report. The scope and hardware are important, so measurements on a hosted runner or a local Windows machine must be identified independently. Catalog rows are deliberately bounded to 40 and wheel labels to 8 for the three large-library fixtures. The initial layout-shift budget is 0.1. Small inputs use normal Playwright fill. Bulk lists exercise the React paste handler with a synthetic clipboard event because fill bypasses the paste event. The suite asserts the event was handled and the complete input is present before pressing Add. The diagnostic threshold is five seconds for placing a bulk list in the textarea. No OS clipboard data is read or changed.
 
 ### Local browser evidence, 2026-12-18
 
@@ -43,6 +43,12 @@ Windows, Intel Core Ultra 7 270K Plus (24 logical processors, approximately 68 G
 The 5,000-title case recorded long tasks of 26,203 ms and 122 ms. The 1,000-title case recorded 814 ms, and the 100-title case recorded none. Every run rendered eight wheel labels and non-input layout shift 0.00026. The same synthetic text inserted by `locator.fill` into a bare HTML textarea without the application took 587 ms for 1,000 titles and 21,516 ms for 5,000. This identifies a substantial automation/browser text insertion cost. The fill numbers should be interpreted as browser automation timings; real system-clipboard paste latency remains unknown. The 142 ms Add interaction and subsequent 122 ms task at 5,000 entries remain application performance observations.
 
 A subsequent complete run passed the three performance cases and the twelve theme/language/viewport journeys. It exposed a misplaced test locator for the global error notice (the application renders it outside the mobile Settings sheet). Correcting the locator left the error assertion intact, and the three empty/loading/error journeys passed on their focused rerun. The final 5,000-entry measurement was 29,042 ms browser fill, 143 ms Add event to paint, 21 ms median filter and 383 ms to visible result.
+
+### Bulk paste follow-up
+
+On the same local Windows reference system the 5,000-line Chromium fill exceeded 50 seconds in a later run. In both onboarding and Library, multiline pastes of 4,096 characters or more now replace the selected range in a single operation. Smaller edits keep native insertion. Bulk replacement can reset the native text undo stack. The title draft remains editable before adding the games.
+
+The synthetic clipboard event took 80 ms for 1,000 entries and 108 ms for 5,000 through input verification. Add took 59 and 152 ms to paint and 112 and 243 ms to persist. The 5,000-entry Add still included a 141 ms main-thread task. Filtering medians were 20, 23 and 31 ms at the three sizes. OS clipboard latency and WebDriver insertText are separate paths.
 
 ## Native reference
 

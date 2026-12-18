@@ -3,7 +3,7 @@ import { cpus, totalmem } from "node:os";
 import { performance } from "node:perf_hooks";
 import { seedQualityProfile, pickAction, taskNav } from "./fixtures";
 
-async function measurePaint(page: Page, locator: Locator, eventType: "click" | "input", action: () => Promise<void>) {
+async function measurePaint(page: Page, locator: Locator, eventType: "click" | "input" | "paste", action: () => Promise<void>) {
   await locator.evaluate((element, eventType) => {
     const metrics = (window as any).qualityMetrics;
     metrics.interactionMs = 0;
@@ -33,10 +33,23 @@ for (const size of [100, 1000, 5000]) {
     const names = Array.from({ length: size }, (_, index) => `Quality game ${String(index).padStart(6, "0")}`);
     const input = page.locator("#manual-input");
     const pasteStarted = performance.now();
-    // Large input is measured independently from the Add operation. A generous
-    // diagnostic timeout allows slow input to be reported, not hidden in the
-    // import timing or replaced by a programmatic state assignment.
-    const pastePaintMs = await measurePaint(page, input, "input", () => input.fill(names.join("\n"), { timeout: 60_000 }));
+    // Exercise the actual bulk paste handler. Playwright fill uses insertText
+    // (no paste event), and writing to the machine clipboard would overwrite
+    // unrelated user data. Small lists retain the normal native input path.
+    const list = names.join("\n");
+    const bulk = size >= 1000;
+    const pastePaintMs = await measurePaint(page, input, bulk ? "paste" : "input", async () => {
+      if (!bulk) return input.fill(list);
+      await input.focus();
+      const handled = await input.evaluate((field, text) => {
+        const data = new DataTransfer();
+        data.setData("text/plain", text);
+        const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+        return !field.dispatchEvent(event);
+      }, list);
+      expect(handled).toBe(true);
+    });
+    await expect(input).toHaveValue(list);
     const pasteReadyMs = performance.now() - pasteStarted;
     const add = page.getByRole("button", { name: "Add Games", exact: true });
     const importStarted = performance.now();
@@ -83,7 +96,7 @@ for (const size of [100, 1000, 5000]) {
     const report = {
       hardware: { cpu: cpus()[0]?.model ?? "unknown", physicalMemoryBytes: totalmem(), runner: process.platform },
       browser: browser.version(), node: process.version, viewport: page.viewportSize(),
-      fixtureEntries: size, pastePaintMs, pasteReadyMs, importMs, importPersistedMs, filterMs, medianFilterMs: median(filterMs), wheelMs, drawPaintMs, drawResultMs,
+      fixtureEntries: size, inputMethod: bulk ? "synthetic clipboard event" : "Playwright fill", pastePaintMs, pasteReadyMs, importMs, importPersistedMs, filterMs, medianFilterMs: median(filterMs), wheelMs, drawPaintMs, drawResultMs,
       budget: { typicalFilterMs: 100, investigateLongTasksOverMs: 50 },
       ...runtime,
     };
@@ -93,6 +106,7 @@ for (const size of [100, 1000, 5000]) {
     console.log(JSON.stringify(report));
     // The small catalog is the typical interactive reference. The larger
     // measured runs retain every timing and long task for deliberate profiling.
+    if (bulk) expect(pasteReadyMs).toBeLessThan(5000);
     if (size === 100) expect(report.medianFilterMs).toBeLessThanOrEqual(100);
   });
 }

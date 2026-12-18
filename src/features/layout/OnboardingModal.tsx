@@ -1,3 +1,4 @@
+import { pasteTitleList } from "../../components/bulkTitlePaste";
 import type { RefObject } from "react";
 import { useState } from "react";
 import { useRoom } from "../RoomContext";
@@ -35,7 +36,7 @@ export function OnboardingModal({ show, onboardingCardRef, onSkip }: OnboardingM
       <h2 id="onboarding-title">{l("What could you play tonight?", "¿A qué podrías jugar esta noche?")}</h2>
       <p id="onboarding-description">{l("Start with a few titles. Your list stays on this device.", "Empieza con unos títulos. La lista se guarda en este dispositivo.")}</p>
       <label htmlFor="starter-list">{l("Paste titles, one per line or separated by commas", "Pega títulos, uno por línea o separados por comas")}</label>
-      <textarea id="starter-list" value={manualInput} rows={3} onChange={e=>setManualInput(e.target.value)} />
+      <textarea id="starter-list" onPaste={event => pasteTitleList(event, setManualInput)} value={manualInput} rows={3} onChange={e=>setManualInput(e.target.value)} />
       <div className="start-options">
         <button type="button" disabled={!/[^,\s]/.test(manualInput)} onClick={startWithList}>{l("Use my list", "Usar mi lista")}</button>
         <button type="button" className="ghost" onClick={openImport}>{l("Import a file", "Importar archivo")}</button>

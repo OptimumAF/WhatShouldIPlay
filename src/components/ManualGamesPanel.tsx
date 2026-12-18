@@ -1,3 +1,4 @@
+import { pasteTitleList } from "./bulkTitlePaste";
 import { Plus } from "lucide-react";
 import type { ManualGameRecord } from "../lib/manualIdentity";
 
@@ -38,6 +39,7 @@ export function ManualGamesPanel({
         rows={1}
         aria-describedby="manual-description"
         value={inputValue}
+        onPaste={(event) => pasteTitleList(event, onInputChange)}
         onChange={(event) => onInputChange(event.target.value)}
         placeholder={placeholder.split(/\r?\n/)[0]}
       />

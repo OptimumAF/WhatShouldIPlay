@@ -236,6 +236,58 @@ pub(crate) fn build_weighted_pool_with_itchio(
     itchio_weight: f64,
     itchio: &[GameItem],
 ) -> Vec<WeightedPoolGame> {
+    build_weighted_pool_with_links(
+        include_steamcharts,
+        include_steamdb,
+        include_twitch,
+        include_steam_import,
+        include_manual,
+        include_scanned,
+        weighted_mode,
+        steamcharts_weight,
+        steamdb_weight,
+        twitch_weight,
+        steam_import_weight,
+        manual_weight,
+        scanned_weight,
+        steamcharts,
+        steamdb,
+        twitch,
+        steam_import,
+        manual,
+        scanned,
+        include_itchio,
+        itchio_weight,
+        itchio,
+        &std::collections::BTreeMap::new(),
+    )
+}
+
+pub(crate) fn build_weighted_pool_with_links(
+    include_steamcharts: bool,
+    include_steamdb: bool,
+    include_twitch: bool,
+    include_steam_import: bool,
+    include_manual: bool,
+    include_scanned: bool,
+    weighted_mode: bool,
+    steamcharts_weight: f64,
+    steamdb_weight: f64,
+    twitch_weight: f64,
+    steam_import_weight: f64,
+    manual_weight: f64,
+    scanned_weight: f64,
+    steamcharts: &[GameItem],
+    steamdb: &[GameItem],
+    twitch: &[GameItem],
+    steam_import: &[GameItem],
+    manual: &[ManualGameRecord],
+    scanned: &[ScanCandidate],
+    include_itchio: bool,
+    itchio_weight: f64,
+    itchio: &[GameItem],
+    links: &std::collections::BTreeMap<String, crate::categories::GameAttributes>,
+) -> Vec<WeightedPoolGame> {
     let mut pool = HashMap::<String, WeightedPoolGame>::new();
     let mut contributions = HashMap::<(String, SourceId), f64>::new();
 
@@ -252,8 +304,9 @@ pub(crate) fn build_weighted_pool_with_itchio(
             return;
         }
         let label = source.display_label();
-        let key =
+        let raw_key =
             id.unwrap_or_else(|| format!("source:{}:{}", source.as_str(), trimmed.to_lowercase()));
+        let key = crate::identity::canonical_identity(&raw_key, links);
         let score_weight = compute_weight(base_weight, rank);
         let contribution = contributions.entry((key.clone(), source)).or_insert(0.0);
         *contribution = contribution.max(score_weight);
@@ -683,6 +736,73 @@ mod tests {
         TopGamesPayloadContract, WeightedPoolGame,
     };
 
+    #[test]
+    fn canonical_link_merges_manual_contribution_but_not_other_same_title_provider() {
+        let manual: Vec<_> = ["manual:one", "manual:two"]
+            .iter()
+            .map(|id| ManualGameRecord {
+                id: id.to_string(),
+                name: "Echo".into(),
+            })
+            .collect();
+        let imported: Vec<_> = [101, 202]
+            .iter()
+            .map(|id| GameItem {
+                name: "Echo".into(),
+                app_id: Some(*id),
+                ..Default::default()
+            })
+            .collect();
+        let links = std::collections::BTreeMap::from([
+            (
+                "manual:one".into(),
+                crate::categories::GameAttributes {
+                    linked_to: Some("steam:101".into()),
+                    ..Default::default()
+                },
+            ),
+            (
+                "manual:two".into(),
+                crate::categories::GameAttributes {
+                    linked_to: Some("steam:101".into()),
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let pool = super::build_weighted_pool_with_links(
+            false,
+            false,
+            false,
+            true,
+            true,
+            false,
+            true,
+            1.0,
+            1.0,
+            1.0,
+            1.35,
+            0.9,
+            1.0,
+            &[],
+            &[],
+            &[],
+            &imported,
+            &manual,
+            &[],
+            false,
+            1.0,
+            &[],
+            &links,
+        );
+        assert_eq!(pool.len(), 2);
+        let canonical = pool.iter().find(|game| game.id == "steam:101").unwrap();
+        assert!((canonical.weight - 2.25).abs() < 0.0001);
+        assert!(canonical.source_ids.contains(&SourceId::Manual));
+        assert!(canonical.source_ids.contains(&SourceId::SteamImport));
+        let status = crate::identity::canonical_ids(&["manual:one".into()], &links);
+        let eligible = super::derive_selection_data(&pool, &[], 0, true, false, &status, &[]);
+        assert_eq!(eligible.spin_pool[0].id, "steam:202");
+    }
     #[test]
     fn wheel_reveal_visuals_are_bounded_at_large_pool_sizes() {
         for count in [0, 1, 2, 6, 12, 50, 500, 5000] {

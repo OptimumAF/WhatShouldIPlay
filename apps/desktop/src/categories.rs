@@ -56,6 +56,7 @@ pub(crate) struct GameAttributes {
     pub(crate) tags: Option<Vec<String>>,
     pub(crate) platforms: Option<Vec<String>>,
     pub(crate) updated_at: Option<String>,
+    pub(crate) linked_to: Option<String>,
 }
 
 fn normalized(value: &str) -> String {

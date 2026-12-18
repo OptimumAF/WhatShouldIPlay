@@ -10,6 +10,7 @@ mod couch;
 mod data;
 mod engine;
 mod filters;
+mod identity;
 mod journal;
 mod library_edit;
 mod manual_store;
@@ -23,7 +24,10 @@ mod ui;
 use contracts::TopGamesPayloadContract;
 #[cfg(test)]
 use engine::build_weighted_pool;
-use engine::{build_weighted_pool_with_itchio, derive_selection_data_with_learning, SpinOperation};
+use engine::{
+    build_weighted_pool_with_itchio, build_weighted_pool_with_links,
+    derive_selection_data_with_learning, SpinOperation,
+};
 use ui::settings::render_settings_sidebar;
 use ui::{
     render_library_catalog, render_spin_history_panel, render_task_header, render_wheel_panel,
@@ -536,6 +540,7 @@ fn App() -> Element {
     let couch_mode = couch::use_couch_mode();
     let shortlist_state = shortlist::use_shortlist_state();
     let manual_controls = library_edit::use_manual_controls();
+    let link_target = use_signal(String::new);
     use_effect(move || {
         let _ = retry_save();
         let snapshot = capture_local_state(data, settings, spin);
@@ -556,7 +561,8 @@ fn App() -> Element {
         }
     });
 
-    let full_pool = build_weighted_pool_with_itchio(
+    let raw_overrides = (data.category_overrides)();
+    let full_pool = build_weighted_pool_with_links(
         (settings.include_steamcharts)(),
         (settings.include_steamdb)(),
         (settings.include_twitch)(),
@@ -579,6 +585,7 @@ fn App() -> Element {
         (settings.include_itchio)(),
         (settings.itchio_weight)(),
         &(data.itchio_games)(),
+        &raw_overrides,
     );
 
     let current_filters = (settings.filters)();
@@ -612,7 +619,8 @@ fn App() -> Element {
     } else {
         Vec::new()
     };
-    let catalog_by_id: std::collections::HashMap<_, _> = catalog
+    let observed_catalog = identity::canonical_observations(&catalog, &raw_overrides);
+    let catalog_by_id: std::collections::HashMap<_, _> = observed_catalog
         .iter()
         .map(|entry| (entry.id.as_str(), entry))
         .collect();
@@ -625,15 +633,19 @@ fn App() -> Element {
     });
     let current_time = now();
     let collection_items = (data.collections.items)();
-    let overrides = (data.category_overrides)();
+    let overrides = identity::canonical_attributes(&raw_overrides);
+    let tonight_members = identity::collection_members(
+        &collection_items,
+        current_filters.collection_id.as_deref(),
+        &raw_overrides,
+    );
     let filter_pool: Vec<_> = full_pool
         .iter()
         .filter(|game| {
-            collections::contains(
-                &collection_items,
-                current_filters.collection_id.as_deref(),
-                &game.id,
-            ) && !journal::snoozed(overrides.get(&game.id), current_time)
+            tonight_members
+                .as_ref()
+                .is_none_or(|members| members.contains(&game.id))
+                && !journal::snoozed(overrides.get(&game.id), current_time)
                 && current_filters.matches(
                     game,
                     catalog_by_id.get(game.id.as_str()).copied(),
@@ -662,15 +674,22 @@ fn App() -> Element {
         })
         .count();
     let browsing = (layout.library_filters)();
+    let browsing_members: Option<std::collections::HashSet<String>> =
+        browsing.collection_id.as_ref().map(|id| {
+            collection_items
+                .iter()
+                .find(|item| &item.id == id)
+                .map(|item| item.game_ids.iter().cloned().collect())
+                .unwrap_or_default()
+        });
     let browsed_catalog: Vec<_> = catalog
         .iter()
         .filter(|_| (layout.active_task)() == "library")
         .filter(|game| {
-            collections::contains(
-                &collection_items,
-                browsing.collection_id.as_deref(),
-                &game.id,
-            ) && browsing.matches(game, Some(game), overrides.get(&game.id))
+            browsing_members
+                .as_ref()
+                .is_none_or(|members| members.contains(&game.id))
+                && browsing.matches(game, Some(game), raw_overrides.get(&game.id))
         })
         .cloned()
         .collect();
@@ -678,27 +697,37 @@ fn App() -> Element {
         .iter()
         .filter(|_| (layout.active_task)() == "library")
         .filter(|game| {
-            categories::Categories::for_game(game, overrides.get(&game.id))
+            categories::Categories::for_game(game, raw_overrides.get(&game.id))
                 .unknown_for(&browsing.selected_genres(), &browsing.selected_modes())
         })
         .count();
-    let (learning_played, learning_completed) = journal::learning_signals(
-        data.journal,
-        &overrides,
-        &(data.played_ids)(),
-        &(data.completed_ids)(),
-    );
+    let raw_played = (data.played_ids)();
+    let raw_completed = (data.completed_ids)();
+    let played = identity::canonical_ids(&raw_played, &raw_overrides);
+    let completed = identity::canonical_ids(&raw_completed, &raw_overrides);
+    let history: Vec<_> = (spin.spin_history)()
+        .into_iter()
+        .map(|mut entry| {
+            entry.id = entry
+                .id
+                .as_deref()
+                .map(|id| identity::canonical_identity(id, &raw_overrides));
+            entry
+        })
+        .collect();
+    let (learning_played, learning_completed) =
+        journal::learning_signals(data.journal, &raw_overrides, &raw_played, &raw_completed);
     let derived_wheel = derive_selection_data_with_learning(
         &filter_pool,
-        &(spin.spin_history)(),
+        &history,
         (settings.cooldown_spins)(),
         (settings.weighted_mode)(),
         (settings.adaptive_recommendations)(),
-        &(data.played_ids)(),
-        &(data.completed_ids)(),
+        &played,
+        &completed,
         &full_pool,
-        &learning_played,
-        &learning_completed,
+        &identity::canonical_ids(&learning_played, &raw_overrides),
+        &identity::canonical_ids(&learning_completed, &raw_overrides),
     );
     let weight_labels = make_weight_labels(
         (settings.steamcharts_weight)(),
@@ -795,7 +824,7 @@ fn App() -> Element {
                         let mut destination=settings.filters;
                         destination.set((layout.library_filters)());
                     }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
-                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal,data.collections,manual_controls,data)}
+                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal,data.collections,manual_controls,data,&catalog,link_target)}
                 }
                 if (layout.active_task)() == "settings" {
                     {portable::render_backup(lang,backup,data,settings,spin,last_saved,storage_blocked)}

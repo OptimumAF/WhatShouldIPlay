@@ -11,6 +11,7 @@ struct RemovedManual {
     completed: bool,
     attributes: Option<GameAttributes>,
     collections: Vec<String>,
+    incoming_links: Vec<String>,
 }
 #[derive(Clone, Copy)]
 pub(crate) struct ManualControls {
@@ -39,6 +40,11 @@ fn remove_manual(mut controls: ManualControls, mut data: DesktopDataState, ids: 
             played: played.contains(&record.id),
             completed: completed.contains(&record.id),
             attributes: attributes.get(&record.id).cloned(),
+            incoming_links: attributes
+                .iter()
+                .filter(|(_, value)| value.linked_to.as_deref() == Some(&record.id))
+                .map(|(id, _)| id.clone())
+                .collect(),
             collections: collections
                 .iter()
                 .filter(|collection| collection.game_ids.contains(&record.id))
@@ -57,6 +63,15 @@ fn remove_manual(mut controls: ManualControls, mut data: DesktopDataState, ids: 
     (data.category_overrides)
         .write()
         .retain(|id, _| !ids.contains(id));
+    for value in data.category_overrides.write().values_mut() {
+        if value
+            .linked_to
+            .as_ref()
+            .is_some_and(|target| ids.contains(target))
+        {
+            value.linked_to = None;
+        }
+    }
     data.collections
         .items
         .write()
@@ -84,6 +99,13 @@ fn undo_remove(mut controls: ManualControls, mut data: DesktopDataState) {
             data.category_overrides
                 .write()
                 .insert(id.clone(), attributes);
+        }
+        for alias in item.incoming_links {
+            if let Some(value) = data.category_overrides.write().get_mut(&alias) {
+                if value.linked_to.is_none() {
+                    value.linked_to = Some(id.clone());
+                }
+            }
         }
         for collection in data
             .collections

@@ -315,6 +315,8 @@ pub(crate) fn render_library_catalog(
     collections: crate::collections::CollectionState,
     manual_controls: crate::library_edit::ManualControls,
     data: crate::DesktopDataState,
+    all_catalog: &[WeightedPoolGame],
+    link_target: Signal<String>,
 ) -> Element {
     let search = query().to_lowercase();
     let matching: Vec<_> = games
@@ -349,6 +351,7 @@ pub(crate) fn render_library_catalog(
                             strong { "{game.display_name}" }
                             p { class: "muted", {localize_source_chain(lang, &game.sources.join(" + "))} }
                             small { "{availability_summary(lang, &game.source_ids, &game.scan_evidence)}" }
+                            if overrides().get(&game.id).and_then(|value|value.linked_to.as_ref()).is_some(){p {class:"muted",{tr(lang,"Explicitly linked identity (one candidate in Tonight)","Identidad vinculada explícitamente (un candidato esta noche)")}}}
                         }
                         div {
                             {game_status_actions(lang, &game.id,&game.name,journal,overrides,played,completed)}
@@ -373,6 +376,7 @@ pub(crate) fn render_library_catalog(
                                         {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,inferred.genres.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(genre_id.clone()).or_default();item.genres=Some(values);item.updated_at=Some(crate::current_timestamp());})}
                                         {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,inferred.play_modes.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(mode_id.clone()).or_default();item.play_modes=Some(values);item.updated_at=Some(crate::current_timestamp());})}
                                         {crate::filters::render_game_context(lang,&id,overrides)}
+                                        {crate::identity::render_link_editor(lang,game,all_catalog,overrides,link_target)}
                                         button {class:"ghost",onclick:move |_|{if let Some(value)=overrides.write().get_mut(&id){value.genres=None;value.play_modes=None;}},{tr(lang,"Restore provider categories","Restaurar categorías del proveedor")}}
                                         button {class:"ghost",onclick:move |_|editing.set(None),{tr(lang,"Done","Listo")}}
                                     }

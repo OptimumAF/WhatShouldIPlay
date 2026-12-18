@@ -391,6 +391,14 @@ pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()
         return Err(invalid_data("too many category overrides"));
     }
     for (id, overrides) in &state.category_overrides {
+        if let Some(target) = overrides.linked_to.as_deref() {
+            if target == id
+                || !valid_status_id(target, &manual_ids)
+                || crate::identity::canonical_identity(id, &state.category_overrides) == *id
+            {
+                return Err(invalid_data("invalid or cyclic identity link"));
+            }
+        }
         if overrides.platforms.as_ref().is_some_and(|values| {
             values.len() > 3
                 || values

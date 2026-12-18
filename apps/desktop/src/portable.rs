@@ -348,6 +348,8 @@ struct WireAttributes {
     platforms: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     updated_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    linked_to: Option<String>,
 }
 
 fn portable_id(id: &str) -> bool {
@@ -517,6 +519,7 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                             players: value.players.clone(),
                             platforms: value.platforms.clone(),
                             updated_at: value.updated_at.as_deref().map(safe_timestamp),
+                            linked_to: value.linked_to.clone().filter(|id| portable_id(id)),
                             tags: value.tags.as_ref().map(|tags| {
                                 tags.iter()
                                     .filter(|value| valid_name(value))
@@ -839,6 +842,7 @@ fn candidate_state(
                     }),
                     platforms: value.platforms.clone(),
                     updated_at: value.updated_at.as_deref().map(safe_timestamp),
+                    linked_to: value.linked_to.clone().filter(|id| portable_id(id)),
                 };
                 if replace {
                     next.category_overrides.insert(id.clone(), overrides);
@@ -911,6 +915,15 @@ fn candidate_state(
     });
     next.category_overrides
         .retain(|id, _| !id.starts_with("manual:") || manual.contains(id));
+    for value in next.category_overrides.values_mut() {
+        if value
+            .linked_to
+            .as_ref()
+            .is_some_and(|id| id.starts_with("manual:") && !manual.contains(id))
+        {
+            value.linked_to = None;
+        }
+    }
     validate_desktop_state(&next).map_err(|error| error.to_string())?;
     Ok(next)
 }

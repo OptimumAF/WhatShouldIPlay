@@ -1,68 +1,24 @@
 # Architecture
 
-## Overview
+## Where a choice comes from
 
-WhatShouldIPlay is a monorepo with two runtime targets, a shared data pipeline, and shared data contracts:
+The browser runs React and TypeScript from `src/main.tsx`. The native entry point is `apps/desktop/src/main.rs`, using Dioxus and the platform WebView. Both clients can start with a manual library and no account. [Client support](feature-parity.md) describes how the integrations differ.
 
-- Web app (`src/`) served as static assets on GitHub Pages
-- Desktop app (`apps/desktop/`) built with Rust + Dioxus
-- Source ingestion script (`scripts/fetch-top-games.mjs`) generating static JSON consumed by web
-- Shared contract definitions (`contracts/`, `src/contracts/`, `apps/desktop/src/contracts.rs`)
+1. Manual entries get stable IDs. Provider keys and verified Steam app IDs keep different titles with the same name distinct. Users can link observations explicitly. A trend position, a library import and an installation observation establish different facts.
+2. The catalog retains those observations separately from user overrides. The current profile supplies the applied rules. Browsing filters, uncommitted changes and the active session have separate scopes. The unknown-value policy and exclusion reasons are part of the preview.
+3. A draw freezes the eligible IDs, weights and result before the animation begins. Cooldown affects the next pool. A receipt describes the original choice and odds. Current availability may change later. Shortlist decisions, a stated intent to play, progress and feedback have distinct meanings.
+4. Both implementations test common fixtures in `tests/fixtures`. See `src/lib/selection.ts`, `src/hooks/useSpinController.ts`, `apps/desktop/src/ui/mod.rs` and the [UI strategy](desktop-ui-strategy.md). The [component system](component-system.md) describes shared tokens, fonts and keyboard conventions.
 
-## System Components
+## Data boundaries
 
-### 1. Data Ingestion
+- Web workspace writes validate the stored revision under a Web Lock. The browser keeps recovery data and reports storage conflicts or quota failures. See `src/lib/workspacePersistence.ts`. The installed worker caches the application under its scope. Offline use requires a completed first cache.
+- Desktop has a single workspace writer. `apps/desktop/src/manual_store.rs` reads older saves and preserves them on migration to v4. Scanning requires explicit roots and a separate review. Steam launch on Windows requires fresh, corroborated evidence and a confirmed request. See the [desktop guide](../apps/desktop/README.md).
+- [Portable JSON](portable-backups.md) uses a shared allowlist. Both clients read v1 and write v2. Credentials, device paths and ephemeral launcher evidence stay out. Optional [Gist sync](cloud-sync.md) is manual and browser-only. Public shares use their own smaller payload. Group membership and vetoes are local to the group session.
 
-- Script: `scripts/fetch-top-games.mjs`
-- Output: `public/data/top-games.json`
-- Sources:
-  - SteamCharts (HTML parse)
-  - SteamDB (direct parse attempt)
-  - Steam charts API fallback when SteamDB is blocked
-  - TwitchMetrics (HTML parse)
-- Contract:
-  - Canonical schema: `contracts/top-games.schema.json`
-  - TypeScript contract implementation: `src/contracts/topGamesContract.ts`
-  - Rust contract implementation: `apps/desktop/src/contracts.rs`
+## Feed and distribution
 
-### 2. Web Application
+`scripts/fetch-top-games.mjs` builds `public/data/top-games.json` from SteamCharts, SteamDB with a labeled Steam API fallback, TwitchMetrics and itch.io. [The schema](../contracts/top-games.schema.json) and readers validate the contract. Retaining an older observation preserves its successful observation time. The interface identifies observations older than 24 hours as stale.
 
-- Entry: `src/main.tsx`
-- Root UI: `src/App.tsx`
-- Wheel rendering: `src/components/Wheel.tsx`
-- Static data load: `public/data/top-games.json`
+A refresh is a reviewable data change. The web build packages the committed dataset and records the exact document, service worker and feed digests in `publication.json`. Desktop embeds that dataset as a fallback when the shared feed is unavailable. Direct provider requests are a last resort. Users can still choose from local games.
 
-### 3. Desktop Application
-
-- Entry: `apps/desktop/src/main.rs`
-- Dioxus UI for:
-  - online source fetch
-  - manual list
-  - local game scan
-  - wheel and winner presentation
-- Online source loading strategy:
-  - first attempt shared top-games contract feed
-  - fallback to direct scraping + Steam API fallback when needed
-
-### 4. UI Parity Strategy
-
-- Current strategy: dual implementation (React web + Dioxus desktop) with shared behavior contracts.
-- Strategy document: `docs/desktop-ui-strategy.md`
-
-### 5. Web Component System
-
-- Current strategy: Radix UI primitives with custom design tokens.
-- Strategy document: `docs/component-system.md`
-
-## Deployment Model
-
-- Web deploy: GitHub Actions workflow builds and deploys static `dist/` to Pages
-- Data refresh: scheduled workflow updates `public/data/top-games.json` every 6 hours
-- Desktop artifact: Windows workflow builds release executable and uploads artifact
-
-## Reliability Considerations
-
-- Source parsing is resilient to transient failures:
-  - per-source fallback to existing cached data where applicable
-  - SteamDB fallback to Steam charts API
-- Static serving avoids backend operational cost and availability risk
+Integration checks run on main. Scheduled refreshes run from the default branch. The historical master branch has a separate Pages workflow. Release packaging, provenance verification, platform rehearsals and authorized publication are separate steps in the [release guide](RELEASING.md).

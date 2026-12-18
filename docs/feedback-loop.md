@@ -12,7 +12,7 @@ This repository uses a lightweight, repeatable feedback loop to prioritize roadm
 
 1. Collect feedback continuously via Discussions and issue templates.
 2. Review new feedback weekly during triage.
-3. Publish priority updates in `docs/roadmap.md` when milestone scope changes.
+3. Update [roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) when accepted scope changes.
 
 ## Prioritization Signals
 
@@ -24,5 +24,5 @@ This repository uses a lightweight, repeatable feedback loop to prioritize roadm
 ## Maintainer Checklist
 
 1. Tag incoming feedback with `roadmap` and area labels.
-2. Link feedback items to a roadmap milestone issue.
+2. Link accepted feedback to its implementation issue on #49.
 3. Close or defer with clear rationale and next review point.

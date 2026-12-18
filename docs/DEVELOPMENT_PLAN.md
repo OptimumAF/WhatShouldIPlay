@@ -1,4 +1,12 @@
-# WhatShouldIPlay — Living Development and Release Plan
+# WhatShouldIPlay development and release plan
+
+## Current execution record
+
+[Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The [handoff](HANDOFF.md), [candidate evidence](candidate-acceptance.md) and [verification log](verification-log.md) supersede the September state and next actions below. The original IDs and acceptance text stay available for traceability. A checkbox in the archived sections describes its dated checkpoint.
+
+The December review added #87 for category semantics, #88 for distinct draw and next-pick odds, and #89 for historical source labels. The product includes the local sharing, group and couch work described as future ideas in the earlier plan. The December tickets carry the current verification requirements. Live credentials, participant studies, physical controller checks and a public rollout remain separate gates.
+
+## September 2026 baseline
 
 **Prepared:** September 28, 2026  
 **Target repository:** `OptimumAF/WhatShouldIPlay`  
@@ -12,7 +20,7 @@
 
 ## December 18 roadmap reconciliation
 
-Use roadmap #49 for delivery order, issue dependencies and release scope. The baseline findings and handoffs below are dated historical records. The audit added a Game Room design direction, mobile/contrast failures, feed-publication investigation, and a phased implementation list. Every unfinished legacy task at the audit baseline has an owning issue; update its historical checklist evidence here as the corresponding acceptance criteria are verified.
+Use roadmap #49 for delivery order, issue dependencies and release scope. The baseline findings and handoffs below are dated historical records. Use the linked issues in this table for current acceptance and the progressive verification log for each milestone. In particular, M10.06 and M10.07 now have a [successful three-platform rehearsal](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396717429). The M11 release review remains open.
 
 | Owning issue | Existing unfinished IDs at December 18 audit |
 |---|---|

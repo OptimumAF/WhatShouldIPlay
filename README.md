@@ -95,12 +95,15 @@ cargo build --locked --release
 
 ## Automation
 
-- `refresh-data.yml`: Scheduled source data refresh every 6 hours
-- `deploy-pages.yml`: Web build and Pages deploy on `master`
+These descriptions apply to the workflows on main. GitHub schedules use the default branch, which remains master. Review its workflow revision before a refresh or publication.
+
+- `refresh-data.yml` checks for updates every six hours on the default branch. The reviewed workflow requires a pull request for changed data.
+- `deploy-pages.yml` handles an authorized Pages deployment and verifies the published document, worker and feed. A main push leaves the site unchanged.
 - `build-desktop.yml`: Windows/macOS/Linux checks and artifacts for `main` and `master`
 - `package-desktop.yml`: Manually dispatched, checksummed and attested desktop candidate packaging
 - `release-desktop-signed.yml`: Explicit publication of a reviewed candidate at its exact version tag, with signed Windows verification
 - `web-ci.yml`: Browser checks, Axe and Lighthouse on push/PR
+- `screen-reader.yml` verifies actual Orca speech on Chromium for main. The Linux build exercises native keyboard and screen-reader interaction.
 - `quality-ci.yml` runs the [visual and performance suite](docs/visual-quality.md) on both branches
 
 ## Data Source Caveats
@@ -139,4 +142,5 @@ See:
 - [docs/component-system.md](docs/component-system.md)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - [docs/RELEASING.md](docs/RELEASING.md)
+- [Candidate and acceptance evidence](docs/candidate-acceptance.md)
 - [docs/feedback-loop.md](docs/feedback-loop.md)

@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Node.js 22.23.3 from `.nvmrc` and npm 10.9.9
-- Rust stable toolchain
+- Rust 1.93.1 with rustfmt and Clippy from the root toolchain file. Follow the [native dependency guide](../apps/desktop/README.md).
 
 ## Install
 
@@ -45,7 +45,9 @@ cargo run --locked
 Before opening a pull request:
 
 - Run `npm run ci:web` against the committed dataset
-- If desktop code changed, run `cargo fmt --check`, `cargo test --locked`, and `cargo build --locked` in `apps/desktop`
+- For browser changes, use the [visual suite](visual-quality.md). Hosted Web CI includes Firefox, WebKit, headed Chromium, Axe and Lighthouse. The separate Orca workflow captures speech in a disposable Linux session.
+- For desktop changes run `cargo fmt --check`, `cargo test --locked`, `cargo test --locked --all-features`, `cargo clippy --locked --all-targets --all-features` and `cargo build --locked --release` in `apps/desktop`.
+- For Windows native checks use `scripts/test-native-quality.ps1` from the repository root with the absolute `-Exe` path and source `-Revision`. Each run stages a new synthetic workspace and isolated WebView2 profile. See the [release rehearsal](RELEASING.md) for rollback coverage.
 
 ## Troubleshooting
 
@@ -53,4 +55,4 @@ Before opening a pull request:
   - Expected occasionally due Cloudflare protections.
   - Script automatically falls back to Steam charts API.
 - Stale data:
-  - Re-run `npm run fetch:data` locally or trigger refresh workflow.
+  - Compare Settings observation times with the committed file and the served publication record. Refreshing locally changes the next build. A reviewable data update and authorized Pages deployment are required for the public site.

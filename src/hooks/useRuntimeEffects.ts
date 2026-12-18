@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import i18n from "i18next";
 import type { BeforeInstallPromptEvent } from "../lib/appConfig";
 import { formatFeedError } from "../lib/appUtils";
-import { SW_SPIN_REMINDER_MESSAGE } from "../lib/pwa";
+import { acceptedNotificationPrefs, supportsPageNotifications, SW_SPIN_REMINDER_MESSAGE } from "../lib/pwa";
+import { WORKSPACE_COMMITTED_EVENT } from "../lib/workspacePersistence";
+import { WORKSPACE_STORAGE_KEY } from "../lib/storageKeys";
 
 type ToastTone = "info" | "success" | "error";
 
@@ -65,7 +67,7 @@ export const useRuntimeEffects = ({
     let cancelled = false;
     let permissionState: PermissionStatus | undefined;
     const reconcilePermission = () => {
-      const supportsNotifications = "Notification" in window && "serviceWorker" in navigator;
+      const supportsNotifications = supportsPageNotifications();
       if (!supportsNotifications || Notification.permission !== "granted") {
         setNotificationsEnabled(false);
         setNotificationStatus(t(supportsNotifications ? "notificationsDeniedStatus" : "notificationsUnsupportedStatus"));
@@ -94,16 +96,10 @@ export const useRuntimeEffects = ({
     let cancelled = false;
 
     const postPrefs = async () => {
-      const payload = {
-        enabled: notificationsEnabled && "Notification" in window && Notification.permission === "granted",
-        newTrends: trendNotifications,
-        reminders: reminderNotifications,
-        reminderMinutes: reminderIntervalMinutes,
-        locale: i18n.language?.startsWith("es") ? "es" : "en",
-      };
       try {
         const registration = await navigator.serviceWorker.ready;
         if (cancelled) return;
+        const payload = acceptedNotificationPrefs(localStorage, i18n.language ?? "en", supportsPageNotifications() && Notification.permission === "granted");
         (navigator.serviceWorker.controller ?? registration.active)?.postMessage({ type: notificationPrefsMessageType, payload });
       } catch {
         // Best effort only.
@@ -113,9 +109,15 @@ export const useRuntimeEffects = ({
     void postPrefs();
     const onControllerChange = () => { void postPrefs(); };
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+    const onStorage = (event: StorageEvent) => { if (event.key === WORKSPACE_STORAGE_KEY || event.key === null) void postPrefs(); };
+    const onCommitted = () => { void postPrefs(); };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(WORKSPACE_COMMITTED_EVENT, onCommitted);
     return () => {
       cancelled = true;
       navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(WORKSPACE_COMMITTED_EVENT, onCommitted);
     };
   }, [notificationPrefsMessageType, notificationsEnabled, trendNotifications, reminderNotifications, reminderIntervalMinutes, t]);
 
@@ -135,11 +137,14 @@ export const useRuntimeEffects = ({
 
   useEffect(() => {
     if (!notificationsEnabled || !reminderNotifications) return;
-    if (!("Notification" in window) || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
+    if (!supportsPageNotifications() || Notification.permission !== "granted") return;
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible" || Notification.permission !== "granted") return;
-      navigator.serviceWorker.controller?.postMessage({ type: SW_SPIN_REMINDER_MESSAGE });
+      try {
+        const accepted = acceptedNotificationPrefs(localStorage, i18n.language ?? "en", true);
+        if (accepted.enabled && accepted.reminders) navigator.serviceWorker.controller?.postMessage({ type: SW_SPIN_REMINDER_MESSAGE });
+      } catch { /* no accepted preference, no reminder */ }
     }, Math.max(15, reminderIntervalMinutes) * 60 * 1000);
 
     return () => {

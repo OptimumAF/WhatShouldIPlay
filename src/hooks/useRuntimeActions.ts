@@ -1,4 +1,5 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
+import { supportsPageNotifications } from "../lib/pwa";
 
 interface UseRuntimeActionsInput {
   installPrompt: {
@@ -24,6 +25,7 @@ export const useRuntimeActions = ({
   setNotificationStatus,
   t,
 }: UseRuntimeActionsInput) => {
+  const notificationPermissionRequest = useRef(0);
   const handleInstall = useCallback(async () => {
     if (!installPrompt) return;
     await installPrompt.prompt();
@@ -56,13 +58,14 @@ export const useRuntimeActions = ({
 
   const setNotificationsEnabledWithPermission = useCallback(
     async (enabled: boolean) => {
+      const request = ++notificationPermissionRequest.current;
       if (!enabled) {
         setNotificationsEnabled(false);
         setNotificationStatus(t("notificationsDisabledStatus"));
         return;
       }
 
-      if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+      if (!supportsPageNotifications()) {
         setNotificationsEnabled(false);
         setNotificationStatus(t("notificationsUnsupportedStatus"));
         return;
@@ -82,7 +85,9 @@ export const useRuntimeActions = ({
       let permission: NotificationPermission;
       try {
         permission = await Notification.requestPermission();
+        if (request !== notificationPermissionRequest.current) return;
       } catch {
+        if (request !== notificationPermissionRequest.current) return;
         setNotificationsEnabled(false);
         setNotificationStatus(t("notificationsUnsupportedStatus"));
         return;

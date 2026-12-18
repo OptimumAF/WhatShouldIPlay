@@ -41,3 +41,49 @@ test("notification permission is explicit, denial is recoverable, and revocation
   await expect(enabled).not.toBeChecked();
   await expect(page.getByText("Notification permission was denied.")).toBeVisible();
 });
+
+
+test("unsupported notification interfaces are reported without prompting or enabling alerts", async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, "Notification", { configurable: true, value: undefined }); });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Notifications" }).click();
+  const enabled = page.getByRole("checkbox", { name: /^Notifications enabled/ });
+  await enabled.click();
+  await expect(enabled).not.toBeChecked();
+  await expect(page.getByText(/Notifications are not supported/i)).toBeVisible();
+});
+
+
+test("an old tab cannot re-enable worker preferences after another tab disables them", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "Cache and worker lifecycle assertion uses Chromium.");
+  await context.addInitScript(() => {
+    localStorage.setItem("pickagame.onboarding.v1", "true");
+    Object.defineProperty(Notification, "permission", { configurable: true, get: () => "granted" });
+  });
+  await page.goto("/");
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Notifications" }).click();
+  const isEnabled = () => page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    const cache = await caches.open(`pickagame:${encodeURIComponent(registration.scope)}:meta-v2`);
+    const saved = await cache.match(new URL("__meta/notification-prefs", registration.scope).href);
+    return saved ? (await saved.json()).enabled : false;
+  });
+  const enabled = page.getByRole("checkbox", { name: /^Notifications enabled/ });
+  await enabled.check();
+  await expect.poll(isEnabled).toBe(true);
+  const second = await context.newPage();
+  await second.goto("/");
+  await second.getByRole("tab", { name: "Settings" }).click();
+  await second.getByRole("tab", { name: "Notifications" }).click();
+  await expect(second.getByRole("checkbox", { name: /^Notifications enabled/ })).toBeChecked();
+  await enabled.uncheck();
+  await expect.poll(isEnabled).toBe(false);
+  await second.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event("controllerchange")));
+  await second.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
+  expect(await isEnabled()).toBe(false);
+  await second.close();
+});

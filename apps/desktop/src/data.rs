@@ -412,20 +412,86 @@ struct SteamOwnedGame {
     playtime_forever: Option<u64>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SteamFetchError {
+    Initialization,
+    Authentication,
+    AccessDenied,
+    RateLimited,
+    ServiceUnavailable,
+    UnexpectedStatus,
+    Timeout,
+    Network,
+    Interrupted,
+    Oversized,
+    InvalidUtf8,
+    InvalidResponse(String),
+}
+
+impl std::fmt::Display for SteamFetchError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            Self::Initialization => "Could not start the Steam request.",
+            Self::Authentication => "Steam authentication failed. Check the API key.",
+            Self::AccessDenied => {
+                "Steam denied library access. Check profile visibility and permissions."
+            }
+            Self::RateLimited => "Steam rate limited the request; retry later.",
+            Self::ServiceUnavailable => "Steam service unavailable; retry later.",
+            Self::UnexpectedStatus => "Steam returned an unsuccessful response.",
+            Self::Timeout => "Steam request timed out. Retry when the service is available.",
+            Self::Network => "Steam network request failed. Check your connection.",
+            Self::Interrupted => "Steam response interrupted.",
+            Self::Oversized => "Steam response exceeds 10 MiB.",
+            Self::InvalidUtf8 => "Steam returned invalid UTF-8.",
+            Self::InvalidResponse(message) => message.as_str(),
+        };
+        formatter.write_str(message)
+    }
+}
+
+type SteamResult<T> = std::result::Result<T, SteamFetchError>;
+
+fn steam_request_builder(timeout: Duration) -> reqwest::ClientBuilder {
+    Client::builder()
+        .user_agent(USER_AGENT)
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .connect_timeout(Duration::from_secs(8).min(timeout))
+        .timeout(timeout)
+}
+
 pub(crate) async fn fetch_steam_owned_games(
     api_key: &str,
     steam_id: &str,
-) -> Result<crate::steam_import::SteamPreview> {
-    let client = Client::builder()
-        .user_agent(USER_AGENT)
-        .timeout(Duration::from_secs(20))
+) -> SteamResult<crate::steam_import::SteamPreview> {
+    let client = steam_request_builder(Duration::from_secs(20))
+        .https_only(true)
         .build()
-        .map_err(|_| anyhow!("Could not start the Steam request."))?;
-    // Keep the key and account ID in request parameters. Report bounded,
-    // credential-free error messages rather than URLs emitted by transport errors.
-    let mut url =
-        reqwest::Url::parse("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/")
-            .expect("fixed Steam endpoint");
+        .map_err(|_| SteamFetchError::Initialization)?;
+    let url = reqwest::Url::parse("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/")
+        .expect("fixed Steam endpoint");
+    request_steam_owned_games(
+        &client,
+        url,
+        api_key,
+        steam_id,
+        crate::steam_import::MAX_STEAM_BYTES,
+    )
+    .await
+}
+
+// The production caller supplies a fixed HTTPS endpoint, a bounded client and
+// a 10 MiB limit. Fixture tests supply an isolated loopback server instead.
+async fn request_steam_owned_games(
+    client: &Client,
+    mut url: reqwest::Url,
+    api_key: &str,
+    steam_id: &str,
+    limit: usize,
+) -> SteamResult<crate::steam_import::SteamPreview> {
+    // Only fixed diagnostic messages are returned. Transport errors may hold
+    // the credential-bearing URL, and response bodies may echo credentials.
     url.query_pairs_mut().extend_pairs([
         ("key", api_key),
         ("steamid", steam_id),
@@ -433,30 +499,53 @@ pub(crate) async fn fetch_steam_owned_games(
         ("include_played_free_games", "1"),
         ("format", "json"),
     ]);
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|_| anyhow!("Steam network request failed or timed out."))?;
+    let mut response = client.get(url).send().await.map_err(|error| {
+        if error.is_timeout() {
+            SteamFetchError::Timeout
+        } else {
+            SteamFetchError::Network
+        }
+    })?;
     match response.status().as_u16() {
-        401 | 403 => return Err(anyhow!("Steam authentication or library access failed.")),
-        429 => return Err(anyhow!("Steam rate limited the request; retry later.")),
+        401 => return Err(SteamFetchError::Authentication),
+        403 => return Err(SteamFetchError::AccessDenied),
+        429 => return Err(SteamFetchError::RateLimited),
+        500..=599 => return Err(SteamFetchError::ServiceUnavailable),
         200 => {}
-        _ => return Err(anyhow!("Steam returned an unsuccessful response.")),
+        _ => return Err(SteamFetchError::UnexpectedStatus),
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Err(SteamFetchError::Oversized);
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| anyhow!("Steam response interrupted."))?
-    {
-        if bytes.len() + chunk.len() > crate::steam_import::MAX_STEAM_BYTES {
-            return Err(anyhow!("Steam response exceeds 10 MiB."));
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        if error.is_timeout() {
+            SteamFetchError::Timeout
+        } else {
+            SteamFetchError::Interrupted
+        }
+    })? {
+        if chunk.len() > limit.saturating_sub(bytes.len()) {
+            return Err(SteamFetchError::Oversized);
         }
         bytes.extend_from_slice(&chunk);
     }
-    let text = String::from_utf8(bytes).map_err(|_| anyhow!("Steam returned invalid UTF-8."))?;
-    crate::steam_import::parse_steam_file(&text).map_err(|error| anyhow!(error))
+    let text = String::from_utf8(bytes).map_err(|_| SteamFetchError::InvalidUtf8)?;
+    let preview = crate::steam_import::parse_steam_api_response(&text)
+        .map_err(SteamFetchError::InvalidResponse)?;
+    let key = api_key.to_ascii_lowercase();
+    if preview.games.iter().any(|game| {
+        (!key.is_empty() && game.name.to_ascii_lowercase().contains(&key))
+            || (!steam_id.is_empty() && game.name.contains(steam_id))
+    }) {
+        return Err(SteamFetchError::InvalidResponse(
+            "Steam response contained credential text.".into(),
+        ));
+    }
+    Ok(preview)
 }
 
 #[cfg(test)]
@@ -489,6 +578,358 @@ fn steam_app_id_from_href(href: &str) -> Option<u64> {
         .take_while(|character| character.is_ascii_digit())
         .collect::<String>();
     digits.parse::<u64>().ok().filter(|id| *id > 0)
+}
+
+#[cfg(test)]
+mod steam_http_tests {
+    use super::*;
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        thread,
+    };
+
+    const KEY: &str = "synthetic-key-never-used";
+    const ACCOUNT: &str = "synthetic-account-never-used";
+
+    fn client(timeout: Duration) -> Client {
+        steam_request_builder(timeout).no_proxy().build().unwrap()
+    }
+
+    fn fixture(
+        headers: String,
+        body: Vec<u8>,
+        header_delay: Duration,
+        body_delay: Duration,
+    ) -> (reqwest::Url, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let worker = thread::spawn(move || {
+            let deadline = std::time::Instant::now() + Duration::from_secs(3);
+            let mut socket = loop {
+                match listener.accept() {
+                    Ok((socket, _)) => break socket,
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::WouldBlock
+                            && std::time::Instant::now() < deadline =>
+                    {
+                        thread::sleep(Duration::from_millis(5))
+                    }
+                    Err(_) => return,
+                }
+            };
+            socket.set_nonblocking(false).unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut input = BufReader::new(&mut socket);
+            // Discard the synthetic query and headers. Never log credentials.
+            let mut bytes = 0;
+            loop {
+                let mut line = Vec::new();
+                let count = input.read_until(b'\n', &mut line).unwrap_or_default();
+                bytes += count;
+                if count == 0 || line == b"\r\n" || bytes > 16384 {
+                    break;
+                }
+            }
+            drop(input);
+            thread::sleep(header_delay);
+            if socket.write_all(headers.as_bytes()).is_ok() {
+                thread::sleep(body_delay);
+                let _ = socket.write_all(&body);
+            }
+        });
+        (
+            reqwest::Url::parse(&format!("http://{address}/owned-games")).unwrap(),
+            worker,
+        )
+    }
+
+    fn fixed(
+        status: &str,
+        body: &[u8],
+        delay: Duration,
+        timeout: Duration,
+        limit: usize,
+    ) -> SteamResult<crate::steam_import::SteamPreview> {
+        let headers=format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len());
+        run(
+            headers,
+            body.to_vec(),
+            delay,
+            Duration::ZERO,
+            timeout,
+            limit,
+        )
+    }
+
+    fn run(
+        headers: String,
+        body: Vec<u8>,
+        header_delay: Duration,
+        body_delay: Duration,
+        timeout: Duration,
+        limit: usize,
+    ) -> SteamResult<crate::steam_import::SteamPreview> {
+        let (url, worker) = fixture(headers, body, header_delay, body_delay);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(request_steam_owned_games(
+            &client(timeout),
+            url,
+            KEY,
+            ACCOUNT,
+            limit,
+        ));
+        worker.join().unwrap();
+        result
+    }
+
+    fn assert_error(
+        result: SteamResult<crate::steam_import::SteamPreview>,
+        expected: SteamFetchError,
+    ) {
+        let error = result.unwrap_err();
+        assert_eq!(error, expected);
+        assert!(!error.to_string().contains(KEY) && !error.to_string().contains(ACCOUNT));
+        assert!(!format!("{error:?}").contains(KEY) && !format!("{error:?}").contains(ACCOUNT));
+    }
+
+    #[test]
+    fn http_statuses_are_distinct_and_never_echo_response_bodies() {
+        for (status, expected) in [
+            ("401 Unauthorized", SteamFetchError::Authentication),
+            ("403 Forbidden", SteamFetchError::AccessDenied),
+            ("429 Too Many Requests", SteamFetchError::RateLimited),
+            (
+                "500 Internal Server Error",
+                SteamFetchError::ServiceUnavailable,
+            ),
+            (
+                "503 Service Unavailable",
+                SteamFetchError::ServiceUnavailable,
+            ),
+            ("302 Found", SteamFetchError::UnexpectedStatus),
+        ] {
+            assert_error(
+                fixed(
+                    status,
+                    KEY.as_bytes(),
+                    Duration::ZERO,
+                    Duration::from_secs(2),
+                    1024,
+                ),
+                expected,
+            );
+        }
+        assert_error(run("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/blocked-redirect\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),vec![],Duration::ZERO,Duration::ZERO,Duration::from_secs(2),1024),SteamFetchError::UnexpectedStatus);
+    }
+
+    #[test]
+    fn declared_and_streamed_oversize_and_interrupted_body_are_rejected() {
+        assert_error(
+            run(
+                "HTTP/1.1 200 OK\r\nContent-Length: 129\r\nConnection: close\r\n\r\n".into(),
+                vec![],
+                Duration::ZERO,
+                Duration::ZERO,
+                Duration::from_secs(2),
+                128,
+            ),
+            SteamFetchError::Oversized,
+        );
+        assert_error(
+            run(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".into(),
+                b"5\r\nabcde\r\n5\r\nfghij\r\n0\r\n\r\n".to_vec(),
+                Duration::ZERO,
+                Duration::ZERO,
+                Duration::from_secs(2),
+                8,
+            ),
+            SteamFetchError::Oversized,
+        );
+        assert_error(
+            run(
+                "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n".into(),
+                b"bad".to_vec(),
+                Duration::ZERO,
+                Duration::ZERO,
+                Duration::from_secs(2),
+                1024,
+            ),
+            SteamFetchError::Interrupted,
+        );
+        assert_error(
+            run(
+                String::new(),
+                Vec::new(),
+                Duration::ZERO,
+                Duration::ZERO,
+                Duration::from_secs(2),
+                1024,
+            ),
+            SteamFetchError::Network,
+        );
+    }
+
+    #[test]
+    fn header_and_body_timeout_are_bounded_and_retry_can_succeed() {
+        let body = b"{\"response\":{\"game_count\":0}}";
+        let timeout = Duration::from_millis(80);
+        let delay = Duration::from_millis(250);
+        assert_error(
+            fixed("200 OK", body, delay, timeout, 1024),
+            SteamFetchError::Timeout,
+        );
+        let headers = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        assert_error(
+            run(headers, body.to_vec(), Duration::ZERO, delay, timeout, 1024),
+            SteamFetchError::Timeout,
+        );
+        let preview = fixed("200 OK", body, Duration::ZERO, Duration::from_secs(2), 1024).unwrap();
+        assert!(preview.games.is_empty());
+    }
+
+    #[test]
+    fn api_requires_owned_games_json_and_protects_credential_text() {
+        let good=br#"{"response":{"game_count":2,"games":[{"appid":101,"name":"Synthetic Echo"},{"appid":102,"name":"Synthetic Echo"}]}}"#;
+        let preview = fixed("200 OK", good, Duration::ZERO, Duration::from_secs(2), 2048).unwrap();
+        assert_eq!(
+            preview
+                .games
+                .iter()
+                .filter_map(|game| game.app_id)
+                .collect::<Vec<_>>(),
+            [101, 102]
+        );
+        for (body, expected) in [
+            (
+                br#"{"response":{}}"#.as_slice(),
+                "Library is private, hidden, or missing games.",
+            ),
+            (
+                br#"{"response":{"games":[]}}"#.as_slice(),
+                "Steam response omitted the game count.",
+            ),
+            (
+                br#"{"response":{"game_count":0,"games":null}}"#.as_slice(),
+                "Steam games list is malformed.",
+            ),
+            (
+                br#"{"response":{"game_count":1,"games":[]}}"#.as_slice(),
+                "Game count does not match the Steam rows.",
+            ),
+            (
+                b"appid,name\n101,Synthetic".as_slice(),
+                "Invalid Steam JSON.",
+            ),
+            (
+                br#"{"version":2,"steamImport":{"steamImportGames":[]}}"#.as_slice(),
+                "GetOwnedGames response missing.",
+            ),
+            (KEY.as_bytes(), "Invalid Steam JSON."),
+        ] {
+            assert_error(
+                fixed("200 OK", body, Duration::ZERO, Duration::from_secs(2), 2048),
+                SteamFetchError::InvalidResponse(expected.into()),
+            );
+        }
+        assert_error(
+            fixed(
+                "200 OK",
+                &[0xff, 0xfe],
+                Duration::ZERO,
+                Duration::from_secs(2),
+                2048,
+            ),
+            SteamFetchError::InvalidUtf8,
+        );
+        let credential_echo = format!(
+            r#"{{"response":{{"game_count":1,"games":[{{"appid":101,"name":"{KEY}"}}]}}}}"#
+        );
+        assert_error(
+            fixed(
+                "200 OK",
+                credential_echo.as_bytes(),
+                Duration::ZERO,
+                Duration::from_secs(2),
+                2048,
+            ),
+            SteamFetchError::InvalidResponse("Steam response contained credential text.".into()),
+        );
+    }
+
+    #[test]
+    fn canceled_slow_response_cannot_complete_newer_request_generation() {
+        use crate::steam_import::RequestGeneration;
+        fn payload(id: u32) -> Vec<u8> {
+            format!(r#"{{"response":{{"game_count":1,"games":[{{"appid":{id},"name":"Synthetic title"}}]}}}}"#).into_bytes()
+        }
+        fn headers(body: &[u8]) -> String {
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+        }
+        let old_body = payload(101);
+        let new_body = payload(202);
+        let (old_url, old_worker) = fixture(
+            headers(&old_body),
+            old_body,
+            Duration::from_millis(250),
+            Duration::ZERO,
+        );
+        let (new_url, new_worker) =
+            fixture(headers(&new_body), new_body, Duration::ZERO, Duration::ZERO);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async move {
+            let mut requests = RequestGeneration::default();
+            let old_ticket = requests.begin().unwrap();
+            let old = tokio::spawn(async move {
+                request_steam_owned_games(
+                    &client(Duration::from_secs(2)),
+                    old_url,
+                    KEY,
+                    ACCOUNT,
+                    2048,
+                )
+                .await
+            });
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            assert!(requests.cancel());
+            let new_ticket = requests.begin().unwrap();
+            let fresh = request_steam_owned_games(
+                &client(Duration::from_secs(2)),
+                new_url,
+                KEY,
+                ACCOUNT,
+                2048,
+            )
+            .await
+            .unwrap();
+            assert_eq!(fresh.games[0].app_id, Some(202));
+            assert!(requests.complete(new_ticket));
+            let late = old.await.unwrap().unwrap();
+            assert_eq!(late.games[0].app_id, Some(101));
+            assert!(
+                !requests.complete(old_ticket),
+                "canceled response must not become the current preview"
+            );
+        });
+        old_worker.join().unwrap();
+        new_worker.join().unwrap();
+    }
 }
 
 #[cfg(test)]

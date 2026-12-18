@@ -624,7 +624,7 @@ pub(crate) fn render_settings_sidebar(
                     }
                     {crate::scan::render_scan_controls(lang, scan, scanned_games)}
                     if let Some(error) = manual_storage_error() {
-                        p { role: "alert", "{error}" }
+                        p { role: "alert", "{crate::localization::storage_notice(lang,&error)}" }
                     }
                     p { class: "muted", "{tr(lang, \"Scan results are local candidates, not verified installations or proof of ownership.\", \"Los resultados del escaneo son posibles juegos locales, no instalaciones verificadas ni prueba de propiedad.\")}" }
                 }

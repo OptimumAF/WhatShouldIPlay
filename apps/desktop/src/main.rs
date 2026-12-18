@@ -807,7 +807,7 @@ fn App() -> Element {
 
             if let Some(error) = storage_error() {
                 section { class: "panel", role: "alert",
-                    p { "{error}" }
+                    p { "{localization::storage_notice(lang,&error)}" }
                     if storage_blocked() {
                         button {
                             onclick: move |_| {

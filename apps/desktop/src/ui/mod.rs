@@ -603,7 +603,7 @@ pub(crate) fn render_wheel_panel(
                 }
             }
             if let Some(error) = local_storage_error() {
-                p { role: "alert", "{error}" }
+                p { role: "alert", "{crate::localization::storage_notice(lang,&error)}" }
             }
             if !winner().is_empty() && result_dismissed(){
                 button{class:"ghost",onclick:move |_|result_dismissed.set(false),{tr(lang,"Show last result","Mostrar último resultado")}}

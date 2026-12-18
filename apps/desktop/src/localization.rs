@@ -123,6 +123,39 @@ pub(crate) fn source_status(lang: UiLang, state: &str) -> &'static str {
     }
 }
 
+pub(crate) fn storage_notice(lang: UiLang, notice: &str) -> String {
+    if matches!(lang, UiLang::En) {
+        return notice.to_string();
+    }
+    let message = if notice.starts_with("Desktop state could not be loaded") {
+        if notice.contains("prior saved copy") {
+            "No se pudo cargar el estado. La copia anterior está abierta en memoria. Confirma la recuperación para guardar los cambios y conservar el archivo dañado."
+        } else {
+            "No se pudo cargar el estado. El archivo original se conservó."
+        }
+    } else if notice.starts_with("Desktop state could not be saved") {
+        "No se pudo guardar el estado. Los cambios siguen disponibles durante esta sesión."
+    } else if notice.starts_with("Recovery failed") {
+        "Falló la recuperación. Los datos originales se conservaron."
+    } else if notice.starts_with("Manual rename was not applied") {
+        "No se pudo cambiar el nombre del juego manual."
+    } else if notice.starts_with("Manual status could not be saved") {
+        "No se pudo guardar el estado del juego manual. Se conservó su estado anterior."
+    } else {
+        "No se pudo actualizar el espacio local."
+    };
+    let code = notice
+        .split_once("(os error ")
+        .and_then(|(_, remaining)| remaining.split_once(')'))
+        .map(|(code, _)| code)
+        .filter(|code| code.bytes().all(|byte| byte.is_ascii_digit()));
+    if let Some(code) = code {
+        format!("{message} Código del sistema: {code}.")
+    } else {
+        message.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

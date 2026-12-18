@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
@@ -24,6 +24,7 @@ use crate::{
 const MAX_ROOTS: usize = 32;
 const MAX_ENTRIES: usize = 4096;
 const MAX_MANIFEST_BYTES: u64 = 512 * 1024;
+const REVIEW_PAGE_SIZE: usize = 100;
 
 #[derive(Clone, Copy, Debug)]
 enum RootKind {
@@ -158,13 +159,52 @@ struct ScanReport {
     limited: bool,
 }
 
+#[derive(Clone, Copy, Default)]
+enum ScanMessage {
+    #[default]
+    Idle,
+    InvalidRoot(&'static str),
+    WorkerFailed,
+    Canceled,
+    Reviewing,
+    Progress {
+        roots: usize,
+        entries: usize,
+    },
+    Interrupted,
+    Applied,
+}
+
+impl ScanMessage {
+    fn label(self, lang: UiLang) -> String {
+        match self {
+            Self::Idle => String::new(),
+            Self::InvalidRoot(error) => match error {
+                "Use kind|absolute path on each line." => tr(lang,error,"Usa tipo|ruta absoluta en cada línea.").into(),
+                "Unknown scan root kind." => tr(lang,error,"Tipo de carpeta desconocido.").into(),
+                "Scan roots must be specific absolute folders without parent traversal." => tr(lang,error,"Las carpetas deben ser específicas y absolutas, sin recorridos a carpetas superiores.").into(),
+                "Too many scan roots (maximum 32)." => tr(lang,error,"Demasiadas carpetas (máximo 32).").into(),
+                "Choose at least one scan root." => tr(lang,error,"Elige al menos una carpeta.").into(),
+                _ => tr(lang,"Invalid scan roots.","Carpetas inválidas.").into(),
+            },
+            Self::WorkerFailed => tr(lang,"Unable to start scan worker.","No se pudo iniciar el escaneo.").into(),
+            Self::Canceled => tr(lang,"Scan canceled. The existing library is unchanged.","Escaneo cancelado. La biblioteca existente no cambió.").into(),
+            Self::Reviewing => tr(lang,"Review the results before applying.","Revisa los resultados antes de aplicarlos.").into(),
+            Self::Progress { roots,entries } => format!("{} {} · {} {}",roots,tr(lang,"roots checked","carpetas comprobadas"),entries,tr(lang,"entries visited","entradas visitadas")),
+            Self::Interrupted => tr(lang,"Scan interrupted. The existing library is unchanged.","Escaneo interrumpido. La biblioteca existente no cambió.").into(),
+            Self::Applied => tr(lang,"Reviewed candidates applied.","Candidatos revisados aplicados.").into(),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ScanState {
     pub(crate) roots: Signal<String>,
     active: Signal<Option<Arc<Progress>>>,
     report: Signal<Option<ScanReport>>,
-    checked: Signal<Vec<String>>,
-    message: Signal<String>,
+    checked: Signal<BTreeSet<String>>,
+    page: Signal<usize>,
+    message: Signal<ScanMessage>,
 }
 
 pub(crate) fn use_scan_state(initial_roots: String) -> ScanState {
@@ -172,8 +212,9 @@ pub(crate) fn use_scan_state(initial_roots: String) -> ScanState {
         roots: use_signal(|| initial_roots),
         active: use_signal(|| None),
         report: use_signal(|| None),
-        checked: use_signal(Vec::new),
-        message: use_signal(String::new),
+        checked: use_signal(BTreeSet::new),
+        page: use_signal(|| 0),
+        message: use_signal(ScanMessage::default),
     }
 }
 
@@ -432,14 +473,15 @@ fn start_scan(mut state: ScanState) {
     let roots = match parse_roots(&(state.roots)()) {
         Ok(roots) => roots,
         Err(error) => {
-            state.message.set(error.into());
+            state.message.set(ScanMessage::InvalidRoot(error));
             return;
         }
     };
     let progress = Arc::new(Progress::default());
     state.active.set(Some(progress.clone()));
     state.report.set(None);
-    state.checked.set(Vec::new());
+    state.checked.set(BTreeSet::new());
+    state.page.set(0);
     let (sender, receiver) = mpsc::sync_channel(1);
     let worker_progress = progress.clone();
     if thread::Builder::new()
@@ -451,7 +493,7 @@ fn start_scan(mut state: ScanState) {
         .is_err()
     {
         state.active.set(None);
-        state.message.set("Unable to start scan worker.".into());
+        state.message.set(ScanMessage::WorkerFailed);
         return;
     }
     spawn(async move {
@@ -460,9 +502,7 @@ fn start_scan(mut state: ScanState) {
                 Ok(report) => {
                     state.active.set(None);
                     if progress.canceled.load(Ordering::Relaxed) {
-                        state
-                            .message
-                            .set("Scan canceled. The existing library is unchanged.".into());
+                        state.message.set(ScanMessage::Canceled);
                     } else {
                         state.checked.set(
                             report
@@ -478,25 +518,20 @@ fn start_scan(mut state: ScanState) {
                                 .collect(),
                         );
                         state.report.set(Some(report));
-                        state
-                            .message
-                            .set("Review the results before applying.".into());
+                        state.message.set(ScanMessage::Reviewing);
                     }
                     break;
                 }
                 Err(mpsc::TryRecvError::Empty) => {
-                    state.message.set(format!(
-                        "{} roots checked, {} entries visited.",
-                        progress.roots_finished.load(Ordering::Relaxed),
-                        progress.visited.load(Ordering::Relaxed)
-                    ));
+                    state.message.set(ScanMessage::Progress {
+                        roots: progress.roots_finished.load(Ordering::Relaxed),
+                        entries: progress.visited.load(Ordering::Relaxed),
+                    });
                     tokio::time::sleep(Duration::from_millis(80)).await;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     state.active.set(None);
-                    state
-                        .message
-                        .set("Scan interrupted. The existing library is unchanged.".into());
+                    state.message.set(ScanMessage::Interrupted);
                     break;
                 }
             }
@@ -513,7 +548,12 @@ pub(crate) fn render_scan_controls(
     let scanning = active.is_some();
     let report = (state.report)();
     let roots_text = (state.roots)();
-    let message = (state.message)();
+    let message = (state.message)().label(lang);
+    let page_count = report.as_ref().map_or(1, |report| {
+        report.candidates.len().div_ceil(REVIEW_PAGE_SIZE).max(1)
+    });
+    let page = (state.page)().min(page_count - 1);
+    let selected_count = (state.checked)().len();
     rsx! {
         section { class: "panel",
             h2 { {tr(lang, "Local scan", "Escaneo local")} }
@@ -553,7 +593,7 @@ pub(crate) fn render_scan_controls(
                 }
                 p { {tr(lang, "Review each candidate. A missing or unchecked installation requires confirmation; launcher and ownership verification are unavailable.", "Revisa cada candidato. Una instalación ausente o sin comprobar requiere confirmación; la propiedad no se verifica.")} }
                 div { class: "scan-review",
-                    for candidate in report.candidates.iter().cloned() {
+                    for candidate in report.candidates.iter().skip(page * REVIEW_PAGE_SIZE).take(REVIEW_PAGE_SIZE).cloned() {
                         {
                             let id = candidate.stable_id.unwrap_or_default();
                             let checked = (state.checked)().contains(&id);
@@ -564,8 +604,7 @@ pub(crate) fn render_scan_controls(
                                         checked,
                                         onchange: move |event| {
                                             let mut checked = (state.checked)();
-                                            checked.retain(|value| value != &id);
-                                            if event.checked() { checked.push(id.clone()); }
+                                            if event.checked() { checked.insert(id.clone()); } else { checked.remove(&id); }
                                             state.checked.set(checked);
                                         }
                                     }
@@ -582,13 +621,21 @@ pub(crate) fn render_scan_controls(
                         }
                     }
                 }
+                if page_count>1 {
+                    div {class:"button-row",
+                        button {class:"ghost",disabled:page==0,onclick:move |_|state.page.set(page.saturating_sub(1)),{tr(lang,"Previous review page","Página anterior de revisión")}}
+                        span { {format!("{} {} / {}",tr(lang,"Page","Página"),page+1,page_count)} }
+                        button {class:"ghost",disabled:page+1>=page_count,onclick:move |_|state.page.set(page+1),{tr(lang,"Next review page","Página siguiente de revisión")}}
+                    }
+                }
+                p {class:"muted", {format!("{} {}. {}", selected_count,tr(lang,"selected across all pages","seleccionados en todas las páginas"),tr(lang,"Manifest and directory matches are preselected; weak candidates need your confirmation.","Los manifiestos con carpetas están preseleccionados; los candidatos débiles requieren confirmación."))} }
                 button {
                     onclick: move |_| {
                         let checked = (state.checked)();
                         let selected: Vec<_> = report.candidates.iter().filter(|candidate| candidate.stable_id.as_ref().is_some_and(|id| checked.contains(id))).cloned().collect();
                         scanned_games.set(selected);
                         state.report.set(None);
-                        state.message.set(tr(lang, "Reviewed candidates applied.", "Candidatos revisados aplicados.").into());
+                        state.message.set(ScanMessage::Applied);
                     },
                     {tr(lang, "Apply selected candidates", "Aplicar candidatos seleccionados")}
                 }

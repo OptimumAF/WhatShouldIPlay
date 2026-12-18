@@ -143,6 +143,16 @@ jobs:
           bash -n scripts/test-native-linux.sh
           bash scripts/test-native-linux.sh apps/desktop/target/release/pick-a-game-desktop apps/desktop/target/native-gui
 
+      - name: Hear the native pick and exact odds with Orca
+        if: matrix.platform == 'linux'
+        timeout-minutes: 5
+        env:
+          WSIP_ORCA_NATIVE: apps/desktop/target/release/pick-a-game-desktop
+        run: |
+          sudo apt-get install -y --no-install-recommends orca python3-speechd xdotool speech-dispatcher speech-dispatcher-espeak-ng pulseaudio pulseaudio-utils
+          bash -n scripts/orca-run.sh
+          bash scripts/orca-run.sh apps/desktop/target/native-gui/run.orca
+
       - name: Retain Linux native test evidence
         if: always() && matrix.platform == 'linux' && steps.linux-gui-smoke.outcome != 'skipped'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

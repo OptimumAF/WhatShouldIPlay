@@ -371,6 +371,49 @@ def receipt_tree(atspi, proc, directory, phase):
                     proc=proc)
 
 
+def read_speech(debug_file, offset):
+    """Accept only complete speech-output records, never accessible-tree debug text."""
+    with debug_file.open("rb") as handle:
+        handle.seek(offset)
+        lines = handle.read().decode("utf-8", errors="replace").split("\n")[:-1]
+    pattern = re.compile(r"^\d\d:\d\d:\d\d\.\d+ - SPEECH DISPATCHER: Speaking '(.*)' as string\r?$")
+    return [m.group(1) for line in lines if (m := pattern.match(line))]
+
+
+def check_speech(debug_file, offset, phase, step, patterns):
+    deadline = time.monotonic() + 10
+    while True:
+        utterances = read_speech(debug_file, offset)
+        transcript = " ".join(utterances)
+        if all(re.search(pattern, transcript, re.I) for pattern in patterns):
+            phase[step] = utterances
+            print(f"PASS desktop Orca {step}: {utterances}")
+            return
+        if time.monotonic() >= deadline:
+            phase[step] = utterances
+            raise SmokeFailure(f"Missing desktop Orca speech at {step}: {utterances}")
+        time.sleep(0.25)
+
+
+def keyboard_pick(atspi, window, button, debug_file, phase):
+    # Orca and the test app share a fresh virtual display. Refuse input
+    # unless the active top-level window belongs to our spawned process.
+    require(command(["wmctrl", "-ia", window]).returncode == 0, "Could not activate the test window")
+    active = command(["xdotool", "getactivewindow"])
+    require(active.stdout.strip() == str(int(window, 16)), "Unexpected active test window")
+    offset = debug_file.stat().st_size
+    component = button.get_component_iface()
+    require(component and atspi.Component.grab_focus(component), "Cannot focus the accessible pick button")
+    check_speech(debug_file, offset, phase, "focusSpeech", [r"\bInstant pick\b", r"\bbutton\b"])
+    require(button.get_state_set().contains(atspi.StateType.FOCUSED), "Pick button lost focus")
+    offset = debug_file.stat().st_size
+    require(command(["xdotool", "getactivewindow"]).stdout.strip() == str(int(window, 16)),
+            "Active test window changed")
+    require(command(["xdotool", "key", "Return"]).returncode == 0, "Could not activate the focused pick")
+    phase["action"] = "AT-SPI focus, keyboard Return"
+    return offset
+
+
 def activate_pick(atspi, button):
     states = button.get_state_set()
     observed = state_names(states)
@@ -443,9 +486,14 @@ def main():
             atspi = initialize_accessibility()
         except (ImportError, subprocess.TimeoutExpired) as error:
             raise Unavailable("AT-SPI runtime could not initialize") from error
-        with (directory / "openbox.log").open("w", encoding="utf-8") as log:
-            manager = subprocess.Popen(["openbox", "--sm-disable"], cwd=directory,
-                                       stdout=log, stderr=subprocess.STDOUT)
+        speech_log = None
+        if os.environ.get("WSIP_ORCA_NATIVE") and os.environ.get("WSIP_ORCA_SESSION") == "1":
+            speech_log = directory / "orca-debug.log"
+            require(speech_log.is_file(), "Orca did not start")
+        else:
+            with (directory / "openbox.log").open("w", encoding="utf-8") as log:
+                manager = subprocess.Popen(["openbox", "--sm-disable"], cwd=directory,
+                                           stdout=log, stderr=subprocess.STDOUT)
         wait_for(lambda: "Name: Openbox" in command(["wmctrl", "-m"]).stdout, 8,
                  "Private window manager unavailable", error_type=Unavailable, proc=manager)
         state_path = state_dir / STATE_FILE
@@ -468,8 +516,14 @@ def main():
             current["accessibleHome"] = True
             if phase == "pick":
                 button = exact_named(rows, "Instant pick", role="push button")[0]
-                current["action"] = activate_pick(atspi, button)
+                if speech_log:
+                    offset = keyboard_pick(atspi, window, button, speech_log, current)
+                else:
+                    current["action"] = activate_pick(atspi, button)
                 receipt_tree(atspi, proc, directory, phase)
+                if speech_log:
+                    check_speech(speech_log, offset, current, "receiptSpeech",
+                                 [re.escape(CHOSEN_NAME), r"\bodds\b", r"100(?:[.,]0+)?\s*(?:%|percent)"])
                 saved = verify_persistence(state_path, records)
                 current["persistedReceiptId"] = saved["history"][0]["id"]
                 capture_window(directory, "pick-receipt", window, report)

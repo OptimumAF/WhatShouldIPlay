@@ -88,6 +88,18 @@ for _ in {1..60}; do
 done
 kill -0 "$orca_pid"
 
+if [[ -n ${WSIP_ORCA_NATIVE:-} ]]; then
+    mkdir "$out/state"
+    export WSIP_DATA_DIR="$out/state"
+    export GDK_BACKEND=x11 ACCESSIBILITY_ENABLED=1 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+    export http_proxy=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 all_proxy=http://127.0.0.1:9
+    export HTTP_PROXY="$http_proxy" HTTPS_PROXY="$https_proxy" ALL_PROXY="$all_proxy"
+    export NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1
+    unset WAYLAND_DISPLAY WEBKIT_A11Y_BUS_ADDRESS
+    /usr/bin/python3 -B scripts/test-native-linux.py "$WSIP_ORCA_NATIVE" "$out"
+    exit 0
+fi
+
 node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > "$out/preview.log" 2>&1 &
 children+=("$!")
 for _ in {1..40}; do

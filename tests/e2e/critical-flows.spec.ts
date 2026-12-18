@@ -68,7 +68,7 @@ test("spins and records a winner in history", async ({ page }) => {
   expect(winnerName && winnerName.length > 0).toBeTruthy();
 
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "Journal" }).click();
   const historyItems = page.locator(".history-list li");
   await expect(historyItems.first()).toBeVisible();
   await expect(historyItems.first()).toContainText(winnerName ?? "");
@@ -100,6 +100,6 @@ test("allows adding manual games from the Library tab", async ({ page }) => {
   await manualInput.fill("Dead Cells, Slay the Spire");
   await page.getByRole("button", { name: "Add Games" }).click();
 
-  await page.getByRole("tab", { name: "Play" }).click();
+  await page.getByRole("tab", { name: "Tonight" }).click();
   await expect(page.getByText("5 games in this spin pool")).toBeVisible();
 });

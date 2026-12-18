@@ -13,7 +13,7 @@ test("a fresh profile spins manual games twice and keeps its settings after relo
   await page.getByRole("tab", { name: "Library" }).click();
   await page.locator("#manual-input").fill("Alpha, Beta, Gamma");
   await page.getByRole("button", { name: "Add Games" }).click();
-  await page.getByRole("tab", { name: "Play" }).click();
+  await page.getByRole("tab", { name: "Tonight" }).click();
   await expect(page.locator(".wheel-label span")).toHaveCount(3);
 
   const winners: string[] = [];
@@ -27,7 +27,7 @@ test("a fresh profile spins manual games twice and keeps its settings after relo
     await page.getByRole("button", { name: "Nice" }).click();
   }
   expect(new Set(winners).size).toBe(2);
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li")).toHaveCount(2);
   await expect(page.locator(".history-list li").first()).toContainText(winners[1]);
 

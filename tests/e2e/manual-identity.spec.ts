@@ -59,9 +59,9 @@ test("legacy manual game keeps its identity, history, and played status after re
   await page.reload();
   await page.getByRole("tab", { name: "Library" }).click();
   await expect(page.getByRole("textbox", { name: "Rename New Name" })).toHaveValue("New Name");
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li").first()).toContainText("New Name");
-  await page.getByRole("tab", { name: "Play" }).click();
+  await page.getByRole("tab", { name: "Tonight" }).click();
   await expect(page.getByText(/0 games in this spin pool/)).toBeVisible();
 });
 
@@ -217,7 +217,7 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
   await page.getByRole("tab", { name: "Library" }).click();
   await expect(page.getByRole("textbox", { name: "Rename Cloud Name" })).toHaveValue("Cloud Name");
   await page.reload();
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li").first()).toContainText("Cloud Name");
   const restored = await page.evaluate(() => ({
     records: JSON.parse(localStorage.getItem("pickagame.manual-records.v1") ?? "[]"),

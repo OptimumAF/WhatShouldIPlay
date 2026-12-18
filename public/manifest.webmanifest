@@ -1,12 +1,12 @@
 {
   "name": "WhatShouldIPlay",
-  "short_name": "PickAGame",
-  "description": "Spin a weighted game wheel using SteamCharts, SteamDB, TwitchMetrics, and your own library.",
+  "short_name": "WhatShouldIPlay",
+  "description": "Choose a game for tonight from your collection or discover something new.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f7f3e8",
-  "theme_color": "#10263a",
+  "background_color": "#f4ebdd",
+  "theme_color": "#5a1f2e",
   "icons": [
     {
       "src": "./icons/icon.svg",

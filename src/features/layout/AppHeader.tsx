@@ -36,7 +36,7 @@ export function AppHeader({
   return (
     <header className="hero hero-masthead">
       <div className="hero-topline">
-        <p className="kicker">{t("appName")}</p>
+        <h1 className="wordmark" aria-label="WhatShouldIPlay">What should<br/>I <em>play?</em></h1>
         <div className="hero-utility">
           <label className="lang-picker">
             <span className="sr-only">{t("language.label")}</span>
@@ -68,10 +68,6 @@ export function AppHeader({
       </div>
 
       <div className="hero-main">
-        <div className="hero-copy">
-          <h1>{t("heroTitle")}</h1>
-          <p>{t("heroDescription")}</p>
-        </div>
 
         <div className="hero-actions hero-actions-primary">
           <button

@@ -5,7 +5,7 @@ import { initReactI18next } from "react-i18next";
 const resources = {
   en: {
     translation: {
-      appName: "PickAGame",
+      appName: "WhatShouldIPlay",
       skipToMain: "Skip to main content",
       heroTitle: "Spin For Your Next Game",
       heroDescription:
@@ -26,9 +26,9 @@ const resources = {
         highContrast: "High Contrast",
       },
       tabs: {
-        play: "Play",
+        play: "Tonight",
         library: "Library",
-        history: "History",
+        history: "Journal",
         settings: "Settings",
       },
       quickTour: "Quick Tour",
@@ -365,7 +365,7 @@ const resources = {
   },
   es: {
     translation: {
-      appName: "PickAGame",
+      appName: "WhatShouldIPlay",
       skipToMain: "Saltar al contenido principal",
       heroTitle: "Gira Para Tu Proximo Juego",
       heroDescription:
@@ -386,9 +386,9 @@ const resources = {
         highContrast: "Alto contraste",
       },
       tabs: {
-        play: "Jugar",
+        play: "Esta noche",
         library: "Biblioteca",
-        history: "Historial",
+        history: "Diario",
         settings: "Ajustes",
       },
       quickTour: "Tour rapido",

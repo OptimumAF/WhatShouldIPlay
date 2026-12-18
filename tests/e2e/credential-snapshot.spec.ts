@@ -69,7 +69,7 @@ test("legacy browser storage drops retained credentials but keeps imported games
     );
   }, { steamCanary: STEAM_CANARY, gistCanary: GIST_CANARY });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Spin For Your Next Game" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "WhatShouldIPlay" })).toBeVisible();
 
   const storedSteam = () => page.evaluate(() => localStorage.getItem("pickagame.steam-import.v1"));
   const storedGist = () => page.evaluate(() => localStorage.getItem("pickagame.cloud-sync.v1"));
@@ -176,7 +176,7 @@ test("legacy restore points are scrubbed and Gist upload contains only portable 
     await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "synthetic-gist-id" }) });
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Spin For Your Next Game" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "WhatShouldIPlay" })).toBeVisible();
 
   const storedPoints = () => page.evaluate(() => localStorage.getItem("pickagame.cloud-sync.restore-points.v1"));
   await expect.poll(storedPoints).toContain("Synthetic Game");

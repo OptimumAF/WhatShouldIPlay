@@ -42,8 +42,8 @@ test("the pointer, winner, and history agree across repeated spins", async ({ pa
     const pointerAngle = ((-rotation % 360) + 360) % 360;
     const pointerIndex = Math.floor(pointerAngle / (360 / labels.length));
     expect(labels[pointerIndex]).toBe(winnerName);
-    await page.getByRole("tab", { name: "History" }).click();
+    await page.getByRole("tab", { name: "Journal" }).click();
     await expect(page.locator(".history-list li").first()).toContainText(winnerName ?? "");
-    await page.getByRole("tab", { name: "Play" }).click();
+    await page.getByRole("tab", { name: "Tonight" }).click();
   }
 });

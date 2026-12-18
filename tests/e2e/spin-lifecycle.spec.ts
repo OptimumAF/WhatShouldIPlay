@@ -41,7 +41,7 @@ test("pool changes during a spin do not relabel that spin or its result", async 
   await page.getByRole("tab", { name: "Library" }).click();
   await page.locator("#manual-input").fill("Epsilon");
   await page.getByRole("button", { name: "Add Games" }).click();
-  await page.getByRole("tab", { name: "Play" }).click();
+  await page.getByRole("tab", { name: "Tonight" }).click();
 
   await expect(page.locator(".wheel-label span")).toHaveText(initialLabels);
   await expect(page.locator(".winner.winner-rich")).toBeVisible({ timeout: 10_000 });
@@ -49,7 +49,7 @@ test("pool changes during a spin do not relabel that spin or its result", async 
   expect(await selectedAtPointer(page)).toBe(winner);
   await expect(page.locator(".wheel-label span")).toHaveText(initialLabels);
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li")).toHaveCount(1);
   await expect(page.locator(".history-list li").first()).toContainText(winner ?? "");
 });
@@ -68,7 +68,7 @@ test("child transitions cannot finish a spin, and duplicate completion records o
   await expect(page.locator(".winner.winner-rich")).toBeVisible();
   await page.waitForTimeout(1800);
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li")).toHaveCount(1);
 });
 
@@ -93,7 +93,7 @@ test("synchronous repeat activation selects only once", async ({ page }) => {
   expect(randomCalls).toBe(2);
   await expect(page.locator(".winner.winner-rich")).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li")).toHaveCount(1);
 });
 

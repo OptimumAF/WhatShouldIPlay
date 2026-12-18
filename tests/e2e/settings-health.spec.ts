@@ -30,3 +30,32 @@ test("a recent publication can carry stale observations and retry preserves the 
   await page.keyboard.press("End");
   await expect(page.getByRole("tab", {name:"Notifications"})).toHaveAttribute("aria-selected","true");
 });
+
+test("the mobile workspace opens offline without a bundle request or a lost draft", async ({page, context}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto("/");
+  await page.getByRole("button", {name:"Skip",exact:true}).click();
+  await page.getByRole("tab", {name:"Library"}).click();
+  const draft = page.locator("#manual-input");
+  await draft.fill("Keep this draft");
+  const scripts: string[] = [];
+  page.on("request", request => { if (request.resourceType() === "script") scripts.push(request.url()); });
+  await context.setOffline(true);
+  const settings = page.getByRole("tab", {name:"Settings"});
+  await settings.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("#settings-sources")).toBeVisible();
+  const backdrop = page.locator(".settings-sheet-backdrop");
+  const color = () => backdrop.evaluate(el => getComputedStyle(el).backgroundColor);
+  await page.mouse.move(10, 10);
+  const hover = await color();
+  await page.mouse.move(180, 140);
+  await expect.poll(color).toBe(hover);
+  expect((await dialog.boundingBox())!.height).toBeGreaterThan(700);
+  await dialog.getByRole("tab", {name:"Backup & sync"}).click();
+  await expect(dialog.getByRole("button", {name:"Export JSON backup"})).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
+  await expect(draft).toHaveValue("Keep this draft");
+  expect(scripts).toEqual([]);
+});

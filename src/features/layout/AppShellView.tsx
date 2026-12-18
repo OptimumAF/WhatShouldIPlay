@@ -1,15 +1,12 @@
-import { Suspense, lazy, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import { AppHeader } from "./AppHeader";
 import { UpdateBanners } from "./UpdateBanners";
 import { WorkspaceShell } from "./WorkspaceShell";
 import { OnboardingModal, type OnboardingModalProps } from "./OnboardingModal";
 import { ToastStack } from "./ToastStack";
 import { WinnerModal, type WinnerModalProps } from "../play/WinnerModal";
-import type { SettingsContentProps } from "../settings/SettingsContent";
+import { SettingsContent, type SettingsContentProps } from "../settings/SettingsContent";
 import { MainContentPanels, type MainContentPanelsProps } from "./MainContentPanels";
-
-const LazySettingsContent = lazy(async () => import("../settings/SettingsContent").then((module) => ({ default: module.SettingsContent })));
-
 
 interface ScreenReaderAnnouncement {
   id: string | number;
@@ -81,9 +78,7 @@ export function AppShellView({
         {...workspaceShellProps}
         settingsContent={
           workspaceShellProps.showSettingsPane ? (
-            <Suspense fallback={<div className="panel secondary-panel settings-loading-shell" aria-hidden="true" />}>
-              <LazySettingsContent {...settingsContentProps} />
-            </Suspense>
+            <SettingsContent {...settingsContentProps} />
           ) : null
         }
         mainContent={<MainContentPanels {...mainContentProps} />}

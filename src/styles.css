@@ -1841,7 +1841,15 @@ a { color: var(--brand); text-underline-offset: 3px; }
 .onboarding-card, .winner-popup { box-shadow: var(--foreground); padding: clamp(1rem, 4vw, 2rem); }
 .winner-popup .winner-tag, .onboarding-card .winner-tag, .kicker { color: var(--brand); font-weight: 700; letter-spacing: .15em; }
 .winner-burst, .winner-glow { display: none; }
-.settings-sheet-backdrop { border-radius: 0; box-shadow: none; }
+.layout button.settings-sheet-backdrop:is(:hover,:active), .layout button.settings-sheet-backdrop {
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  background: var(--overlay-scrim);
+}
+@media (max-width: 980px) {
+  #settings-sidebar[role="dialog"] { block-size: min(94dvh, var(--sheet-height, 94dvh)); }
+}
 .settings-section-switcher .settings-section-trigger.is-active { border-bottom: 3px solid var(--brass); }
 @media (max-width: 1120px) {
   .hero-masthead { flex-wrap: wrap; gap: .5rem; padding-block: .6rem; }

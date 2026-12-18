@@ -55,6 +55,7 @@ for (const language of languages) {
             expect(row!.x).toBeGreaterThanOrEqual(0);
             expect(row!.x + row!.width).toBeLessThanOrEqual(size.width + 1);
           }
+          if (screen === "settings") await expect(page.locator("#settings-sources")).toBeVisible();
           await captureQualityPage(page, testInfo, `${variant}-${screen}`);
           if (screen === "library") {
             await page.locator("#catalog-search").scrollIntoViewIfNeeded();

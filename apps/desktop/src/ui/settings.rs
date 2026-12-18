@@ -3,8 +3,8 @@ use dioxus::prelude::*;
 use crate::{
     data::{fetch_online_sources, fetch_steam_owned_games, refresh_scanned_games},
     manual_store::{
-        append_manual_records, manual_record_label, rename_manual_record, save_desktop_state,
-        set_manual_status, ManualStatus,
+        append_manual_records, manual_record_label, rename_manual_record, set_manual_status,
+        ManualStatus,
     },
     on_off_label, tr, DesktopLocalState, GameItem, ManualGameRecord, SpinHistoryItem, UiLang,
 };
@@ -43,7 +43,7 @@ pub(crate) fn render_settings_sidebar(
     played_ids: Signal<Vec<String>>,
     completed_ids: Signal<Vec<String>>,
     mut manual_storage_error: Signal<Option<String>>,
-    manual_storage_blocked: Signal<bool>,
+    _manual_storage_blocked: Signal<bool>,
     mut steam_api_key: Signal<String>,
     mut steam_id: Signal<String>,
     mut steam_import_status: Signal<String>,
@@ -532,23 +532,13 @@ pub(crate) fn render_settings_sidebar(
                     }
                     div { class: "button-row",
                         button {
-                            disabled: manual_storage_blocked(),
+
                             onclick: move |_| {
-                                let mut next = current_local_state(manual_games, spin_history, played_ids, completed_ids);
-                                let merged = append_manual_records(&next.manual_records, &manual_text());
-                                if merged.len() == next.manual_records.len() {
-                                    return;
-                                }
-                                next.manual_records = merged.clone();
-                                match save_desktop_state(&next) {
-                                    Ok(()) => {
-                                        manual_games.set(merged);
-                                        manual_text.set(String::new());
-                                        manual_storage_error.set(None);
-                                    }
-                                    Err(error) => manual_storage_error.set(Some(format!(
-                                        "Manual library could not be saved ({error}). Your input is still in the box."
-                                    ))),
+                                let current = manual_games();
+                                let merged = append_manual_records(&current, &manual_text());
+                                if merged.len() != current.len() {
+                                    manual_games.set(merged);
+                                    manual_text.set(String::new());
                                 }
                             },
                             {tr(lang, "Add Manual Games", "Agregar juegos manuales")}
@@ -604,23 +594,13 @@ pub(crate) fn render_settings_sidebar(
                                     placeholder: "{tr(lang, \"New name\", \"Nuevo nombre\")}",
                                 }
                                 button {
-                                    disabled: manual_storage_blocked(),
+
                                     onclick: move |_| {
-                                        let mut next = current_local_state(manual_games, spin_history, played_ids, completed_ids);
-                                        match rename_manual_record(&next.manual_records, &manual_edit_id(), &manual_edit_text()) {
+                                        match rename_manual_record(&manual_games(), &manual_edit_id(), &manual_edit_text()) {
                                             Ok(renamed) => {
-                                                next.manual_records = renamed.clone();
-                                                match save_desktop_state(&next) {
-                                                Ok(()) => {
-                                                    manual_games.set(renamed);
-                                                    manual_edit_id.set(String::new());
-                                                    manual_edit_text.set(String::new());
-                                                    manual_storage_error.set(None);
-                                                }
-                                                Err(error) => manual_storage_error.set(Some(format!(
-                                                    "Manual rename could not be saved ({error}). Your edit is still in the box."
-                                                ))),
-                                                }
+                                                manual_games.set(renamed);
+                                                manual_edit_id.set(String::new());
+                                                manual_edit_text.set(String::new());
                                             }
                                             Err(error) => manual_storage_error.set(Some(format!(
                                                 "Manual rename was not applied ({error})."
@@ -634,7 +614,6 @@ pub(crate) fn render_settings_sidebar(
                                     onclick: move |_| {
                                         manual_edit_id.set(String::new());
                                         manual_edit_text.set(String::new());
-                                        manual_storage_error.set(None);
                                     },
                                     "{tr(lang, \"Cancel\", \"Cancelar\")}"
                                 }
@@ -643,7 +622,7 @@ pub(crate) fn render_settings_sidebar(
                             div { class: "button-row",
                                 button {
                                     class: "ghost",
-                                    disabled: manual_storage_blocked(),
+
                                     onclick: move |_| apply_manual_status(
                                         manual_games, spin_history, played_ids, completed_ids,
                                         manual_storage_error, &manual_edit_id(), ManualStatus::Played,
@@ -652,7 +631,7 @@ pub(crate) fn render_settings_sidebar(
                                 }
                                 button {
                                     class: "ghost",
-                                    disabled: manual_storage_blocked(),
+
                                     onclick: move |_| apply_manual_status(
                                         manual_games, spin_history, played_ids, completed_ids,
                                         manual_storage_error, &manual_edit_id(), ManualStatus::Completed,
@@ -661,7 +640,7 @@ pub(crate) fn render_settings_sidebar(
                                 }
                                 button {
                                     class: "ghost",
-                                    disabled: manual_storage_blocked(),
+
                                     onclick: move |_| apply_manual_status(
                                         manual_games, spin_history, played_ids, completed_ids,
                                         manual_storage_error, &manual_edit_id(), ManualStatus::Eligible,
@@ -693,6 +672,7 @@ fn current_local_state(
         history: spin_history(),
         played_ids: played_ids(),
         completed_ids: completed_ids(),
+        ..DesktopLocalState::default()
     }
 }
 
@@ -706,14 +686,10 @@ fn apply_manual_status(
     status: ManualStatus,
 ) {
     let current = current_local_state(manual_games, spin_history, played_ids, completed_ids);
-    match set_manual_status(&current, id, status).and_then(|next| {
-        save_desktop_state(&next)?;
-        Ok(next)
-    }) {
+    match set_manual_status(&current, id, status) {
         Ok(next) => {
             played_ids.set(next.played_ids);
             completed_ids.set(next.completed_ids);
-            storage_error.set(None);
         }
         Err(error) => storage_error.set(Some(format!(
             "Manual status could not be saved ({error}). The previous status is unchanged."

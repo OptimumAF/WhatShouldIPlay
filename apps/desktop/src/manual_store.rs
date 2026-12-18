@@ -15,7 +15,8 @@ use crate::{
 
 const MANUAL_STORE_VERSION: u32 = 1;
 const LEGACY_DESKTOP_STATE_VERSION: u32 = 2;
-const DESKTOP_STATE_VERSION: u32 = 3;
+const DESKTOP_STATE_VERSION: u32 = 4;
+const MAX_STATE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Deserialize, Serialize)]
 struct ManualStore {
@@ -77,7 +78,7 @@ fn current_storage_path() -> io::Result<PathBuf> {
     })?;
     Ok(app_data
         .join("WhatShouldIPlay")
-        .join("desktop-state.v3.json"))
+        .join("desktop-state.v4.json"))
 }
 
 fn legacy_desktop_state_path() -> io::Result<PathBuf> {
@@ -92,12 +93,66 @@ fn legacy_desktop_state_path() -> io::Result<PathBuf> {
         .join("desktop-state.v2.json"))
 }
 
-pub(crate) fn load_desktop_state() -> io::Result<DesktopLocalState> {
-    load_desktop_state_at(
+pub(crate) struct LoadOutcome {
+    pub(crate) state: DesktopLocalState,
+    pub(crate) warning: Option<String>,
+    pub(crate) recovery_required: bool,
+}
+
+pub(crate) fn load_desktop_state() -> io::Result<LoadOutcome> {
+    load_with_recovery(
         &current_storage_path()?,
         &legacy_desktop_state_path()?,
         &storage_path()?,
     )
+}
+
+fn backup_path(path: &Path) -> PathBuf {
+    path.with_extension("json.bak")
+}
+
+fn load_with_recovery(
+    current: &Path,
+    legacy_state: &Path,
+    legacy_manual: &Path,
+) -> io::Result<LoadOutcome> {
+    match load_desktop_state_at(current, legacy_state, legacy_manual) {
+        Ok(state) => Ok(LoadOutcome {
+            state,
+            warning: None,
+            recovery_required: false,
+        }),
+        Err(error) => {
+            let state = read_current(&backup_path(current))
+                .map_err(|_| io::Error::new(error.kind(), error.to_string()))?;
+            Ok(LoadOutcome {
+                state,
+                warning: Some(format!("Desktop state could not be loaded ({error}). The prior saved copy is open in memory. Confirm recovery to save edits while preserving the damaged original.")),
+                recovery_required: true,
+            })
+        }
+    }
+}
+
+pub(crate) fn recover_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
+    recover_at(&current_storage_path()?, state)
+}
+
+fn recover_at(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
+    validate_desktop_state(state)?;
+    // Preserve even unreadable/newer-format state before replacing it.
+    match read_bounded(path) {
+        Ok(bytes) => {
+            let archive = path.with_extension(format!(
+                "json.recovery-{:032x}",
+                rand::rng().random::<u128>()
+            ));
+            write_atomically(&archive, &bytes)?;
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    write_state_file(path, state)
 }
 
 pub(crate) fn save_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
@@ -226,6 +281,35 @@ fn validate(records: &[ManualGameRecord]) -> io::Result<()> {
 
 fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
     validate(&state.manual_records)?;
+    let settings = &state.settings;
+    let weights = [
+        settings.steamcharts_weight,
+        settings.steamdb_weight,
+        settings.twitch_weight,
+        settings.steam_import_weight,
+        settings.manual_weight,
+        settings.scanned_weight,
+    ];
+    if !weights
+        .iter()
+        .all(|weight| weight.is_finite() && (0.0..=10.0).contains(weight))
+        || settings.cooldown_spins > 30
+        || !matches!(
+            settings.spin_speed_profile.as_str(),
+            "balanced" | "cinematic" | "rapid"
+        )
+    {
+        return Err(invalid_data("invalid desktop settings"));
+    }
+    let mut imported_ids = HashSet::new();
+    for record in &state.steam_import_records {
+        if record.app_id == 0
+            || normalize_name(&record.name).is_empty()
+            || !imported_ids.insert(record.app_id)
+        {
+            return Err(invalid_data("invalid Steam import record"));
+        }
+    }
     if state.history.len() > 30 {
         return Err(invalid_data("too many spin history entries"));
     }
@@ -259,12 +343,12 @@ fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
 }
 
 fn load_at(path: &Path) -> io::Result<Vec<ManualGameRecord>> {
-    let content = match fs::read_to_string(path) {
+    let content = match read_bounded(path) {
         Ok(content) => content,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
     };
-    let stored: ManualStore = serde_json::from_str(&content).map_err(io::Error::other)?;
+    let stored: ManualStore = serde_json::from_slice(&content).map_err(io::Error::other)?;
     if stored.version != MANUAL_STORE_VERSION {
         return Err(invalid_data("unsupported manual library version"));
     }
@@ -288,15 +372,47 @@ fn load_desktop_state_at(
     legacy_state: &Path,
     legacy_manual: &Path,
 ) -> io::Result<DesktopLocalState> {
-    let content = match fs::read_to_string(current) {
-        Ok(content) => content,
+    match read_current(current) {
+        Ok(state) => Ok(state),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return load_legacy_desktop_state_at(legacy_state, legacy_manual);
+            // A missing primary after an interrupted replacement is a recovery
+            // condition, not permission to fall back to stale legacy state.
+            if backup_path(current).try_exists()? {
+                return Err(invalid_data("primary desktop state is missing"));
+            }
+            let v3 = current.with_file_name("desktop-state.v3.json");
+            match read_state_version(&v3, 3) {
+                Ok(state) => Ok(state),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    load_legacy_desktop_state_at(legacy_state, legacy_manual)
+                }
+                Err(error) => Err(error),
+            }
         }
-        Err(error) => return Err(error),
-    };
-    let stored: DesktopStateFile = serde_json::from_str(&content).map_err(io::Error::other)?;
-    if stored.version != DESKTOP_STATE_VERSION {
+        Err(error) => Err(error),
+    }
+}
+
+fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(MAX_STATE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_STATE_BYTES {
+        return Err(invalid_data("desktop state exceeds size limit"));
+    }
+    Ok(bytes)
+}
+
+fn read_current(path: &Path) -> io::Result<DesktopLocalState> {
+    read_state_version(path, DESKTOP_STATE_VERSION)
+}
+
+fn read_state_version(path: &Path, expected: u32) -> io::Result<DesktopLocalState> {
+    let stored: DesktopStateFile =
+        serde_json::from_slice(&read_bounded(path)?).map_err(io::Error::other)?;
+    if stored.version != expected {
         return Err(invalid_data("unsupported desktop state version"));
     }
     validate_desktop_state(&stored.state)?;
@@ -307,7 +423,7 @@ fn load_legacy_desktop_state_at(
     legacy_state: &Path,
     legacy_manual: &Path,
 ) -> io::Result<DesktopLocalState> {
-    let content = match fs::read_to_string(legacy_state) {
+    let content = match read_bounded(legacy_state) {
         Ok(content) => content,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Ok(DesktopLocalState {
@@ -318,7 +434,7 @@ fn load_legacy_desktop_state_at(
         Err(error) => return Err(error),
     };
     let stored: LegacyDesktopStateFile =
-        serde_json::from_str(&content).map_err(io::Error::other)?;
+        serde_json::from_slice(&content).map_err(io::Error::other)?;
     if stored.version != LEGACY_DESKTOP_STATE_VERSION {
         return Err(invalid_data("unsupported legacy desktop state version"));
     }
@@ -339,6 +455,7 @@ fn load_legacy_desktop_state_at(
             .collect(),
         played_ids: stored.state.played_ids,
         completed_ids: stored.state.completed_ids,
+        ..DesktopLocalState::default()
     };
     validate_desktop_state(&state)?;
     Ok(state)
@@ -346,11 +463,32 @@ fn load_legacy_desktop_state_at(
 
 fn save_desktop_state_at(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
     validate_desktop_state(state)?;
+    // Preserve the last validated primary in a separate atomic write before
+    // replacing it. A failed backup never touches the primary.
+    match read_bounded(path) {
+        Ok(bytes) => {
+            read_current(path)?;
+            write_atomically(&backup_path(path), &bytes)?;
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            if backup_path(path).try_exists()? {
+                return Err(invalid_data("primary missing; explicit recovery required"));
+            }
+        }
+        Err(error) => return Err(error),
+    }
+    write_state_file(path, state)
+}
+
+fn write_state_file(path: &Path, state: &DesktopLocalState) -> io::Result<()> {
     let payload = serde_json::to_vec_pretty(&DesktopStateFile {
         version: DESKTOP_STATE_VERSION,
         state: state.clone(),
     })
     .map_err(io::Error::other)?;
+    if payload.len() as u64 > MAX_STATE_BYTES {
+        return Err(invalid_data("desktop state exceeds size limit"));
+    }
     write_atomically(path, &payload)
 }
 
@@ -397,9 +535,115 @@ mod tests {
     use crate::{provenance::SourceId, ManualGameRecord, SpinHistoryItem};
 
     #[test]
+    fn version_three_migrates_and_complete_settings_restart_with_no_account_credentials() {
+        use crate::{LocalSettings, SteamImportRecord, UiLang};
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("desktop-state.v4.json");
+        let v3_path = directory.path().join("desktop-state.v3.json");
+        let v2_path = directory.path().join("desktop-state.v2.json");
+        let manual_path = directory.path().join("manual-games.v1.json");
+        let v3 = br#"{"version":3,"state":{"manual_records":[{"id":"manual:synthetic","name":"Echo Harbor"}],"history":[],"played_ids":["manual:synthetic"],"completed_ids":[]}}"#;
+        std::fs::write(&v3_path, v3).unwrap();
+        let mut state = load_desktop_state_at(&path, &v2_path, &manual_path).unwrap();
+        assert_eq!(state.settings, LocalSettings::default());
+        assert_eq!(state.played_ids, ["manual:synthetic"]);
+        state.settings = LocalSettings {
+            ui_lang: UiLang::Es,
+            include_steamcharts: false,
+            include_steamdb: false,
+            include_twitch: false,
+            include_steam_import: false,
+            include_manual: false,
+            include_scanned: false,
+            weighted_mode: false,
+            adaptive_recommendations: true,
+            cooldown_spins: 8,
+            steamcharts_weight: 2.1,
+            steamdb_weight: 2.2,
+            twitch_weight: 2.3,
+            steam_import_weight: 2.4,
+            manual_weight: 2.5,
+            scanned_weight: 2.6,
+            spin_speed_profile: "cinematic".into(),
+            reduced_spin_animation: true,
+        };
+        state.steam_import_records = vec![SteamImportRecord {
+            app_id: 10101,
+            name: "Synthetic Steam".into(),
+            rank: Some(1),
+            score: Some(90),
+        }];
+        save_desktop_state_at(&path, &state).unwrap();
+        assert_eq!(
+            load_desktop_state_at(&path, &v2_path, &manual_path).unwrap(),
+            state
+        );
+        assert_eq!(std::fs::read(&v3_path).unwrap(), v3);
+        let json = std::fs::read_to_string(&path).unwrap();
+        for forbidden in ["steam_api_key", "steam_id", "steamID", "absolute_path"] {
+            assert!(!json.contains(forbidden));
+        }
+    }
+
+    #[test]
+    fn primary_truncation_requires_confirmation_and_recovers_prior_save() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("desktop-state.v4.json");
+        let old = directory.path().join("desktop-state.v2.json");
+        let manual = directory.path().join("manual-games.v1.json");
+        let mut state = crate::DesktopLocalState::default();
+        state.settings.cooldown_spins = 3;
+        save_desktop_state_at(&path, &state).unwrap();
+        let prior = state.clone();
+        state.settings.cooldown_spins = 5;
+        save_desktop_state_at(&path, &state).unwrap();
+        let corrupt = b"{broken";
+        std::fs::write(&path, corrupt).unwrap();
+
+        assert!(save_desktop_state_at(&path, &state).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), corrupt);
+        let recovery = super::load_with_recovery(&path, &old, &manual).unwrap();
+        assert_eq!(recovery.state, prior);
+        assert!(recovery.recovery_required && recovery.warning.is_some());
+
+        // Explicit acceptance archives the corrupt file and retains the good backup.
+        super::recover_at(&path, &prior).unwrap();
+        assert_eq!(load_desktop_state_at(&path, &old, &manual).unwrap(), prior);
+        let archive = std::fs::read_dir(directory.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .contains("json.recovery-")
+            })
+            .unwrap();
+        assert_eq!(std::fs::read(archive.path()).unwrap(), corrupt);
+        assert_eq!(
+            super::read_current(&super::backup_path(&path)).unwrap(),
+            prior
+        );
+    }
+
+    #[test]
+    fn backup_failure_leaves_primary_unchanged() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("desktop-state.v4.json");
+        let mut state = crate::DesktopLocalState::default();
+        save_desktop_state_at(&path, &state).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        // A directory at the backup target simulates an interrupted/denied replacement.
+        std::fs::create_dir(super::backup_path(&path)).unwrap();
+        state.settings.cooldown_spins = 9;
+        assert!(save_desktop_state_at(&path, &state).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
     fn version_two_history_labels_migrate_to_canonical_sources_without_overwrite() {
         let directory = tempfile::tempdir().unwrap();
-        let current_path = directory.path().join("desktop-state.v3.json");
+        let current_path = directory.path().join("desktop-state.v4.json");
         let version_two_path = directory.path().join("desktop-state.v2.json");
         let manual_path = directory.path().join("manual-games.v1.json");
         let version_two = serde_json::json!({
@@ -434,7 +678,7 @@ mod tests {
         save_desktop_state_at(&current_path, &migrated).unwrap();
         let saved: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&current_path).unwrap()).unwrap();
-        assert_eq!(saved["version"], 3);
+        assert_eq!(saved["version"], 4);
         assert_eq!(
             saved["state"]["history"][0]["source_ids"],
             serde_json::json!(["steamcharts", "steamImport"]),
@@ -449,7 +693,7 @@ mod tests {
     #[test]
     fn malformed_or_unsupported_version_two_state_blocks_fallback_without_replacement() {
         let directory = tempfile::tempdir().unwrap();
-        let current_path = directory.path().join("desktop-state.v3.json");
+        let current_path = directory.path().join("desktop-state.v4.json");
         let version_two_path = directory.path().join("desktop-state.v2.json");
         let manual_path = directory.path().join("manual-games.v1.json");
         let legacy_records = vec![ManualGameRecord {
@@ -479,7 +723,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let legacy_path = directory.path().join("manual-games.v1.json");
         let legacy_state_path = directory.path().join("desktop-state.v2.json");
-        let current_path = directory.path().join("desktop-state.v3.json");
+        let current_path = directory.path().join("desktop-state.v4.json");
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../../tests/fixtures/selection-edge-cases.json"
         ))

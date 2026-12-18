@@ -101,6 +101,92 @@ struct DesktopLocalState {
     history: Vec<SpinHistoryItem>,
     played_ids: Vec<String>,
     completed_ids: Vec<String>,
+    #[serde(default)]
+    settings: LocalSettings,
+    #[serde(default)]
+    steam_import_records: Vec<SteamImportRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct LocalSettings {
+    ui_lang: UiLang,
+    include_steamcharts: bool,
+    include_steamdb: bool,
+    include_twitch: bool,
+    include_steam_import: bool,
+    include_manual: bool,
+    include_scanned: bool,
+    weighted_mode: bool,
+    adaptive_recommendations: bool,
+    cooldown_spins: usize,
+    steamcharts_weight: f64,
+    steamdb_weight: f64,
+    twitch_weight: f64,
+    steam_import_weight: f64,
+    manual_weight: f64,
+    scanned_weight: f64,
+    spin_speed_profile: String,
+    reduced_spin_animation: bool,
+}
+
+impl Default for LocalSettings {
+    fn default() -> Self {
+        Self {
+            ui_lang: UiLang::En,
+            include_steamcharts: true,
+            include_steamdb: true,
+            include_twitch: true,
+            include_steam_import: true,
+            include_manual: true,
+            include_scanned: true,
+            weighted_mode: true,
+            adaptive_recommendations: false,
+            cooldown_spins: 2,
+            steamcharts_weight: 1.2,
+            steamdb_weight: 1.15,
+            twitch_weight: 1.0,
+            steam_import_weight: 1.35,
+            manual_weight: 0.9,
+            scanned_weight: 1.0,
+            spin_speed_profile: "balanced".into(),
+            reduced_spin_animation: false,
+        }
+    }
+}
+
+/// Allowlisted local import observations. The imported account and API key are session-only.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SteamImportRecord {
+    app_id: u64,
+    name: String,
+    rank: Option<usize>,
+    score: Option<u64>,
+}
+
+impl SteamImportRecord {
+    fn from_game(game: &GameItem) -> Option<Self> {
+        Some(Self {
+            app_id: game.app_id?,
+            name: game.name.clone(),
+            rank: game.rank,
+            score: game.score,
+        })
+    }
+
+    fn to_game(&self) -> GameItem {
+        GameItem {
+            app_id: Some(self.app_id),
+            name: self.name.clone(),
+            rank: self.rank,
+            score: self.score,
+            metadata: GameMetadata {
+                provider_id: Some(self.app_id.to_string()),
+                ..Default::default()
+            },
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -190,7 +276,8 @@ struct DesktopLayoutState {
     active_settings_section: Signal<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 enum UiLang {
     En,
     Es,
@@ -250,7 +337,7 @@ fn host_platform_label(lang: UiLang) -> &'static str {
 #[component]
 fn App() -> Element {
     let initial_local = use_signal(|| match manual_store::load_desktop_state() {
-        Ok(state) => (state, None, false),
+        Ok(outcome) => (outcome.state, outcome.warning, outcome.recovery_required),
         Err(error) => (
             DesktopLocalState::default(),
             Some(format!(
@@ -263,13 +350,20 @@ fn App() -> Element {
     let initial_manual_records = initial_state.manual_records.clone();
     let initial_played_ids = initial_state.played_ids.clone();
     let initial_completed_ids = initial_state.completed_ids.clone();
-    let initial_history = initial_state.history;
+    let initial_history = initial_state.history.clone();
+    let initial_settings = &initial_state.settings;
     let data = DesktopDataState {
-        ui_lang: use_signal(|| UiLang::En),
+        ui_lang: use_signal(|| initial_settings.ui_lang),
         steamcharts_games: use_signal(Vec::<GameItem>::new),
         steamdb_games: use_signal(Vec::<GameItem>::new),
         twitch_games: use_signal(Vec::<GameItem>::new),
-        steam_import_games: use_signal(Vec::<GameItem>::new),
+        steam_import_games: use_signal(|| {
+            initial_state
+                .steam_import_records
+                .iter()
+                .map(SteamImportRecord::to_game)
+                .collect()
+        }),
         scanned_games: use_signal(Vec::<provenance::ScanCandidate>::new),
         manual_games: use_signal(|| initial_manual_records),
         manual_text: use_signal(String::new),
@@ -287,23 +381,23 @@ fn App() -> Element {
     };
 
     let settings = DesktopSettingsState {
-        include_steamcharts: use_signal(|| true),
-        include_steamdb: use_signal(|| true),
-        include_twitch: use_signal(|| true),
-        include_steam_import: use_signal(|| true),
-        include_manual: use_signal(|| true),
-        include_scanned: use_signal(|| true),
-        weighted_mode: use_signal(|| true),
-        adaptive_recommendations: use_signal(|| false),
-        cooldown_spins: use_signal(|| 2_usize),
-        steamcharts_weight: use_signal(|| 1.2_f64),
-        steamdb_weight: use_signal(|| 1.15_f64),
-        twitch_weight: use_signal(|| 1.0_f64),
-        steam_import_weight: use_signal(|| 1.35_f64),
-        manual_weight: use_signal(|| 0.9_f64),
-        scanned_weight: use_signal(|| 1.0_f64),
-        spin_speed_profile: use_signal(|| "balanced".to_string()),
-        reduced_spin_animation: use_signal(|| false),
+        include_steamcharts: use_signal(|| initial_settings.include_steamcharts),
+        include_steamdb: use_signal(|| initial_settings.include_steamdb),
+        include_twitch: use_signal(|| initial_settings.include_twitch),
+        include_steam_import: use_signal(|| initial_settings.include_steam_import),
+        include_manual: use_signal(|| initial_settings.include_manual),
+        include_scanned: use_signal(|| initial_settings.include_scanned),
+        weighted_mode: use_signal(|| initial_settings.weighted_mode),
+        adaptive_recommendations: use_signal(|| initial_settings.adaptive_recommendations),
+        cooldown_spins: use_signal(|| initial_settings.cooldown_spins),
+        steamcharts_weight: use_signal(|| initial_settings.steamcharts_weight),
+        steamdb_weight: use_signal(|| initial_settings.steamdb_weight),
+        twitch_weight: use_signal(|| initial_settings.twitch_weight),
+        steam_import_weight: use_signal(|| initial_settings.steam_import_weight),
+        manual_weight: use_signal(|| initial_settings.manual_weight),
+        scanned_weight: use_signal(|| initial_settings.scanned_weight),
+        spin_speed_profile: use_signal(|| initial_settings.spin_speed_profile.clone()),
+        reduced_spin_animation: use_signal(|| initial_settings.reduced_spin_animation),
     };
 
     let spin = DesktopSpinState {
@@ -323,6 +417,32 @@ fn App() -> Element {
         show_sidebar: use_signal(|| false),
         active_settings_section: use_signal(|| "sources".to_string()),
     };
+
+    // One state record is written for all supported durable fields. Credentials,
+    // transient scan results, and in-flight spins are deliberately excluded.
+    let mut last_saved = use_signal(|| initial_state.clone());
+    let mut storage_error = data.manual_storage_error;
+    let mut storage_blocked = data.manual_storage_blocked;
+    let mut retry_save = use_signal(|| 0_u64);
+    use_effect(move || {
+        let _ = retry_save();
+        let snapshot = capture_local_state(data, settings, spin);
+        if storage_blocked() {
+            return;
+        }
+        if snapshot == *last_saved.peek() {
+            return;
+        }
+        match manual_store::save_desktop_state(&snapshot) {
+            Ok(()) => {
+                last_saved.set(snapshot);
+                storage_error.set(None);
+            }
+            Err(error) => storage_error.set(Some(format!(
+                "Desktop state could not be saved ({error}). Edits remain available in this session."
+            ))),
+        }
+    });
 
     use_future({
         let scanned_games = data.scanned_games;
@@ -419,6 +539,33 @@ fn App() -> Element {
         main { class: format!("layout {}", platform_class),
             {render_hero_masthead(lang, platform_label, &(data.status)(), data.ui_lang, layout.show_sidebar, ui_copy.sidebar_toggle_label)}
 
+            if let Some(error) = storage_error() {
+                section { class: "panel", role: "alert",
+                    p { "{error}" }
+                    if storage_blocked() {
+                        button {
+                            onclick: move |_| {
+                                let snapshot = capture_local_state(data, settings, spin);
+                                match manual_store::recover_desktop_state(&snapshot) {
+                                    Ok(()) => {
+                                        last_saved.set(snapshot);
+                                        storage_blocked.set(false);
+                                        storage_error.set(None);
+                                    }
+                                    Err(error) => storage_error.set(Some(format!("Recovery failed ({error}). Original data is preserved."))),
+                                }
+                            },
+                            {tr(lang, "Save recovered state (preserve original)", "Guardar estado recuperado (conservar original)")}
+                        }
+                    } else {
+                        button {
+                            onclick: move |_| retry_save += 1,
+                            {tr(lang, "Retry save", "Reintentar guardado")}
+                        }
+                    }
+                }
+            }
+
             div { class: if (layout.show_sidebar)() { "workspace" } else { "workspace sidebar-collapsed" },
                 if (layout.show_sidebar)() {
                     {render_settings_sidebar(
@@ -512,11 +659,7 @@ fn App() -> Element {
                         spin.winner_sources,
                         spin.winner_odds,
                         spin.spin_history,
-                        data.manual_games,
-                        data.played_ids,
-                        data.completed_ids,
                         data.manual_storage_error,
-                        data.manual_storage_blocked,
                         spin.show_winner_popup,
                         layout.show_sidebar,
                         layout.active_settings_section,
@@ -532,6 +675,43 @@ fn App() -> Element {
             }
         }
         {render_winner_overlay(lang, spin.show_winner_popup, spin.display_spin, &(spin.winner)(), &(spin.winner_sources)(), (spin.winner_odds)())}
+    }
+}
+
+fn capture_local_state(
+    data: DesktopDataState,
+    settings: DesktopSettingsState,
+    spin: DesktopSpinState,
+) -> DesktopLocalState {
+    DesktopLocalState {
+        manual_records: (data.manual_games)(),
+        history: (spin.spin_history)(),
+        played_ids: (data.played_ids)(),
+        completed_ids: (data.completed_ids)(),
+        steam_import_records: (data.steam_import_games)()
+            .iter()
+            .filter_map(SteamImportRecord::from_game)
+            .collect(),
+        settings: LocalSettings {
+            ui_lang: (data.ui_lang)(),
+            include_steamcharts: (settings.include_steamcharts)(),
+            include_steamdb: (settings.include_steamdb)(),
+            include_twitch: (settings.include_twitch)(),
+            include_steam_import: (settings.include_steam_import)(),
+            include_manual: (settings.include_manual)(),
+            include_scanned: (settings.include_scanned)(),
+            weighted_mode: (settings.weighted_mode)(),
+            adaptive_recommendations: (settings.adaptive_recommendations)(),
+            cooldown_spins: (settings.cooldown_spins)(),
+            steamcharts_weight: (settings.steamcharts_weight)(),
+            steamdb_weight: (settings.steamdb_weight)(),
+            twitch_weight: (settings.twitch_weight)(),
+            steam_import_weight: (settings.steam_import_weight)(),
+            manual_weight: (settings.manual_weight)(),
+            scanned_weight: (settings.scanned_weight)(),
+            spin_speed_profile: (settings.spin_speed_profile)(),
+            reduced_spin_animation: (settings.reduced_spin_animation)(),
+        },
     }
 }
 

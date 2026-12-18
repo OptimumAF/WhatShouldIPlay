@@ -16,6 +16,122 @@ pub(crate) struct LocalProfile {
     pub(crate) settings: LocalSettings,
 }
 
+const MAX_PROFILES: usize = 100;
+
+fn name_key(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+fn profile_display_name(profile: &LocalProfile, records: &[LocalProfile]) -> String {
+    let key = name_key(&profile.name);
+    if records
+        .iter()
+        .any(|other| other.id != profile.id && name_key(&other.name) == key)
+    {
+        format!("{} · {}", profile.name, profile.id)
+    } else {
+        profile.name.clone()
+    }
+}
+
+fn save_active_settings(
+    records: &mut [LocalProfile],
+    active: Option<&str>,
+    current: &LocalSettings,
+    timestamp: &str,
+) {
+    if let Some(profile) = records
+        .iter_mut()
+        .find(|profile| Some(profile.id.as_str()) == active)
+    {
+        if profile.settings != *current {
+            profile.settings = current.clone();
+            profile.updated_at = timestamp.to_string();
+        }
+    }
+}
+
+fn switch_profile(
+    records: &mut [LocalProfile],
+    active: Option<&str>,
+    target: &str,
+    current: &LocalSettings,
+    timestamp: &str,
+) -> Option<LocalSettings> {
+    if !records.iter().any(|profile| profile.id == target) {
+        return None;
+    }
+    save_active_settings(records, active, current, timestamp);
+    records
+        .iter()
+        .find(|profile| profile.id == target)
+        .map(|profile| profile.settings.clone())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CreateProfileError {
+    Name,
+    Limit,
+    MissingSource,
+}
+
+fn create_profile(
+    records: &mut Vec<LocalProfile>,
+    active: Option<&str>,
+    current: &LocalSettings,
+    id: String,
+    name: String,
+    duplicate_id: Option<&str>,
+    timestamp: &str,
+) -> Result<LocalSettings, CreateProfileError> {
+    let name = name.trim().to_string();
+    if records.len() >= MAX_PROFILES {
+        return Err(CreateProfileError::Limit);
+    }
+    if name.is_empty()
+        || records
+            .iter()
+            .any(|profile| name_key(&profile.name) == name_key(&name) || profile.id == id)
+    {
+        return Err(CreateProfileError::Name);
+    }
+    if duplicate_id.is_some_and(|id| !records.iter().any(|profile| profile.id == id)) {
+        return Err(CreateProfileError::MissingSource);
+    }
+    save_active_settings(records, active, current, timestamp);
+    let settings = duplicate_id
+        .and_then(|source| records.iter().find(|profile| profile.id == source))
+        .map(|profile| profile.settings.clone())
+        .unwrap_or_else(|| current.clone());
+    records.push(LocalProfile {
+        id,
+        name,
+        updated_at: timestamp.to_string(),
+        settings: settings.clone(),
+    });
+    Ok(settings)
+}
+
+fn profile_create_error(error: CreateProfileError, lang: UiLang) -> &'static str {
+    match error {
+        CreateProfileError::Name => tr(
+            lang,
+            "Choose a unique profile name.",
+            "Elige un nombre de perfil único.",
+        ),
+        CreateProfileError::Limit => tr(
+            lang,
+            "Up to 100 profiles are supported.",
+            "Se admiten hasta 100 perfiles.",
+        ),
+        CreateProfileError::MissingSource => tr(
+            lang,
+            "The selected profile is unavailable.",
+            "El perfil seleccionado no está disponible.",
+        ),
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ProfileState {
     pub(crate) items: Signal<Vec<LocalProfile>>,
@@ -44,25 +160,37 @@ pub(crate) fn render_profiles(
     settings: DesktopSettingsState,
 ) -> Element {
     let records = (profiles.items)();
-    let selected = (profiles.selected)();
+    let requested_selection = (profiles.selected)();
+    let selected = if records
+        .iter()
+        .any(|profile| profile.id == requested_selection)
+    {
+        requested_selection
+    } else {
+        String::new()
+    };
     let selected_record = records
         .iter()
         .find(|profile| profile.id == selected)
         .cloned();
     let name = (profiles.name)();
     let active_id = (profiles.active)();
-    let active = records
+    let active_record = records
         .iter()
-        .find(|profile| Some(profile.id.as_str()) == active_id.as_deref())
-        .map(|profile| profile.name.as_str())
-        .unwrap_or_else(|| tr(lang, "No profile applied", "Sin perfil aplicado"));
+        .find(|profile| Some(profile.id.as_str()) == active_id.as_deref());
+    let active = active_record
+        .map(|profile| profile_display_name(profile, &records))
+        .unwrap_or_else(|| tr(lang, "No profile applied", "Sin perfil aplicado").to_string());
+    let dirty = active_record
+        .is_some_and(|profile| profile.settings != capture_local_settings(data, settings));
     let message = (profiles.message)();
-    let save_enabled = !name.trim().is_empty() && records.len() < 100;
+    let save_enabled = !name.trim().is_empty() && records.len() < MAX_PROFILES;
     rsx! {
         section {class:"panel",
             h2 { {tr(lang,"Local profiles","Perfiles locales")} }
             p { class:"muted", {format!("{} {}",tr(lang,"Applied:", "Aplicado:"),active)} }
-            p { class:"muted", {tr(lang,"Save the current source, selection, filter and display settings under a name. Your game library and journal stay shared on this device.","Guarda las fuentes, reglas, filtros y aspecto actuales con un nombre. Tu biblioteca y diario siguen compartidos en este dispositivo.")} }
+            p { class:"muted", {tr(lang,"Save the current source, selection, filter and display settings under a name. Your game library and journal stay shared on this device. Pending settings are saved before switching profiles.","Guarda las fuentes, reglas, filtros y aspecto actuales con un nombre. Tu biblioteca y diario siguen compartidos en este dispositivo. Los cambios pendientes se guardan antes de cambiar de perfil.")} }
+            if dirty {p {role:"status", {tr(lang,"Settings have pending changes.","Hay cambios de configuración pendientes.")}}}
             div {class:"input-grid",
                 label {span { {tr(lang,"Saved profile","Perfil guardado")} }
                     select {
@@ -74,7 +202,7 @@ pub(crate) fn render_profiles(
                             profiles.name.set(name);
                         },
                         option {value:"", {tr(lang,"Choose profile","Elegir perfil")} }
-                        for profile in records.iter() { option {value:"{profile.id}", "{profile.name}"} }
+                        for profile in records.iter() { option {value:"{profile.id}", {profile_display_name(profile, &records)}} }
                     }
                 }
                 label {
@@ -86,33 +214,52 @@ pub(crate) fn render_profiles(
                 button {
                     disabled: !save_enabled,
                     onclick: move |_| {
-                        let name = (profiles.name)().trim().to_string();
-                        if name.is_empty() || (profiles.items)().iter().any(|profile| profile.name.eq_ignore_ascii_case(&name)) {
-                            profiles.message.set(tr(lang,"Choose a unique profile name.","Elige un nombre de perfil único.").into());
-                            return;
-                        }
                         let id = format!("profile:{:032x}",rand::rng().random::<u128>());
-                        profiles.items.write().push(LocalProfile {id:id.clone(),name,updated_at:crate::current_timestamp(),settings:capture_local_settings(data,settings)});
-                        profiles.selected.set(id.clone());
-                        profiles.active.set(Some(id));
-                        profiles.message.set(tr(lang,"Profile saved.","Perfil guardado.").into());
+                        let current = capture_local_settings(data, settings);
+                        let result = create_profile(&mut profiles.items.write(), (profiles.active)().as_deref(), &current, id.clone(), (profiles.name)(), None, &crate::current_timestamp());
+                        match result {
+                            Ok(_) => {
+                                profiles.selected.set(id.clone());
+                                profiles.active.set(Some(id));
+                                profiles.message.set(tr(lang,"Profile saved.","Perfil guardado.").into());
+                            }
+                            Err(error) => profiles.message.set(profile_create_error(error, lang).into()),
+                        }
                     },
                     {tr(lang,"Save new profile","Guardar nuevo perfil")}
                 }
                 if let Some(profile) = selected_record {
                     {
-                        let apply_profile=profile.clone();
+                        let apply_id=profile.id.clone();
+                        let duplicate_id=profile.id.clone();
                         let update_id=profile.id.clone();
                         let remove_id=profile.id.clone();
                         rsx! {
                             button { class:"ghost", onclick:move |_| {
-                                apply_local_settings(data,settings,apply_profile.settings.clone());
-                                profiles.active.set(Some(apply_profile.id.clone()));
-                                profiles.message.set(tr(lang,"Profile applied.","Perfil aplicado.").into());
+                                let current = capture_local_settings(data, settings);
+                                let selected = switch_profile(&mut profiles.items.write(), (profiles.active)().as_deref(), &apply_id, &current, &crate::current_timestamp());
+                                if let Some(selected) = selected {
+                                    apply_local_settings(data,settings,selected);
+                                    profiles.active.set(Some(apply_id.clone()));
+                                    profiles.message.set(tr(lang,"Profile applied.","Perfil aplicado.").into());
+                                }
                             }, {tr(lang,"Apply profile","Aplicar perfil")} }
+                            button {class:"ghost", disabled:!save_enabled, onclick:move |_| {
+                                let id = format!("profile:{:032x}",rand::rng().random::<u128>());
+                                let current = capture_local_settings(data, settings);
+                                let result = create_profile(&mut profiles.items.write(), (profiles.active)().as_deref(), &current, id.clone(), (profiles.name)(), Some(&duplicate_id), &crate::current_timestamp());
+                                match result {
+                                    Ok(duplicate) => {
+                                        apply_local_settings(data,settings,duplicate);
+                                        profiles.selected.set(id.clone()); profiles.active.set(Some(id));
+                                        profiles.message.set(tr(lang,"Profile duplicated.","Perfil duplicado.").into());
+                                    }
+                                    Err(error) => profiles.message.set(profile_create_error(error, lang).into()),
+                                }
+                            }, {tr(lang,"Duplicate profile","Duplicar perfil")} }
                             button { class:"ghost", onclick:move |_| {
                                 let name=(profiles.name)().trim().to_string();
-                                if name.is_empty() || (profiles.items)().iter().any(|item| item.id != update_id && item.name.eq_ignore_ascii_case(&name)) {
+                                if name.is_empty() || (profiles.items)().iter().any(|item| item.id != update_id && name_key(&item.name) == name_key(&name)) {
                                     profiles.message.set(tr(lang,"Choose a unique profile name.","Elige un nombre de perfil único.").into());
                                     return;
                                 }
@@ -138,6 +285,10 @@ pub(crate) fn render_profiles(
                 if (profiles.deleted)().is_some() {
                     button {class:"ghost",onclick:move |_| {
                         if let Some(item)=(profiles.deleted)() {
+                            if (profiles.items)().len() >= MAX_PROFILES {
+                                profiles.message.set(profile_create_error(CreateProfileError::Limit,lang).into());
+                                return;
+                            }
                             if !(profiles.items)().iter().any(|profile|profile.id==item.id){
                                 profiles.items.write().push(item);
                             }
@@ -148,5 +299,177 @@ pub(crate) fn render_profiles(
             }
             p {role:"status", "{message}"}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn profile(id: &str, name: &str, cooldown: usize, genre: &str) -> LocalProfile {
+        let mut settings = LocalSettings {
+            cooldown_spins: cooldown,
+            ..Default::default()
+        };
+        settings.filters.genres = vec![genre.into()];
+        LocalProfile {
+            id: id.into(),
+            name: name.into(),
+            updated_at: "2026-01-01T00:00:00Z".into(),
+            settings,
+        }
+    }
+
+    #[test]
+    fn switching_saves_pending_settings_for_exact_profile_id() {
+        let mut records = vec![
+            profile("profile-a", "Evening", 2, "shooter"),
+            profile("profile-b", "Evening", 5, "rpg"),
+        ];
+        let mut current = records[0].settings.clone();
+        current.cooldown_spins = 4;
+        current.filters.genres.push("adventure".into());
+        current.filters.play_modes = vec!["single-player".into()];
+        let timestamp = "2026-12-18T00:00:00Z";
+        let selected = switch_profile(
+            &mut records,
+            Some("profile-a"),
+            "profile-b",
+            &current,
+            timestamp,
+        )
+        .unwrap();
+        assert_eq!(records[0].settings, current);
+        assert_eq!(records[0].updated_at, timestamp);
+        assert_eq!(selected.cooldown_spins, 5);
+        assert_eq!(selected.filters.genres, ["rpg"]);
+        let restored = switch_profile(
+            &mut records,
+            Some("profile-b"),
+            "profile-a",
+            &selected,
+            timestamp,
+        )
+        .unwrap();
+        assert_eq!(restored, current);
+        assert_eq!(
+            profile_display_name(&records[0], &records),
+            "Evening · profile-a"
+        );
+        assert_eq!(
+            profile_display_name(&records[1], &records),
+            "Evening · profile-b"
+        );
+    }
+
+    #[test]
+    fn create_and_duplicate_preserve_active_edits_and_reject_invalid_requests_without_mutation() {
+        let mut records = vec![
+            profile("profile-a", "Écho", 2, "shooter"),
+            profile("profile-b", "Evening", 5, "rpg"),
+        ];
+        let mut current = records[0].settings.clone();
+        current.cooldown_spins = 8;
+        current.filters.play_modes = vec!["online-coop".into()];
+        let timestamp = "2026-12-18T00:00:00Z";
+        let before = records.clone();
+        assert_eq!(
+            create_profile(
+                &mut records,
+                Some("profile-a"),
+                &current,
+                "profile-conflict".into(),
+                "écho".into(),
+                None,
+                timestamp
+            ),
+            Err(CreateProfileError::Name)
+        );
+        assert_eq!(records, before);
+        assert_eq!(
+            create_profile(
+                &mut records,
+                Some("profile-a"),
+                &current,
+                "profile-missing".into(),
+                "Missing".into(),
+                Some("unknown"),
+                timestamp
+            ),
+            Err(CreateProfileError::MissingSource)
+        );
+        assert_eq!(records, before);
+        let duplicate = create_profile(
+            &mut records,
+            Some("profile-a"),
+            &current,
+            "profile-copy".into(),
+            "Evening copy".into(),
+            Some("profile-a"),
+            timestamp,
+        )
+        .unwrap();
+        assert_eq!(duplicate, current);
+        assert_eq!(records[0].settings, current);
+        assert_eq!(records[2].settings, current);
+        assert_eq!(records[2].id, "profile-copy");
+        let inactive = create_profile(
+            &mut records,
+            Some("profile-a"),
+            &current,
+            "profile-rpg-copy".into(),
+            "RPG copy".into(),
+            Some("profile-b"),
+            timestamp,
+        )
+        .unwrap();
+        assert_eq!(inactive, records[1].settings);
+        let new = create_profile(
+            &mut records,
+            Some("profile-copy"),
+            &current,
+            "profile-new".into(),
+            "New".into(),
+            None,
+            timestamp,
+        )
+        .unwrap();
+        assert_eq!(new, current);
+        assert_eq!(profile_display_name(&records[0], &records), "Écho");
+    }
+
+    #[test]
+    fn reaching_shared_cap_keeps_existing_profiles_and_dirty_settings() {
+        let mut records = (0..MAX_PROFILES)
+            .map(|index| {
+                profile(
+                    &format!("profile-{index}"),
+                    &format!("Name {index}"),
+                    2,
+                    "rpg",
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut current = records[0].settings.clone();
+        current.cooldown_spins = 9;
+        let before = records.clone();
+        assert_eq!(
+            create_profile(
+                &mut records,
+                Some("profile-0"),
+                &current,
+                "profile-extra".into(),
+                "Extra".into(),
+                None,
+                "now"
+            ),
+            Err(CreateProfileError::Limit)
+        );
+        assert_eq!(records, before);
+        assert_eq!(
+            switch_profile(&mut records, Some("profile-0"), "missing", &current, "now"),
+            None
+        );
+        assert_eq!(records, before);
     }
 }

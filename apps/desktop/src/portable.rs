@@ -924,7 +924,14 @@ fn candidate_state(
                 .iter()
                 .find(|existing| existing.id == profile.id)
                 .map(|existing| existing.settings.clone())
-                .unwrap_or_default();
+                .unwrap_or_else(|| LocalSettings {
+                    ui_lang: current.settings.ui_lang,
+                    approved_scan_roots: current.settings.approved_scan_roots.clone(),
+                    theme: current.settings.theme.clone(),
+                    include_scanned: current.settings.include_scanned,
+                    scanned_weight: current.settings.scanned_weight,
+                    ..Default::default()
+                });
             profile.settings.apply(&mut settings);
             incoming.push(LocalProfile {
                 id: profile.id.clone(),
@@ -1286,6 +1293,10 @@ mod tests {
         assert_eq!(
             state.profiles[0].settings.approved_scan_roots,
             current.profiles[0].settings.approved_scan_roots
+        );
+        assert_eq!(
+            state.profiles[1].settings.approved_scan_roots,
+            current.settings.approved_scan_roots
         );
         assert_eq!(state.profiles[0].settings.filters.genres, ["shooter"]);
         assert_eq!(state.profiles[1].settings.filters.genres, ["rpg"]);

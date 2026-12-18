@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test.use({serviceWorkers:"block", reducedMotion:"reduce", viewport:{width:390,height:844}});
+test.use({serviceWorkers:"block", contextOptions: { reducedMotion: "reduce" }, viewport:{width:390,height:844}});
 test("pick, intent, feedback, correction and progress remain distinct through reload", async ({ page }) => {
   await page.addInitScript(()=> {
     if (localStorage.getItem("pickagame.onboarding.v1")) return;

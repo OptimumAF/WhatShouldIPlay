@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ serviceWorkers: "block", reducedMotion: "reduce", viewport: { width: 360, height: 780 } });
+test.use({ serviceWorkers: "block", contextOptions: { reducedMotion: "reduce" }, viewport: { width: 360, height: 780 } });
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {

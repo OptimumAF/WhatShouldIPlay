@@ -63,6 +63,7 @@ body {
 }
 
 .skip-link {
+  min-height: 44px;
   position: absolute;
   left: -9999px;
   top: 0.5rem;
@@ -1722,9 +1723,9 @@ textarea:focus-visible,
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
   }
 
   .wheel {
@@ -1835,7 +1836,7 @@ a { color: var(--brand); text-underline-offset: 3px; }
 .layout button:not(.task-trigger,.settings-sheet-backdrop), .layout .button-link { box-shadow: var(--raised); }
 .layout button:not(.ghost,.task-trigger,.settings-sheet-backdrop) { border-color: var(--brand); }
 .layout button:not(:disabled):active { transform: translateY(1px); box-shadow: none; }
-.layout button:disabled { opacity: 1; background: var(--canvas); color: var(--muted); box-shadow: none; cursor: not-allowed; }
+.layout button:disabled { opacity: 1; background: var(--canvas); color: var(--ink-strong); box-shadow: none; cursor: not-allowed; }
 .layout input:not([type=checkbox],[type=radio],[type=range]), .layout select, .layout textarea {
   background: var(--paper); color: var(--ink); padding: .5rem; font-size: 1rem;
 }

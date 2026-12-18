@@ -8,7 +8,7 @@ async function fits(page: Page) {
 
 for (const locale of ["en", "es"]) {
   test.describe(locale, () => {
-    test.use({ locale, reducedMotion: "reduce" });
+    test.use({ locale, contextOptions: { reducedMotion: "reduce" } });
     test("navigation, long titles and sheet reflow without horizontal scroll", async ({ page }) => {
       await page.addInitScript(() => {
         localStorage.setItem("pickagame.manual-games.v1", JSON.stringify(["L".repeat(140), "Second"]));

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
+test.use({ serviceWorkers: "block", contextOptions: { reducedMotion: "reduce" } });
 test("three actions from blank storage to a manual result without providers", async ({page}) => {
   await page.route("**/data/top-games.json", route => route.abort());
   await page.goto("/");

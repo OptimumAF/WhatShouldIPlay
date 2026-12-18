@@ -1,5 +1,7 @@
 # Releasing
 
+[December candidate evidence, checksums and scope](candidate-acceptance.md) identify the exact tested bytes and remaining approval gates.
+
 ## Web
 
 The Pages workflow builds the committed dataset. Review the data-refresh pull request separately before integration. Public deployment requires the owner's release authorization.
@@ -78,3 +80,10 @@ Dispatch **Publish Reviewed Desktop Candidate** (`release-desktop-signed.yml`) f
 The former **Release Desktop EXE** workflow has been retired as a publisher. Its remaining historical entry point directs operators to the candidate route, preventing overlapping tag and signing jobs from publishing ambiguous assets.
 
 No clean-machine install, upgrade, signing, notarization, attestation verification, or publication is implied by a successful static or synthetic packaging rehearsal.
+
+## Rollback and observation
+
+1. Before rollout, retain the previous approved build, publication manifest, feed, release artifacts, hashes and versioned backup. Confirm the destination and the owner-approved rollback path. Keep rollback data separate from the candidate. Stop if either the old or new build could destroy a newer save.
+2. After an authorized web publish, verify the public URL using the expected artifact digest. Check the displayed build and each provider observation from a new session, then from an older tab after accepting the update. Reopen offline and confirm the saved manual library and pick. If the served resources disagree, halt announcements and further updates. With rollback approval, redeploy the previous verified artifact using the reviewed workflow, check the previous revision and worker, then retest both tab states. Do not clear site storage as a recovery shortcut.
+3. After authorized desktop publication, download each asset from the release itself, verify its checksum, provenance and declared signing state, then repeat clean launch and saved-profile checks. If a regression appears, stop distribution, preserve the failed files and both profile generations, and obtain approval before modifying a public release. Close the app, restore the verified prior package and a compatible copy of the protected profile, then check startup and library contents. Reinstall the newer package only after the defect is resolved. Older versions cannot promise to read newly written fields.
+4. Record URLs, source revision, OS, format, verification time, observed provider times, offline result, restart evidence and any recovery in the verification log. Use the existing issue for defects within its scope. Never include a user's backup, credential, account ID or device path.

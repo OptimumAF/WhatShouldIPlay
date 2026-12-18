@@ -16,7 +16,7 @@ const portableUrl = z.string().optional().transform((value) => {
   if (!value) return undefined;
   try {
     const url = new URL(value);
-    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? value : undefined;
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash ? value : undefined;
   } catch { return undefined; }
 });
 
@@ -46,7 +46,7 @@ export const storedSteamImportSchema = z.object({
 // Portable snapshots deliberately omit the locally stored Steam API key.
 export const portableSteamImportSchema = z.object({
   steamId: pathFreeString.default(""),
-  steamImportGames: z.array(gameMetadataSchema.extend({ name: pathFreeString, providerId: pathFreeString.optional(), url: portableUrl, artworkUrl: portableUrl })).default([]),
+  steamImportGames: z.array(gameMetadataSchema.extend({ name: pathFreeString, providerId: pathFreeString.optional(), url: portableUrl, artworkUrl: portableUrl, source: z.literal("steamImport").default("steamImport") })).default([]),
 });
 
 export const storedExclusionsSchema = z.object({
@@ -142,10 +142,7 @@ export const gameAttributesSchema = z.object({
   updatedAt: z.string().optional(),
   status: z.enum(["started", "playing", "abandoned", "saved"]).optional(),
   reason: z.string().optional(),
-  cover: z.string().refine((value) => {
-    try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password; }
-    catch { return false; }
-  }).optional(),
+  cover: portableUrl,
 });
 export const attributesSchema = z.record(pathFreeString, gameAttributesSchema);
 export const collectionsSchema = z.array(z.object({
@@ -165,13 +162,15 @@ export const journalSchema = z.array(z.object({
 export type Collection = z.infer<typeof collectionsSchema>[number];
 export type JournalEvent = z.infer<typeof journalSchema>[number];
 
+export const manualRecordListSchema = z.array(z.object({ id: z.string().regex(/^manual:[a-zA-Z0-9-]+$/), name: pathFreeString.refine((name) => name.trim().length > 0) })).refine((records) => new Set(records.map((record) => record.id)).size === records.length, "Manual IDs must be unique.");
+
 export const cloudSyncSnapshotSchema = z.object({
   version: z.union([z.literal(1), z.literal(2)]).default(1),
   exportedAt: z.string().optional(),
   settings: cloudSettingsSchema.optional(),
   spinHistory: spinHistorySchema.optional(),
-  manualGames: z.array(pathFreeString).optional(),
-  manualRecords: z.array(z.object({ id: pathFreeString, name: pathFreeString })).optional(),
+  manualGames: z.array(pathFreeString.refine((name) => name.trim().length > 0)).optional(),
+  manualRecords: manualRecordListSchema.optional(),
   steamImport: portableSteamImportSchema.optional(),
   exclusions: storedExclusionsSchema.optional(),
   notifications: storedNotificationSettingsSchema.optional(),
@@ -181,7 +180,7 @@ export const cloudSyncSnapshotSchema = z.object({
   profiles: z
     .object({
       activeProfileId: z.string().optional(),
-      items: z.array(accountProfileSchema).default([]),
+      items: z.array(accountProfileSchema).max(20).default([]),
     })
     .optional(),
 });
@@ -195,7 +194,7 @@ export const cloudRestorePointsSchema = z.array(
   }),
 );
 
-export const accountProfilesSchema = z.array(accountProfileSchema);
+export const accountProfilesSchema = z.array(accountProfileSchema).max(20);
 
 export type CloudSyncSnapshot = z.infer<typeof cloudSyncSnapshotSchema>;
 

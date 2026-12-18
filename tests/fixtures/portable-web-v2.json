@@ -1,0 +1,186 @@
+{
+  "version": 2,
+  "exportedAt": "2026-12-18T18:15:00.000Z",
+  "settings": {
+    "enabledSources": {
+      "manual": true,
+      "steamImport": true,
+      "steamcharts": false,
+      "steamdb": false,
+      "twitchmetrics": false,
+      "itchio": false
+    },
+    "sourceWeights": {
+      "manual": 1.3,
+      "steamImport": 1.5
+    },
+    "weightedMode": false,
+    "adaptiveRecommendations": false,
+    "cooldownSpins": 4,
+    "spinSpeedProfile": "rapid",
+    "reducedSpinAnimation": true,
+    "activePreset": "custom",
+    "filters": {
+      "platform": "any",
+      "length": "any",
+      "freeOnly": false,
+      "includeUnknowns": false,
+      "availability": "any",
+      "sessionMinutes": 60,
+      "genres": [
+        "shooter",
+        "rpg"
+      ],
+      "playModes": [
+        "single-player"
+      ],
+      "includeUnknownCategories": false,
+      "selectionScope": "collection",
+      "sessionParty": "solo",
+      "includeUnknownSession": true
+    }
+  },
+  "spinHistory": [
+    {
+      "id": "manual:web-alpha",
+      "name": "Web Shooter",
+      "sources": [
+        "manual"
+      ],
+      "odds": 0.5,
+      "spunAt": "2026-12-18T18:14:00Z"
+    }
+  ],
+  "manualGames": [
+    "Web Shooter",
+    "Web RPG"
+  ],
+  "manualRecords": [
+    {
+      "id": "manual:web-alpha",
+      "name": "Web Shooter"
+    },
+    {
+      "id": "manual:web-beta",
+      "name": "Web RPG"
+    }
+  ],
+  "steamImport": {
+    "steamId": "synthetic-account",
+    "steamImportGames": [
+      {
+        "name": "Web Steam Game",
+        "score": 123,
+        "appId": 424242,
+        "url": "https://store.steampowered.com/app/424242/",
+        "source": "steamImport"
+      }
+    ]
+  },
+  "exclusions": {
+    "excludePlayed": true,
+    "excludeCompleted": true,
+    "playedGames": [],
+    "completedGames": [],
+    "playedRecords": [
+      {
+        "id": "manual:web-alpha",
+        "name": "Web Shooter"
+      }
+    ],
+    "completedRecords": []
+  },
+  "attributes": {
+    "manual:web-alpha": {
+      "owned": true,
+      "installed": false,
+      "favorite": true,
+      "sessionMinutes": 45,
+      "players": 1,
+      "genres": [
+        "shooter"
+      ],
+      "playModes": [
+        "single-player"
+      ],
+      "platforms": [
+        "windows"
+      ],
+      "updatedAt": "2026-12-18T18:00:00Z"
+    },
+    "manual:web-beta": {
+      "genres": [
+        "rpg"
+      ],
+      "playModes": [
+        "online-coop"
+      ]
+    }
+  },
+  "collections": [
+    {
+      "id": "collection-web",
+      "name": "Web shelf",
+      "gameIds": [
+        "manual:web-alpha"
+      ]
+    }
+  ],
+  "journal": [
+    {
+      "id": "event:web",
+      "gameId": "manual:web-alpha",
+      "kind": "chosen",
+      "at": "2026-12-18T18:14:00Z"
+    }
+  ],
+  "profiles": {
+    "activeProfileId": "profile-web",
+    "items": [
+      {
+        "id": "profile-web",
+        "name": "Web profile",
+        "updatedAt": "2026-12-18T18:00:00Z",
+        "settings": {
+          "enabledSources": {
+            "manual": true,
+            "steamImport": true,
+            "steamcharts": false,
+            "steamdb": false,
+            "twitchmetrics": false,
+            "itchio": false
+          },
+          "sourceWeights": {
+            "manual": 1.3,
+            "steamImport": 1.5
+          },
+          "weightedMode": false,
+          "adaptiveRecommendations": false,
+          "cooldownSpins": 4,
+          "spinSpeedProfile": "rapid",
+          "reducedSpinAnimation": true,
+          "activePreset": "custom",
+          "filters": {
+            "platform": "any",
+            "length": "any",
+            "freeOnly": false,
+            "includeUnknowns": false,
+            "availability": "any",
+            "sessionMinutes": 60,
+            "genres": [
+              "shooter",
+              "rpg"
+            ],
+            "playModes": [
+              "single-player"
+            ],
+            "includeUnknownCategories": false,
+            "selectionScope": "collection",
+            "sessionParty": "solo",
+            "includeUnknownSession": true
+          }
+        }
+      }
+    ]
+  }
+}

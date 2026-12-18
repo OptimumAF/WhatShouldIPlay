@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { sanitizeCloudRestorePoints } from "../../src/lib/appConfig";
+import { sanitizeCloudRestorePoints, sanitizeSettings, type StoredSettings } from "../../src/lib/appConfig";
 import { cloudSyncSnapshotSchema } from "../../src/lib/appSchemas";
 import { createSyncGist, updateSyncGist } from "../../src/lib/cloudSyncClient";
-import { serializePortableSnapshot } from "../../src/lib/portableSnapshot";
+import { serializePortableSnapshot, mergePortableBackups, parsePortableBackup } from "../../src/lib/portableSnapshot";
 
 const STEAM_CANARY = "synthetic-steam-key-never-export";
 const GIST_CANARY = "synthetic-gist-token-never-export";
@@ -96,4 +96,61 @@ test("legacy local restore points are sanitized without losing the library", () 
   assertCredentialFree(points);
   assert.deepEqual(points[0].snapshot.manualGames, ["Synthetic Game"]);
   assert.equal(points[0].snapshot.steamImport?.steamImportGames[0]?.appId, 42);
+});
+
+test("native v2 settings without activePreset preserve explicit flags, weights and cooldown", () => {
+  const native = serializePortableSnapshot({
+    version: 2, settings: { enabledSources: { steamcharts: false, steamdb: false, twitchmetrics: false, itchio: false, manual: true, steamImport: false },
+      sourceWeights: { steamcharts: 1.2, steamdb: 1.15, twitchmetrics: 1, itchio: 1, manual: 0.9, steamImport: 1.35 },
+      weightedMode: false, adaptiveRecommendations: false, cooldownSpins: 0, spinSpeedProfile: "balanced", reducedSpinAnimation: true,
+      filters: { platform: "any", length: "any", availability: "any", freeOnly: false, includeUnknowns: false, genres: [], playModes: [], includeUnknownCategories: false },
+    },
+    manualRecords: [{ id: "manual:alpha", name: "Synthetic Shooter" }, { id: "manual:beta", name: "Synthetic RPG" }],
+    attributes: { "manual:alpha": { genres: ["shooter"], playModes: ["single-player"] }, "manual:beta": { genres: ["rpg"], playModes: ["online-coop"] } },
+  });
+  const settings = sanitizeSettings(native.settings as StoredSettings);
+  assert.equal(settings.activePreset, "custom");
+  assert.equal(settings.weightedMode, false);
+  assert.equal(settings.cooldownSpins, 0);
+  assert.equal(settings.enabledSources.steamcharts, false);
+  assert.equal(settings.enabledSources.manual, true);
+  assert.deepEqual(native.attributes?.["manual:alpha"].genres, ["shooter"]);
+});
+
+test("legacy name-only portable imports migrate stable identities and merge idempotently", () => {
+  const legacy = { version: 1, manualGames: ["Twin", "Twin", "Other"], spinHistory: [{ name: "Other", sources: ["manual"], odds: 1, spunAt: "" }],
+    exclusions: { playedGames: ["Other"], completedGames: [] } };
+  const first = serializePortableSnapshot(legacy);
+  const second = serializePortableSnapshot(legacy);
+  assert.deepEqual(first.manualRecords, second.manualRecords);
+  assert.equal(new Set(first.manualRecords?.map((record) => record.id)).size, 3);
+  assert.equal(first.spinHistory?.[0].id, first.manualRecords?.[2].id);
+  assert.equal(first.exclusions?.playedRecords[0].id, first.manualRecords?.[2].id);
+  const merged = mergePortableBackups(first, second);
+  assert.equal(merged.manualRecords?.length, 3);
+  assert.throws(() => serializePortableSnapshot({ version: 2, manualRecords: [{ id: "manual:a", name: "One" }, { id: "manual:a", name: "Two" }] }));
+});
+
+test("web v2 golden export includes source on Steam entries and preserves portable fields", () => {
+  const web = parsePortableBackup(readFileSync(new URL("../fixtures/portable-web-v2.json", import.meta.url), "utf8"));
+  assert.equal(web.version, 2);
+  assert.equal(web.manualRecords?.length, 2);
+  assert.equal(web.steamImport?.steamImportGames[0].source, "steamImport");
+  assert.equal(web.steamImport?.steamImportGames[0].appId, 424242);
+  assert.equal(web.steamImport?.steamImportGames[0].score, 123);
+  assert.equal(web.profiles?.items[0].id, "profile-web");
+  assert.equal(web.collections?.[0].gameIds[0], "manual:web-alpha");
+  assert.equal(web.journal?.[0].gameId, "manual:web-alpha");
+});
+
+test("imported URL credentials, tokens, and artwork fragments never cross the portable boundary", () => {
+  const snap = serializePortableSnapshot({
+    steamImport: { steamImportGames: [{ name: "Entry", url: "https://site.test/game?token=" + GIST_CANARY,
+      artworkUrl: "https://site.test/cover#" + STEAM_CANARY }] },
+    attributes: { "manual:example": { cover: "https://" + GIST_CANARY + "@site.test/cover" } },
+    spinHistory: [{ name: "Entry", sources: ["manual"], odds: 1, spunAt: "2026-10-10T00:00:00Z",
+      url: "https://site.test/game?key=" + STEAM_CANARY }],
+  });
+  assertCredentialFree(snap);
+  assert.equal(snap.steamImport?.steamImportGames[0].name, "Entry");
 });

@@ -1,5 +1,5 @@
 import { cloudSyncSnapshotSchema, type CloudSyncSnapshot } from "./appSchemas";
-import { sanitizeManualRecords, type ManualGameRecord } from "./manualIdentity";
+import { attachLegacyManualHistoryIds, sanitizeManualRecords, uniqueManualIdForName, type ManualGameRecord } from "./manualIdentity";
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 export const MAX_JOURNAL_EVENTS = 1000;
@@ -12,9 +12,36 @@ const safeUrl = (value: string | undefined) => {
   } catch { return undefined; }
 };
 
+const legacyManualId = (name: string): string => {
+  // FNV-1a 64-bit over the legacy normalized name produces a stable migration ID.
+  // It is only for name-only legacy records; modern/manual IDs remain untouched.
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(name)) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  }
+  return `manual:legacy-${hash.toString(16).padStart(16, "0")}`;
+};
+
+const migrateLegacyManual = (names: readonly string[]): ManualGameRecord[] =>
+  names.map((name, index) => ({ id: `${legacyManualId(name)}-${index}`, name: name.trim() }));
 /** Only the schema's named portable fields may cross a sync or restore boundary. */
 export const serializePortableSnapshot = (candidate: unknown): CloudSyncSnapshot => {
   const snapshot = cloudSyncSnapshotSchema.parse(candidate);
+  if (!snapshot.manualRecords && snapshot.manualGames) snapshot.manualRecords = migrateLegacyManual(snapshot.manualGames);
+  if (snapshot.manualRecords) {
+    if (snapshot.spinHistory) snapshot.spinHistory = attachLegacyManualHistoryIds(snapshot.spinHistory, snapshot.manualRecords);
+    const rawExclusions = candidate && typeof candidate === "object" && "exclusions" in candidate ? candidate.exclusions : undefined;
+    if (snapshot.exclusions && rawExclusions && typeof rawExclusions === "object") {
+      const records = snapshot.manualRecords;
+      const attach = (names: string[]) => names.flatMap((name) => {
+        const id = uniqueManualIdForName(records, name); return id ? [{ id, name }] : [];
+      });
+      if (!Object.hasOwn(rawExclusions, "playedRecords")) snapshot.exclusions.playedRecords = attach(snapshot.exclusions.playedGames);
+      if (!Object.hasOwn(rawExclusions, "completedRecords")) snapshot.exclusions.completedRecords = attach(snapshot.exclusions.completedGames);
+      const completed = new Set(snapshot.exclusions.completedRecords.map((entry) => entry.id));
+      snapshot.exclusions.playedRecords = snapshot.exclusions.playedRecords.filter((entry) => !completed.has(entry.id));
+    }
+  }
   if (snapshot.spinHistory) snapshot.spinHistory = snapshot.spinHistory.map((entry) => ({ ...entry, url: safeUrl(entry.url) }));
   if (snapshot.steamImport) snapshot.steamImport.steamImportGames =
     snapshot.steamImport.steamImportGames.map((entry) => ({ ...entry, url: safeUrl(entry.url) }));
@@ -36,7 +63,7 @@ const byId = <T extends { id: string }>(local: T[], incoming: T[]): T[] => {
   for (const entry of incoming) if (!merged.has(entry.id)) merged.set(entry.id, entry);
   return [...merged.values()];
 };
-const manual = (snapshot: CloudSyncSnapshot) => sanitizeManualRecords(snapshot.manualRecords ?? null, snapshot.manualGames ?? []);
+const manual = (snapshot: CloudSyncSnapshot) => snapshot.manualRecords ? sanitizeManualRecords(snapshot.manualRecords, []) : migrateLegacyManual(snapshot.manualGames ?? []);
 
 export const mergePortableBackups = (local: CloudSyncSnapshot, incoming: CloudSyncSnapshot): CloudSyncSnapshot => {
   const manualRecords = byId(manual(local), manual(incoming));

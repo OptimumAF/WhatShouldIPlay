@@ -414,7 +414,7 @@ export const sanitizeFilters = (input: AdvancedFilters | null | undefined): Adva
     gamesOnly: input.gamesOnly === true,
     selectionScope: input.selectionScope === "collection" || input.selectionScope === "discover" ? input.selectionScope : "any",
     sessionParty: input.sessionParty === "solo" || input.sessionParty === "group" ? input.sessionParty : "any",
-    includeUnknownSession: input.includeUnknownSession === true,
+    includeUnknownSession: input.includeUnknownSession ?? input.includeUnknowns === true,
     availability: input.availability === "owned" || input.availability === "installed" ? input.availability : "any",
     sessionMinutes: Number.isFinite(input.sessionMinutes) && input.sessionMinutes! > 0 ? input.sessionMinutes : undefined,
     minPlayers: Number.isFinite(input.minPlayers) && input.minPlayers! > 0 ? Math.round(input.minPlayers!) : undefined,
@@ -435,50 +435,34 @@ export const sanitizeSpinSpeedProfile = (input: unknown): SpinSpeedProfile => {
 
 export const sanitizeSettings = (input: StoredSettings | null): StoredSettings => {
   if (!input) return fallbackSettings;
-  const activePreset = input.activePreset || fallbackSettings.activePreset;
-  const matchedPreset = activePreset === "custom" ? undefined : modePresets.find((preset) => preset.id === activePreset);
-  const fallbackCooldown =
-    typeof input.cooldownSpins === "number" && Number.isFinite(input.cooldownSpins)
-      ? Math.max(0, Math.min(20, Math.round(input.cooldownSpins)))
-      : fallbackSettings.cooldownSpins;
-  const partialSettings = input as Partial<StoredSettings>;
-  const spinSpeedProfile = sanitizeSpinSpeedProfile(partialSettings.spinSpeedProfile);
-  const reducedSpinAnimation =
-    typeof partialSettings.reducedSpinAnimation === "boolean"
-      ? partialSettings.reducedSpinAnimation
-      : fallbackSettings.reducedSpinAnimation;
-  const adaptiveRecommendations =
-    typeof partialSettings.adaptiveRecommendations === "boolean"
-      ? partialSettings.adaptiveRecommendations
-      : fallbackSettings.adaptiveRecommendations;
-
-  if (matchedPreset) {
-    return {
-      enabledSources: { ...matchedPreset.enabledSources },
-      sourceWeights: { ...matchedPreset.sourceWeights },
-      weightedMode: matchedPreset.weightedMode,
-      adaptiveRecommendations,
-      cooldownSpins: matchedPreset.cooldownSpins,
-      spinSpeedProfile,
-      reducedSpinAnimation,
-      activePreset,
-      filters: sanitizeFilters(input.filters),
-    };
-  }
-
+  // Imported clients may have no preset identifier. Even a named preset is
+  // only a default for missing fields; explicit saved values must survive.
+  const matchedPreset = modePresets.find((preset) => preset.id === input.activePreset);
+  const enabledSources = Object.fromEntries(sourceKeys.map((source) => [
+    source, typeof input.enabledSources?.[source] === "boolean"
+      ? input.enabledSources[source] : matchedPreset?.enabledSources[source] ?? defaultEnabledSources[source],
+  ])) as EnabledSources;
+  const sourceWeights = Object.fromEntries(sourceKeys.map((source) => [
+    source, typeof input.sourceWeights?.[source] === "number" && Number.isFinite(input.sourceWeights[source])
+      ? Math.max(0, Math.min(3, input.sourceWeights[source])) : matchedPreset?.sourceWeights[source] ?? defaultSourceWeights[source],
+  ])) as SourceWeights;
+  const weightedMode = typeof input.weightedMode === "boolean" ? input.weightedMode : matchedPreset?.weightedMode ?? fallbackSettings.weightedMode;
+  const cooldownSpins = typeof input.cooldownSpins === "number" && Number.isFinite(input.cooldownSpins)
+    ? Math.max(0, Math.min(20, Math.round(input.cooldownSpins))) : matchedPreset?.cooldownSpins ?? fallbackSettings.cooldownSpins;
+  const presetMatches = Boolean(matchedPreset && matchedPreset.weightedMode === weightedMode && matchedPreset.cooldownSpins === cooldownSpins &&
+    sourceKeys.every((source) => enabledSources[source] === matchedPreset.enabledSources[source] && sourceWeights[source] === matchedPreset.sourceWeights[source]));
   return {
-    enabledSources: { ...defaultEnabledSources, ...(input.enabledSources ?? {}) },
-    sourceWeights: { ...defaultSourceWeights, ...(input.sourceWeights ?? {}) },
-    weightedMode: typeof input.weightedMode === "boolean" ? input.weightedMode : fallbackSettings.weightedMode,
-    adaptiveRecommendations,
-    cooldownSpins: fallbackCooldown,
-    spinSpeedProfile,
-    reducedSpinAnimation,
-    activePreset,
+    enabledSources,
+    sourceWeights,
+    weightedMode,
+    adaptiveRecommendations: typeof input.adaptiveRecommendations === "boolean" ? input.adaptiveRecommendations : fallbackSettings.adaptiveRecommendations,
+    cooldownSpins,
+    spinSpeedProfile: sanitizeSpinSpeedProfile(input.spinSpeedProfile),
+    reducedSpinAnimation: typeof input.reducedSpinAnimation === "boolean" ? input.reducedSpinAnimation : fallbackSettings.reducedSpinAnimation,
+    activePreset: presetMatches ? matchedPreset!.id : "custom",
     filters: sanitizeFilters(input.filters),
   };
 };
-
 export const sanitizeSteamImport = (input: StoredSteamImport | null): StoredSteamImport => {
   if (!input) return fallbackSteamImport;
   const parsed = storedSteamImportSchema.safeParse(input);

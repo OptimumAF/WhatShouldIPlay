@@ -8,14 +8,14 @@ import {
 } from "./storageKeys";
 import {
   accountProfilesSchema, attributesSchema, cloudRestorePointsSchema, cloudSettingsSchema, collectionsSchema,
-  journalSchema, pathFreeString, portableSteamImportSchema, spinHistorySchema, storedExclusionsSchema, storedNotificationSettingsSchema,
+  journalSchema, manualRecordListSchema, pathFreeString, portableSteamImportSchema, spinHistorySchema, storedExclusionsSchema, storedNotificationSettingsSchema,
 } from "./appSchemas";
 
 const valuesSchema = z.object({
   [SETTINGS_STORAGE_KEY]: cloudSettingsSchema,
   [HISTORY_STORAGE_KEY]: spinHistorySchema.max(50),
   [MANUAL_GAMES_STORAGE_KEY]: z.array(pathFreeString),
-  [MANUAL_RECORDS_STORAGE_KEY]: z.array(z.object({ id: pathFreeString, name: pathFreeString })),
+  [MANUAL_RECORDS_STORAGE_KEY]: manualRecordListSchema,
   [STEAM_IMPORT_STORAGE_KEY]: portableSteamImportSchema,
   [EXCLUSION_STORAGE_KEY]: storedExclusionsSchema,
   [NOTIFICATION_STORAGE_KEY]: storedNotificationSettingsSchema,

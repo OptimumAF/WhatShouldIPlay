@@ -470,7 +470,7 @@ export const sanitizeSteamImport = (input: StoredSteamImport | null): StoredStea
   if (!parsed.success) return fallbackSteamImport;
 
   const deduped = new Map<string, GameEntry>();
-  parsed.data.steamImportGames.forEach((entry, index) => {
+  parsed.data.steamImportGames.forEach((entry) => {
     const cleaned = entry.name.trim();
     if (!cleaned) return;
     const key = gameIdentity({ ...entry, name: cleaned, source: "steamImport" });
@@ -478,7 +478,7 @@ export const sanitizeSteamImport = (input: StoredSteamImport | null): StoredStea
     deduped.set(key, {
       name: cleaned,
       source: "steamImport",
-      rank: entry.rank ?? index + 1,
+      rank: entry.rank,
       score: entry.score,
       appId: entry.appId,
       providerId: entry.providerId,

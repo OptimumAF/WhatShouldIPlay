@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeGames } from "../lib/wheel";
 import { formatOdds } from "../lib/appUtils";
-import { fetchTopGames, steamOwnedSchema } from "../lib/appSchemas";
+import { fetchTopGames } from "../lib/appSchemas";
 import {
   onboardingSteps,
   sanitizeAccountProfiles,
@@ -59,8 +59,7 @@ export const useAppController = () => {
   const {
     attributes, setAttributes, collections, setCollections, journal, setJournal,
     manualInput, setManualInput, manualGames, setManualGames, manualRecords, setManualRecords, steamImportGames, setSteamImportGames,
-    steamApiKey, setSteamApiKey, steamId, setSteamId, steamImportStatus, setSteamImportStatus, steamImportLoading,
-    setSteamImportLoading,
+    steamId, setSteamId,
   } = library;
   const {
     excludePlayed, setExcludePlayed, excludeCompleted, setExcludeCompleted, playedGames, setPlayedGames,
@@ -263,10 +262,6 @@ export const useAppController = () => {
     setShowOnboarding,
   });
 
-  const parseSteamOwnedGames = useCallback(
-    (raw: unknown) => steamOwnedSchema.parse(raw).response.games ?? [],
-    [],
-  );
 
   const {
     markCustom,
@@ -274,23 +269,18 @@ export const useAppController = () => {
     applySuggestedWeights,
     addManualGames,
     clearManualGames,
-    clearSteamImport,
     markGamesPlayed,
     markGamesCompleted,
     removePlayedGame,
     removeCompletedGame,
     addExclusionFromInput,
-    importSteamLibrary,
   } = useLibraryActions<EnabledSources, SourceWeights>({
     normalizeGames,
     t,
     pushToast,
-    parseOwnedGames: parseSteamOwnedGames,
     suggestedSourceWeights,
     weightedMode,
     manualInput,
-    steamApiKey,
-    steamId,
     exclusionInput,
     completedGames,
     setActivePreset,
@@ -300,9 +290,6 @@ export const useAppController = () => {
     setCooldownSpins,
     setManualInput,
     setManualGames,
-    setSteamImportGames,
-    setSteamImportStatus,
-    setSteamImportLoading,
     setPlayedGames,
     setCompletedGames,
     setExclusionInput,
@@ -574,14 +561,6 @@ export const useAppController = () => {
     loadingError: sourceLoadError,
     showAdvancedSettings,
     onShowAdvancedSettingsChange: setShowAdvancedSettings,
-    steamApiKey,
-    steamId,
-    steamImportLoading,
-    steamImportStatus,
-    onSteamApiKeyChange: setSteamApiKey,
-    onSteamIdChange: setSteamId,
-    onImportSteamLibrary: importSteamLibrary,
-    onClearSteamImport: clearSteamImport,
     filters,
     availableTags,
     onPlatformChange,
@@ -758,6 +737,18 @@ export const useAppController = () => {
       wheelIndex, decisionTrace, categoryUnknownExcludedCount, instantPick: () => handleSpin(true), adaptiveRecommendations,
       mergePendingCloudConflict, attributes, setAttributes, activePool, adaptivePoolWeights, filters, setFilters,
       openSettings: () => handleHeaderTabChange("settings"),
+      steamImportGames,
+      applySteamImport: (games: typeof steamImportGames) => {
+        if (!persistence.beginTransaction(() => {
+          setSteamImportGames(steamImportGames);
+          setEnabledSources(enabledSources);
+          setActivePreset(activePreset);
+        })) return false;
+        setSteamImportGames(games);
+        if (games.length) setEnabledSources(current => ({ ...current, steamImport: true }));
+        markCustom();
+        return true;
+      },
       manualInput, setManualInput,
       startWithList: () => {
         if (!/[^,\s]/.test(manualInput)) return;

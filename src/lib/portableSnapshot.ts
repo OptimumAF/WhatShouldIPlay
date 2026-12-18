@@ -81,7 +81,7 @@ export const backupSummary = (snapshot: CloudSyncSnapshot) => ({
   journal: snapshot.journal?.length ?? 0,
 });
 
-export const parseManualCsv = (text: string, makeId: () => string = () => `manual:${crypto.randomUUID()}`): ManualGameRecord[] => {
+export const parseCsvRows = (text: string): string[][] => {
   if (new TextEncoder().encode(text).length > MAX_BACKUP_BYTES) throw new Error("CSV exceeds the 10 MB limit.");
   const rows: string[][] = [[]];
   let field = "", quoted = false, closed = false;
@@ -103,6 +103,11 @@ export const parseManualCsv = (text: string, makeId: () => string = () => `manua
   }
   if (quoted) throw new Error("CSV contains an unclosed quote.");
   finish();
+  return rows;
+};
+
+export const parseManualCsv = (text: string, makeId: () => string = () => `manual:${crypto.randomUUID()}`): ManualGameRecord[] => {
+  const rows = parseCsvRows(text);
   const header = rows.shift()?.map((value) => value.replace(/^\uFEFF/, "").trim().toLowerCase()) ?? [];
   const nameIndex = header.indexOf("name");
   if (nameIndex < 0) throw new Error('CSV requires a "name" column.');

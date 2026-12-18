@@ -189,7 +189,7 @@ const resources = {
       cloudPayloadNotice:
         "Uploads settings, profiles, manual and imported games, SteamID64, exclusions, notification preferences, and spin history to GitHub. Credential fields are omitted.",
       cloudTokenNotice:
-        "Your GitHub token is sent to api.github.com for authentication and kept only in this page session. Your Steam API key is also session-only. Reenter keys after reload.",
+        "Your GitHub token is sent to api.github.com for authentication and kept only in this page session. Enter the token again after reload.",
       cloudLegacyNotice:
         "Earlier app versions could include your Steam API key in sync snapshots. If you synced with an earlier version, rotate that key. Updating the Gist file does not erase its revision history.",
       cloudTokenLabel: "GitHub token with gist scope",
@@ -229,8 +229,8 @@ const resources = {
           "No games are ready to spin yet. Add a manual list, import Steam ownership, or use the desktop app to scan installed libraries.",
         manualTitle: "Add manual games",
         manualDescription: "Jump to Library and paste your shortlist.",
-        steamTitle: "Import Steam account",
-        steamDescription: "Open Settings and pull in owned games with Steam Web API access.",
+        steamTitle: "Import a Steam file",
+        steamDescription: "Preview a saved JSON or CSV library in Settings.",
         desktopTitle: "Use desktop scan",
         desktopDescription: "Open the latest desktop release to scan local launchers and install folders.",
       },
@@ -269,7 +269,7 @@ const resources = {
         },
       },
       sourceCustomListNote: "Your custom list",
-      sourceSteamImportNote: "Imported from your Steam account",
+      sourceSteamImportNote: "Your saved Steam library",
       gamesLoaded: "{{count}} games loaded",
       updatedAt: "Updated {{value}}",
       unknown: "Unknown",
@@ -425,7 +425,7 @@ const resources = {
       weightedWheel: "Ruleta ponderada",
       cooldownSpins: "Giros de enfriamiento",
       loadingData: "Cargando datos de fuentes...",
-      steamImportTitle: "Importar cuenta de Steam",
+      steamImportTitle: "Importar archivo de Steam",
       steamImportDescription:
         "Importa juegos propios usando clave Web API de Steam + SteamID64. El perfil y los detalles deben ser publicos.",
       steamApiKey: "Clave Web API de Steam",
@@ -550,7 +550,7 @@ const resources = {
       cloudPayloadNotice:
         "Sube ajustes, perfiles, juegos manuales e importados, SteamID64, exclusiones, preferencias de notificacion e historial a GitHub. Omite los campos de credenciales.",
       cloudTokenNotice:
-        "Tu token de GitHub se envia a api.github.com para autenticar y solo permanece en esta sesion de pagina. Tu clave API de Steam tambien dura solo esta sesion. Vuelve a ingresarlas tras recargar.",
+        "El token de GitHub se envía a api.github.com y solo se mantiene durante esta sesión. Vuelve a introducirlo al recargar.",
       cloudLegacyNotice:
         "Versiones anteriores podian incluir tu clave API de Steam en las instantaneas. Si sincronizaste con una version anterior, cambia esa clave. Actualizar el archivo del Gist no borra su historial de revisiones.",
       cloudTokenLabel: "Token de GitHub con scope gist",
@@ -590,8 +590,8 @@ const resources = {
           "Todavia no hay juegos listos para girar. Agrega una lista manual, importa tu biblioteca de Steam o usa la app desktop para escanear bibliotecas instaladas.",
         manualTitle: "Agregar juegos manuales",
         manualDescription: "Ve a Biblioteca y pega tu lista corta.",
-        steamTitle: "Importar cuenta de Steam",
-        steamDescription: "Abre Ajustes y trae tus juegos propios con acceso a la Web API de Steam.",
+        steamTitle: "Importar archivo de Steam",
+        steamDescription: "Revisa tu biblioteca JSON o CSV en Ajustes.",
         desktopTitle: "Usar escaneo desktop",
         desktopDescription: "Abre la ultima release desktop para escanear launchers locales y carpetas de instalacion.",
       },

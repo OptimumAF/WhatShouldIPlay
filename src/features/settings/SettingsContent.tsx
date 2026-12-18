@@ -84,14 +84,6 @@ export interface SettingsContentProps {
   loadingError: string | null;
   showAdvancedSettings: boolean;
   onShowAdvancedSettingsChange: (value: boolean) => void;
-  steamApiKey: string;
-  steamId: string;
-  steamImportLoading: boolean;
-  steamImportStatus: string;
-  onSteamApiKeyChange: (value: string) => void;
-  onSteamIdChange: (value: string) => void;
-  onImportSteamLibrary: () => void;
-  onClearSteamImport: () => void;
   filters: AdvancedFilters;
   availableTags: string[];
   onPlatformChange: (value: string) => void;
@@ -183,14 +175,6 @@ export function SettingsContent({
   loadingError,
   showAdvancedSettings,
   onShowAdvancedSettingsChange,
-  steamApiKey,
-  steamId,
-  steamImportLoading,
-  steamImportStatus,
-  onSteamApiKeyChange,
-  onSteamIdChange,
-  onImportSteamLibrary,
-  onClearSteamImport,
   filters,
   availableTags,
   onPlatformChange,
@@ -294,16 +278,7 @@ export function SettingsContent({
       {activeSection === "sources" ? (
         <div className={clsx("section-transition", sectionDirection)} key="sources">
           <SourceCatalogPanel sourceCards={sourceCards} onToggleSource={onToggleSource} />
-          <SteamImportPanel
-            steamApiKey={steamApiKey}
-            steamId={steamId}
-            steamImportLoading={steamImportLoading}
-            steamImportStatus={steamImportStatus}
-            onSteamApiKeyChange={onSteamApiKeyChange}
-            onSteamIdChange={onSteamIdChange}
-            onImport={onImportSteamLibrary}
-            onClear={onClearSteamImport}
-          />
+          <SteamImportPanel />
         </div>
       ) : null}
 

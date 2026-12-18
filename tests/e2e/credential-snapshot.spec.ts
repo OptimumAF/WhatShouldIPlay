@@ -31,25 +31,24 @@ test("Cloud Sync explains secret Gists and disconnect keeps the local library", 
   );
 });
 
-test("Steam import errors never display a provider response containing a credential", async ({ page }) => {
+test("a rejected Steam file never displays provider text or a credential", async ({ page }) => {
   const canary = "synthetic-secret-in-provider-response";
-  await page.addInitScript(() => {
-    localStorage.setItem("pickagame.onboarding.v1", JSON.stringify(true));
-  });
-  await page.route("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/**", async (route) => {
-    await route.fulfill({
-      status: 403,
-      headers: { "access-control-allow-origin": "*" },
-      body: `request rejected: ${canary}`,
-    });
+  await page.addInitScript(() => localStorage.setItem("pickagame.onboarding.v1", "true"));
+  const steamRequests: string[] = [];
+  await page.route("https://api.steampowered.com/**", async route => {
+    steamRequests.push(route.request().url());
+    await route.abort();
   });
   await page.goto("/");
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByLabel("Steam Web API Key").fill("synthetic-session-only-key");
-  await page.getByRole("textbox", { name: "SteamID64", exact: true }).fill("synthetic-id");
-  await page.getByRole("button", { name: "Import Steam Library" }).click();
-  await expect(page.getByText(/Steam import failed/).first()).toBeVisible();
+  await expect(page.getByLabel("Steam Web API Key")).toHaveCount(0);
+  await page.getByLabel("Choose Steam library file").setInputFiles({
+    name: "error.json", mimeType: "application/json", buffer: Buffer.from("rejected " + canary),
+  });
+  await expect(page.getByText(/file is malformed/)).toBeVisible();
   await expect(page.locator("body")).not.toContainText(canary);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(canary);
+  expect(steamRequests).toEqual([]);
 });
 
 test("legacy browser storage drops retained credentials but keeps imported games and IDs", async ({ page }) => {
@@ -79,7 +78,7 @@ test("legacy browser storage drops retained credentials but keeps imported games
   await expect.poll(storedGist).not.toContain(GIST_CANARY);
 
   await page.getByRole("tab", { name: "Settings" }).click();
-  await expect(page.getByLabel("Steam Web API Key")).toBeEmpty();
+  await expect(page.getByLabel("Steam Web API Key")).toHaveCount(0);
   await page.getByRole("tab", { name: "Advanced" }).click();
   await page.getByRole("button", { name: "Show Advanced Options" }).click();
   await expect(page.getByText(/Updating the Gist file does not erase its revision history/)).toBeVisible();
@@ -87,7 +86,7 @@ test("legacy browser storage drops retained credentials but keeps imported games
   await expect(page.getByLabel("Sync Gist ID")).toHaveValue("synthetic-gist-id");
 });
 
-test("pulling a legacy Gist keeps the session key local and never uploads the old key", async ({ page }) => {
+test("pulling a legacy Gist never restores or re-uploads a legacy Steam key", async ({ page }) => {
   const remoteKey = "synthetic-legacy-remote-key";
   const methods: string[] = [];
   await page.addInitScript(() => {
@@ -123,7 +122,7 @@ test("pulling a legacy Gist keeps the session key local and never uploads the ol
   });
   await page.goto("/");
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByLabel("Steam Web API Key").fill("synthetic-session-only-key");
+  await expect(page.getByLabel("Steam Web API Key")).toHaveCount(0);
   await page.getByRole("tab", { name: "Advanced" }).click();
   await page.getByRole("button", { name: "Show Advanced Options" }).click();
   await page.getByLabel("GitHub token with gist scope").fill("synthetic-auth-only");
@@ -133,7 +132,7 @@ test("pulling a legacy Gist keeps the session key local and never uploads the ol
 
   await expect.poll(() => page.evaluate(() => localStorage.getItem("pickagame.manual-games.v1"))).toContain("Legacy Game");
   await page.getByRole("tab", { name: "Sources" }).click();
-  await expect(page.getByLabel("Steam Web API Key")).toHaveValue("synthetic-session-only-key");
+  await expect(page.getByLabel("Steam Web API Key")).toHaveCount(0);
   await page.getByRole("tab", { name: "Advanced" }).click();
   const requestPromise = page.waitForRequest(
     (request) => request.url() === "https://api.github.com/gists/synthetic-gist-id" && request.method() === "PATCH",
@@ -143,7 +142,8 @@ test("pulling a legacy Gist keeps the session key local and never uploads the ol
   const request = await requestPromise;
   const body = JSON.stringify(request.postDataJSON());
   expect(body).not.toContain(remoteKey);
-  expect(body).not.toContain("synthetic-session-only-key");
+  expect(body).not.toContain("steamApiKey");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(remoteKey);
   await expect.poll(() => methods).toEqual(["GET", "GET", "PATCH"]);
 });
 

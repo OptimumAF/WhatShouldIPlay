@@ -109,10 +109,7 @@ export const useAppState = () => {
   const [manualInput, setManualInput] = useState("");
   const [steamImportGames, setSteamImportGames] = useState<GameEntry[]>(initialSteamImport.steamImportGames);
   // Legacy stored credentials are intentionally not loaded into a new browser session.
-  const [steamApiKey, setSteamApiKey] = useState("");
   const [steamId, setSteamId] = useState(initialSteamImport.steamId);
-  const [steamImportStatus, setSteamImportStatus] = useState<string>("");
-  const [steamImportLoading, setSteamImportLoading] = useState(false);
   const [excludePlayed, setExcludePlayed] = useState(initialExclusions.excludePlayed);
   const [excludeCompleted, setExcludeCompleted] = useState(initialExclusions.excludeCompleted);
   const [playedGames, setPlayedGames] = useState<string[]>(initialExclusions.playedGames);
@@ -181,14 +178,8 @@ export const useAppState = () => {
       setManualRecords,
       steamImportGames,
       setSteamImportGames,
-      steamApiKey,
-      setSteamApiKey,
       steamId,
       setSteamId,
-      steamImportStatus,
-      setSteamImportStatus,
-      steamImportLoading,
-      setSteamImportLoading,
     },
     exclusions: {
       excludePlayed,

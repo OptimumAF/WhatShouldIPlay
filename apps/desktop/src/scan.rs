@@ -601,11 +601,25 @@ pub(crate) fn render_scan_controls(
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn linked_scan_ancestor_is_never_traversed() {
+        let temp = tempfile::tempdir().unwrap();
+        let parent = fs::canonicalize(temp.path()).unwrap();
+        fs::create_dir_all(parent.join("real/games")).unwrap();
+        std::os::unix::fs::symlink(parent.join("real"), parent.join("alias")).unwrap();
+        assert!(approved_directory(&parent.join("real/games")));
+        assert!(!approved_directory(&parent.join("alias/games")));
+    }
+
     #[test]
     fn approved_roots_keep_manifest_ids_distinct_and_weak_candidates_separate() {
         let fixture = tempfile::tempdir().unwrap();
-        let steam = fixture.path().join("steamapps");
-        let folder = fixture.path().join("Games");
+        // macOS may put TMPDIR under /var, an alias to /private/var.
+        // Exercise a real physical root without relaxing scanner link rejection.
+        let physical = fs::canonicalize(fixture.path()).unwrap();
+        let steam = physical.join("steamapps");
+        let folder = physical.join("Games");
         fs::create_dir_all(steam.join("common").join("Echo")).unwrap();
         fs::create_dir_all(folder.join("Same Title")).unwrap();
         fs::write(
@@ -627,7 +641,7 @@ mod tests {
             "steam|{}\nfolder|{}\nfolder|{}",
             steam.display(),
             folder.display(),
-            fixture.path().join("removed").display()
+            physical.join("removed").display()
         );
         let roots = parse_roots(&input).unwrap();
         let report = run_scan(&roots, &Progress::default());

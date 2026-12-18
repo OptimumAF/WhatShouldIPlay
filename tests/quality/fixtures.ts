@@ -41,13 +41,18 @@ export async function seedQualityProfile(page: Page, options: {
       activePreset: "custom", weightedMode: false, adaptiveRecommendations: false,
       cooldownSpins: 0, reducedSpinAnimation: true, spinSpeedProfile: "rapid",
     });
-    const qualityMetrics = { layoutShifts: [] as number[], longTasks: [] as number[], interactionMs: 0 };
+    const qualityMetrics = { layoutShifts: [] as number[], shiftSources: [] as string[][], longTasks: [] as number[], interactionMs: 0 };
     Object.assign(window, { qualityMetrics });
     if (PerformanceObserver.supportedEntryTypes.includes("layout-shift")) {
       new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
           const shift = entry as PerformanceEntry & { value: number; hadRecentInput: boolean };
-          if (!shift.hadRecentInput) qualityMetrics.layoutShifts.push(shift.value);
+          if (!shift.hadRecentInput) {
+            qualityMetrics.layoutShifts.push(shift.value);
+            const sources = (entry as PerformanceEntry & { sources?: { node?: Element }[] }).sources;
+            qualityMetrics.shiftSources.push((sources ?? []).map(({ node }) =>
+              node?.id || node?.className || node?.nodeName || "detached"));
+          }
         }
       }).observe({ type: "layout-shift", buffered: true });
     }

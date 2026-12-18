@@ -19,7 +19,8 @@ for (const language of languages) {
         await captureQualityPage(page, testInfo, `${variant}-onboarding`);
         const initialLayoutShift = await page.evaluate(() =>
           (window as any).qualityMetrics.layoutShifts.reduce((sum: number, shift: number) => sum + shift, 0));
-        expect(initialLayoutShift).toBeLessThanOrEqual(0.1);
+        const sources = await page.evaluate(() => (window as any).qualityMetrics.shiftSources);
+        expect(initialLayoutShift, JSON.stringify(sources)).toBeLessThanOrEqual(0.1);
         await page.locator(".onboarding-card").getByRole("button", { name: /Skip|Omitir|Saltar/i }).click();
         const nav = taskNav(page);
         await expect(nav).toHaveCount(4);

@@ -10,6 +10,7 @@ mod couch;
 mod data;
 mod engine;
 mod filters;
+mod group;
 mod identity;
 mod journal;
 mod library_edit;
@@ -551,6 +552,7 @@ fn App() -> Element {
     let backup = portable::use_backup_state();
     let couch_mode = couch::use_couch_mode();
     let shortlist_state = shortlist::use_shortlist_state();
+    let group_session = use_signal(|| None::<group::Group>);
     let manual_controls = library_edit::use_manual_controls();
     let link_target = use_signal(String::new);
     let metadata_editor = metadata_details::use_metadata_editor();
@@ -603,6 +605,7 @@ fn App() -> Element {
 
     let current_filters = (settings.filters)();
     let catalog = if matches!((layout.active_task)().as_str(), "library" | "journal")
+        || group_session.read().is_some()
         || current_filters != filters::LocalFilters::default()
     {
         build_weighted_pool_with_itchio(
@@ -966,6 +969,7 @@ fn App() -> Element {
                         ui_copy.spin_button_label,
                         ui_copy.you_should_play_label,
                     )}
+                    {group::render_group(lang, group_session, &observed_catalog, &overrides)}
                     public_exchange::PublicExchange {
                         lang,
                         receipt: (spin.spin_history)().first().cloned(),

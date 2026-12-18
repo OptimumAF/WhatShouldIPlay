@@ -329,7 +329,7 @@ try {
     await expect(page.getByRole("heading",{name:"Start by building a pool"})).toBeVisible();
     await shot("empty-en",page.locator(".import-empty-state"));
     await page.getByRole("combobox",{name:"Language"}).selectOption("es");
-    await expect(page.getByRole("heading",{name:"Empieza creando un pool"})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Empieza creando una lista de juegos"})).toBeVisible();
     await shot("empty-es",page.locator(".import-empty-state"));
     check("empty profile directs to local import, draw disabled, EN/ES copy visible");
     const start=performance.now();
@@ -352,7 +352,9 @@ try {
     await shot("empty-first-pick-es",receipt);
     await nav("Ajustes").click();
     await button("Preparar exportación JSON").click();
-    const portable=JSON.parse(await page.getByRole("textbox",{name:"Copia JSON o CSV"}).inputValue());
+    const prepared=page.getByRole("textbox",{name:"Copia JSON o CSV"});
+    await expect(prepared).toHaveValue(/"manualRecords"/);
+    const portable=JSON.parse(await prepared.inputValue());
     assert.equal(portable.manualRecords[0].name,"Mi juego sintético inicial");
     writeFileSync(join(root,"empty-portable-export.json"),JSON.stringify(portable,null,2));
     check("first manual add, first useful instant pick and portable JSON export work in Spanish");

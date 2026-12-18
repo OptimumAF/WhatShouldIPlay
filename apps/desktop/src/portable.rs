@@ -37,6 +37,8 @@ struct WireSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     reduced_spin_animation: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    learning_reset_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     filters: Option<WireFilters>,
 }
 
@@ -59,6 +61,20 @@ struct WireFilters {
     play_modes: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     include_unknown_categories: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session_minutes: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    min_players: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preference_tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selection_scope: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session_party: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    include_unknown_session: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    games_only: Option<bool>,
 }
 
 impl WireSettings {
@@ -91,6 +107,7 @@ impl WireSettings {
             cooldown_spins: Some(s.cooldown_spins),
             spin_speed_profile: Some(s.spin_speed_profile.clone()),
             reduced_spin_animation: Some(s.reduced_spin_animation),
+            learning_reset_at: None,
             filters: Some(WireFilters {
                 platform: Some(s.filters.platform.clone()),
                 length: Some(s.filters.length.clone()),
@@ -100,6 +117,18 @@ impl WireSettings {
                 genres: Some(s.filters.selected_genres()),
                 play_modes: Some(s.filters.selected_modes()),
                 include_unknown_categories: Some(s.filters.include_unknown_categories),
+                session_minutes: Some(s.filters.session_minutes.unwrap_or(0)),
+                min_players: s.filters.min_players,
+                selection_scope: Some(if s.filters.collection_scope == "my-list" {
+                    "collection".into()
+                } else {
+                    s.filters.collection_scope.clone()
+                }),
+                session_party: Some(s.filters.session_party.clone()),
+                include_unknown_session: Some(s.filters.include_unknown_session),
+                games_only: Some(s.filters.games_only),
+                preference_tag: (!s.filters.preference_tag.is_empty())
+                    .then(|| s.filters.preference_tag.clone()),
             }),
         }
     }
@@ -168,6 +197,25 @@ impl WireSettings {
             if let Some(value) = filters.include_unknown_categories {
                 s.filters.include_unknown_categories = value;
             }
+            s.filters.session_minutes = filters.session_minutes.filter(|value| *value > 0);
+            s.filters.min_players = filters.min_players.filter(|value| *value > 0);
+            s.filters.preference_tag = filters
+                .preference_tag
+                .clone()
+                .filter(|value| value != "any")
+                .unwrap_or_default();
+            if let Some(value) = &filters.selection_scope {
+                s.filters.collection_scope = value.clone();
+            }
+            if let Some(value) = &filters.session_party {
+                s.filters.session_party = value.clone();
+            }
+            if let Some(value) = filters.include_unknown_session.or(filters.include_unknowns) {
+                s.filters.include_unknown_session = value;
+            }
+            if let Some(value) = filters.games_only {
+                s.filters.games_only = value;
+            }
         }
     }
 }
@@ -193,6 +241,8 @@ struct WireSteamGame {
     app_id: Option<u64>,
     #[serde(default = "default_steam_source")]
     source: SourceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    score: Option<u64>,
 }
 fn default_steam_source() -> SourceId {
     SourceId::SteamImport
@@ -279,6 +329,10 @@ struct WireAttributes {
     players: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tags: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    platforms: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updated_at: Option<String>,
 }
 
 fn portable_id(id: &str) -> bool {
@@ -351,10 +405,16 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
             })
             .collect()
     };
+    let mut settings = WireSettings::from_local(&state.settings);
+    settings.learning_reset_at = state
+        .learning_reset_at
+        .as_deref()
+        .map(safe_timestamp)
+        .filter(|value| !value.is_empty());
     let backup = Backup {
         version: Some(2),
         exported_at: Some(current_timestamp()),
-        settings: Some(WireSettings::from_local(&state.settings)),
+        settings: Some(settings),
         manual_records: Some(
             state
                 .manual_records
@@ -391,6 +451,7 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                     name: item.name.clone(),
                     app_id: Some(item.app_id),
                     source: SourceId::SteamImport,
+                    score: item.score,
                 })
                 .collect(),
         }),
@@ -435,6 +496,8 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                             snooze_until: value.snooze_until.clone(),
                             session_minutes: value.session_minutes.clone(),
                             players: value.players.clone(),
+                            platforms: value.platforms.clone(),
+                            updated_at: value.updated_at.as_deref().map(safe_timestamp),
                             tags: value.tags.as_ref().map(|tags| {
                                 tags.iter()
                                     .filter(|value| valid_name(value))
@@ -450,17 +513,12 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
             state
                 .journal
                 .iter()
-                .filter(|event| {
-                    portable_id(&event.game_id)
-                        && valid_name(&event.name)
-                        && !matches!(
-                            event.kind,
-                            crate::journal::JournalKind::Played
-                                | crate::journal::JournalKind::Favorite
-                        )
-                })
+                .filter(|event| portable_id(&event.game_id))
                 .cloned()
                 .map(|mut event| {
+                    if !valid_name(&event.name) {
+                        event.name.clear();
+                    }
                     event.reason = event.reason.filter(|reason| valid_name(reason));
                     event
                 })
@@ -628,7 +686,7 @@ fn candidate_state(
                 app_id,
                 name: game.name.clone(),
                 rank: None,
-                score: None,
+                score: game.score,
             });
         }
         let unique: HashSet<_> = games.iter().map(|item| item.app_id).collect();
@@ -646,6 +704,11 @@ fn candidate_state(
     if replace {
         if let Some(settings) = &backup.settings {
             settings.apply(&mut next.settings);
+            next.learning_reset_at = settings
+                .learning_reset_at
+                .as_deref()
+                .map(safe_timestamp)
+                .filter(|value| !value.is_empty());
         }
     }
     if let Some(profiles) = &backup.profiles {
@@ -738,6 +801,8 @@ fn candidate_state(
                             .cloned()
                             .collect()
                     }),
+                    platforms: value.platforms.clone(),
+                    updated_at: value.updated_at.as_deref().map(safe_timestamp),
                 };
                 if replace {
                     next.category_overrides.insert(id.clone(), overrides);
@@ -754,6 +819,24 @@ fn candidate_state(
             .iter()
             .filter(|event| portable_id(&event.game_id))
             .cloned()
+            .map(|mut event| {
+                if !valid_name(&event.name) {
+                    event.name = next
+                        .manual_records
+                        .iter()
+                        .find(|record| record.id == event.game_id)
+                        .map(|record| record.name.clone())
+                        .or_else(|| {
+                            next.history
+                                .iter()
+                                .find(|item| item.id.as_deref() == Some(&event.game_id))
+                                .map(|item| item.name.clone())
+                        })
+                        .unwrap_or_default();
+                }
+                event.reason = event.reason.filter(|reason| valid_name(reason));
+                event
+            })
             .collect();
         if replace {
             next.journal = incoming;
@@ -887,6 +970,43 @@ pub(crate) fn render_backup(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn actual_web_v2_fixture_imports_and_reexports_supported_identity_context_and_events() {
+        let backup =
+            parse_backup(include_str!("../../../tests/fixtures/portable-web-v2.json")).unwrap();
+        let state = candidate_state(&DesktopLocalState::default(), &backup, true).unwrap();
+        assert_eq!(state.manual_records.len(), 2);
+        assert_eq!(state.manual_records[0].id, "manual:web-alpha");
+        assert_eq!(state.steam_import_records[0].app_id, 424242);
+        assert_eq!(state.steam_import_records[0].score, Some(123));
+        assert_eq!(state.played_ids, ["manual:web-alpha"]);
+        assert_eq!(state.settings.filters.session_minutes, Some(60));
+        assert_eq!(state.settings.filters.session_party, "solo");
+        assert_eq!(state.settings.filters.collection_scope, "collection");
+        assert!(state.settings.filters.include_unknown_session);
+        assert_eq!(
+            state.category_overrides["manual:web-alpha"].owned,
+            Some(true)
+        );
+        assert_eq!(
+            state.category_overrides["manual:web-alpha"]
+                .platforms
+                .as_deref(),
+            Some(&["windows".to_string()][..])
+        );
+        assert_eq!(state.journal[0].name, "Web Shooter");
+        assert_eq!(state.active_profile_id.as_deref(), Some("profile-web"));
+        let exported = export_backup(&state).unwrap();
+        assert!(!exported.contains("synthetic-account"));
+        assert!(!exported.contains(": null"));
+        let restored = candidate_state(
+            &DesktopLocalState::default(),
+            &parse_backup(&exported).unwrap(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(state, restored);
+    }
     #[test]
     fn web_legacy_backup_round_trip_omits_canary_secrets_and_local_paths() {
         let backup =

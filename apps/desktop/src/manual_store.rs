@@ -371,7 +371,12 @@ pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()
         return Err(invalid_data("too many category overrides"));
     }
     for (id, overrides) in &state.category_overrides {
-        if overrides
+        if overrides.platforms.as_ref().is_some_and(|values| {
+            values.len() > 3
+                || values
+                    .iter()
+                    .any(|value| !matches!(value.as_str(), "windows" | "linux" | "mac"))
+        }) || overrides
             .session_minutes
             .is_some_and(|value| value == 0 || value > 10080)
             || overrides

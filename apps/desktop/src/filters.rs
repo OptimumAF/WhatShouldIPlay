@@ -20,6 +20,13 @@ pub(crate) struct LocalFilters {
     pub(crate) availability: String,
     pub(crate) free_only: bool,
     pub(crate) include_unknowns: bool,
+    pub(crate) session_minutes: Option<u32>,
+    pub(crate) min_players: Option<u32>,
+    pub(crate) preference_tag: String,
+    pub(crate) collection_scope: String,
+    pub(crate) session_party: String,
+    pub(crate) include_unknown_session: bool,
+    pub(crate) games_only: bool,
 }
 
 impl Default for LocalFilters {
@@ -35,6 +42,13 @@ impl Default for LocalFilters {
             availability: "any".into(),
             free_only: false,
             include_unknowns: false,
+            session_minutes: None,
+            min_players: None,
+            preference_tag: String::new(),
+            collection_scope: "any".into(),
+            session_party: "any".into(),
+            include_unknown_session: false,
+            games_only: false,
         }
     }
 }
@@ -58,6 +72,18 @@ impl LocalFilters {
             })
             && (self.tag == "any" || !self.selected_genres().is_empty())
             && (self.play_mode == "any" || !self.selected_modes().is_empty())
+            && self
+                .session_minutes
+                .is_none_or(|value| value > 0 && value <= 10080)
+            && self
+                .min_players
+                .is_none_or(|value| value > 0 && value <= 64)
+            && self.preference_tag.len() <= 256
+            && matches!(
+                self.collection_scope.as_str(),
+                "any" | "my-list" | "collection" | "discover"
+            )
+            && matches!(self.session_party.as_str(), "any" | "solo" | "group")
             && self.tag.len() <= 256
             && self.play_mode.len() <= 256
     }
@@ -88,16 +114,52 @@ impl LocalFilters {
         category_overrides: Option<&GameAttributes>,
     ) -> bool {
         let observed = catalog_game.unwrap_or(game);
-        if self.availability == "owned" && !observed.source_ids.contains(&SourceId::SteamImport) {
-            return false;
-        }
-        if self.availability == "installed"
-            && !observed
-                .scan_evidence
-                .iter()
-                .any(|evidence| evidence.kind == ScanEvidenceKind::Manifest)
+        let owned = category_overrides
+            .and_then(|value| value.owned)
+            .unwrap_or_else(|| observed.source_ids.contains(&SourceId::SteamImport));
+        let installed = category_overrides
+            .and_then(|value| value.installed)
+            .unwrap_or_else(|| {
+                observed
+                    .scan_evidence
+                    .iter()
+                    .any(|evidence| evidence.kind == ScanEvidenceKind::Manifest)
+            });
+        if self.availability == "owned" && !owned || self.availability == "installed" && !installed
         {
             return false;
+        }
+        let in_collection = owned
+            || installed
+            || observed
+                .source_ids
+                .iter()
+                .any(|source| matches!(source, SourceId::Manual | SourceId::SteamImport));
+        if matches!(self.collection_scope.as_str(), "my-list" | "collection") && !in_collection
+            || self.collection_scope == "discover" && in_collection
+        {
+            return false;
+        }
+        if let Some(maximum) = self.session_minutes {
+            if !category_overrides
+                .and_then(|value| value.session_minutes)
+                .map_or(self.include_unknown_session, |minutes| minutes <= maximum)
+            {
+                return false;
+            }
+        }
+        let minimum = if self.session_party == "group" {
+            Some(self.min_players.unwrap_or(2).max(2))
+        } else {
+            self.min_players
+        };
+        if let Some(minimum) = minimum {
+            if !category_overrides
+                .and_then(|value| value.players)
+                .map_or(self.include_unknown_session, |players| players >= minimum)
+            {
+                return false;
+            }
         }
         let metadata: Vec<_> = game
             .metadata_observations
@@ -110,10 +172,36 @@ impl LocalFilters {
                 .filter_map(|item| item.platforms.as_ref())
                 .flatten()
                 .any(|platform| platform.eq_ignore_ascii_case(&self.platform))
+            && !category_overrides
+                .and_then(|value| value.platforms.as_ref())
+                .is_some_and(|platforms| platforms.contains(&self.platform))
+        {
+            return false;
+        }
+        if self.games_only
+            && metadata
+                .iter()
+                .filter_map(|item| item.content_type.as_ref())
+                .any(|kind| {
+                    !matches!(
+                        kind,
+                        crate::contracts::GameContentTypeContract::Game
+                            | crate::contracts::GameContentTypeContract::Unknown
+                    )
+                })
         {
             return false;
         }
         let categories = Categories::for_game(observed, category_overrides);
+        if self.session_party == "solo"
+            && !categories.matches(&[], &["single-player".into()], self.include_unknown_session)
+        {
+            return false;
+        }
+        if self.session_party == "group" && !categories.matches(&[], &["multiplayer".into()], true)
+        {
+            return false;
+        }
         if !categories.matches(
             &self.selected_genres(),
             &self.selected_modes(),
@@ -144,6 +232,118 @@ impl LocalFilters {
     }
 }
 
+impl LocalFilters {
+    pub(crate) fn preference_multiplier(
+        &self,
+        game: &WeightedPoolGame,
+        attributes: Option<&GameAttributes>,
+    ) -> f64 {
+        let desired = self.preference_tag.trim();
+        if desired.is_empty() || desired == "any" {
+            return 1.0;
+        }
+        let authored = attributes
+            .and_then(|value| value.tags.as_ref())
+            .is_some_and(|tags| tags.iter().any(|tag| tag.eq_ignore_ascii_case(desired)));
+        let observed = game
+            .metadata_observations
+            .iter()
+            .filter_map(|item| item.metadata.tags.as_ref())
+            .flatten()
+            .any(|tag| tag.eq_ignore_ascii_case(desired));
+        if authored || observed {
+            1.25
+        } else {
+            1.0
+        }
+    }
+}
+
+pub(crate) fn render_game_context(
+    lang: UiLang,
+    id: &str,
+    mut attributes: Signal<std::collections::BTreeMap<String, GameAttributes>>,
+) -> Element {
+    let value = attributes().get(id).cloned().unwrap_or_default();
+    let owned = match value.owned {
+        Some(true) => "yes",
+        Some(false) => "no",
+        None => "unknown",
+    };
+    let installed = match value.installed {
+        Some(true) => "yes",
+        Some(false) => "no",
+        None => "unknown",
+    };
+    let minutes = value
+        .session_minutes
+        .map(|value| value.to_string())
+        .unwrap_or_default();
+    let players = value
+        .players
+        .map(|value| value.to_string())
+        .unwrap_or_default();
+    let platforms = value.platforms.clone().unwrap_or_default();
+    let tags = value.tags.unwrap_or_default().join(", ");
+    let id = id.to_string();
+    let owned_id = id.clone();
+    let installed_id = id.clone();
+    let minutes_id = id.clone();
+    let players_id = id.clone();
+    let platform_id = id.clone();
+    rsx! {
+        fieldset {
+            legend { {tr(lang,"My confirmed platforms","Mis plataformas confirmadas")} }
+            div {class:"button-row",
+                for (platform,label) in [("windows","Windows"),("mac","macOS"),("linux","Linux")] {
+                    {
+                        let key=platform_id.clone();
+                        let checked=platforms.iter().any(|value|value==platform);
+                        rsx!{label{input{r#type:"checkbox",checked,onchange:move |event|{
+                            let mut all=attributes.write();
+                            let item=all.entry(key.clone()).or_default();
+                            let values=item.platforms.get_or_insert_with(Vec::new);
+                            values.retain(|value|value!=platform);
+                            if event.checked(){values.push(platform.into());}
+                            item.updated_at=Some(crate::current_timestamp());
+                        }}"{label}"}}
+                    }
+                }
+            }
+        }
+        div {class:"filter-grid",
+            label {span { {tr(lang,"My ownership confirmation","Mi confirmación de propiedad")} }
+                select {value:"{owned}",onchange:move |event|attributes.write().entry(owned_id.clone()).or_default().owned=match event.value().as_str(){"yes"=>Some(true),"no"=>Some(false),_=>None},
+                    option {value:"unknown",{tr(lang,"Unknown","Desconocido")}}
+                    option {value:"yes",{tr(lang,"Confirmed owned","Propiedad confirmada")}}
+                    option {value:"no",{tr(lang,"Not owned","No lo tengo")}}
+                }
+            }
+            label {span { {tr(lang,"My installation confirmation","Mi confirmación de instalación")} }
+                select {value:"{installed}",onchange:move |event|attributes.write().entry(installed_id.clone()).or_default().installed=match event.value().as_str(){"yes"=>Some(true),"no"=>Some(false),_=>None},
+                    option {value:"unknown",{tr(lang,"Unknown","Desconocido")}}
+                    option {value:"yes",{tr(lang,"Confirmed installed","Instalación confirmada")}}
+                    option {value:"no",{tr(lang,"Not installed","No instalado")}}
+                }
+            }
+            label {span { {tr(lang,"My session estimate (minutes)","Mi estimación de sesión (minutos)")} }
+                input{r#type:"number",min:"1",max:"10080",value:"{minutes}",oninput:move |event|{
+                    let value=event.value();
+                    if value.is_empty()||value.parse::<u32>().is_ok_and(|item|item>0&&item<=10080){attributes.write().entry(minutes_id.clone()).or_default().session_minutes=value.parse().ok();}
+                }}
+            }
+            label {span { {tr(lang,"My supported player count","Número de jugadores según yo")} }
+                input{r#type:"number",min:"1",max:"64",value:"{players}",oninput:move |event|{
+                    let value=event.value();
+                    if value.is_empty()||value.parse::<u32>().is_ok_and(|item|item>0&&item<=64){attributes.write().entry(players_id.clone()).or_default().players=value.parse().ok();}
+                }}
+            }
+            label{span {{tr(lang,"My mood / energy tags (comma separated)","Mis etiquetas de ánimo o energía (separadas por comas)")}}
+                input{value:"{tags}",oninput:move |event|attributes.write().entry(id.clone()).or_default().tags=Some(event.value().split(',').map(str::trim).filter(|value|!value.is_empty()).take(100).map(|value|value.chars().take(256).collect()).collect())}
+            }
+        }
+    }
+}
 pub(crate) fn render_filters(
     lang: UiLang,
     mut filters: Signal<LocalFilters>,
@@ -164,6 +364,14 @@ pub(crate) fn render_filters(
         ("medium", tr(lang, "Medium", "Medio")),
         ("long", tr(lang, "Long", "Largo")),
     ];
+    let session_minutes = current
+        .session_minutes
+        .map(|value| value.to_string())
+        .unwrap_or_default();
+    let min_players = current
+        .min_players
+        .map(|value| value.to_string())
+        .unwrap_or_default();
     let availability = [
         ("any", tr(lang, "Any", "Cualquiera")),
         (
@@ -197,6 +405,22 @@ pub(crate) fn render_filters(
                 label { input { r#type:"checkbox", checked: current.free_only, onchange: move |event| filters.write().free_only = event.checked() } {tr(lang, "Free only", "Solo gratis")} }
                 label { input { r#type:"checkbox", checked: current.include_unknowns, onchange: move |event| filters.write().include_unknowns = event.checked() } {tr(lang,"Include unknown metadata","Incluir datos desconocidos")} }
             }
+            h3 { {tr(lang,"Session context","Contexto de sesión")} }
+            p {class:"muted",{tr(lang,"Time and player count are hard constraints using your estimates. The mood tag adds 25% weight in weighted modes when it matches. Equal draws stay equal.","El tiempo y los jugadores son restricciones según tus estimaciones. La etiqueta de ánimo añade 25% de peso en modos ponderados. Las elecciones iguales no cambian.")}}
+            div {class:"filter-grid",
+                label {span {{tr(lang,"Time budget (minutes)","Tiempo disponible (minutos)")}}
+                    input{r#type:"number",min:"1",max:"10080",value:"{session_minutes}",oninput:move |event|{let value=event.value();if value.is_empty()||value.parse::<u32>().is_ok_and(|item|item>0&&item<=10080){filters.write().session_minutes=value.parse().ok();}}}}
+                label {span {{tr(lang,"Minimum players","Jugadores mínimos")}}
+                    input{r#type:"number",min:"1",max:"64",value:"{min_players}",oninput:move |event|{let value=event.value();if value.is_empty()||value.parse::<u32>().is_ok_and(|item|item>0&&item<=64){filters.write().min_players=value.parse().ok();}}}}
+                label{span {{tr(lang,"Mood / energy preference","Preferencia de ánimo o energía")}}input{value:"{current.preference_tag}",maxlength:"256",oninput:move |event|filters.write().preference_tag=event.value()}}
+                label{span {{tr(lang,"Browse scope","Ámbito de búsqueda")}}select{value:"{current.collection_scope}",onchange:move |event|filters.write().collection_scope=event.value(),option{value:"any",{tr(lang,"Any","Cualquiera")}}option{value:"collection",{tr(lang,"My collection","Mi colección")}}option{value:"discover",{tr(lang,"Discover outside my collection","Descubrir fuera de mi colección")}}}}
+            }
+            div {class:"filter-grid",
+                label {span {{tr(lang,"Party","Grupo")}}select{value:"{current.session_party}",onchange:move |event|filters.write().session_party=event.value(),option{value:"any",{tr(lang,"Any","Cualquiera")}}option{value:"solo",{tr(lang,"Solo","Solo")}}option{value:"group",{tr(lang,"Group","Grupo")}}}}
+                label {input{r#type:"checkbox",checked:current.include_unknown_session,onchange:move |event|filters.write().include_unknown_session=event.checked()}{tr(lang,"Include unknown session/player data","Incluir datos de sesión y jugadores desconocidos")}}
+                label {input{r#type:"checkbox",checked:current.games_only,onchange:move |event|filters.write().games_only=event.checked()}{tr(lang,"Games only (known game content)","Solo juegos (contenido conocido)")}}
+            }
+            button {class:"ghost",onclick:move |_|{let mut state=filters.write();state.session_minutes=None;state.min_players=None;state.preference_tag=String::new();state.collection_scope="any".into();state.session_party="any".into();state.include_unknown_session=false;},{tr(lang,"Reset session context","Restablecer contexto de sesión")}}
             p { class: "muted", {format!("{} {}",excluded_count,tr(lang,"excluded by your filters; platform and availability require evidence.","excluidos por tus filtros; plataforma y disponibilidad requieren evidencia."))} }
             button { class:"ghost", onclick: move |_| filters.set(LocalFilters::default()), {tr(lang,"Clear filters","Borrar filtros")} }
         }
@@ -207,6 +431,29 @@ pub(crate) fn render_filters(
 mod tests {
     use super::*;
     use crate::{GameMetadata, SourceMetadataObservation};
+    #[test]
+    fn session_requires_user_estimates_and_allows_only_explicit_unknowns() {
+        let game = WeightedPoolGame::default();
+        let mut filters = LocalFilters {
+            session_minutes: Some(30),
+            min_players: Some(2),
+            preference_tag: "calm".into(),
+            ..Default::default()
+        };
+        assert!(!filters.matches(&game, None, None));
+        filters.include_unknown_session = true;
+        assert!(filters.matches(&game, None, None));
+        let attrs = GameAttributes {
+            session_minutes: Some(45),
+            players: Some(4),
+            tags: Some(vec!["calm".into()]),
+            ..Default::default()
+        };
+        assert!(!filters.matches(&game, None, Some(&attrs)));
+        filters.session_minutes = Some(60);
+        assert!(filters.matches(&game, None, Some(&attrs)));
+        assert_eq!(filters.preference_multiplier(&game, Some(&attrs)), 1.25);
+    }
     #[test]
     fn genre_mode_and_unknown_availability_are_independent_constraints() {
         let game = WeightedPoolGame {

@@ -624,6 +624,10 @@ fn App() -> Element {
                 )
         })
         .cloned()
+        .map(|mut game| {
+            game.weight *= current_filters.preference_multiplier(&game, overrides.get(&game.id));
+            game
+        })
         .collect();
     let snoozed_count = full_pool
         .iter()

@@ -40,7 +40,7 @@ impl JournalKind {
 pub(crate) struct JournalEvent {
     pub(crate) id: String,
     pub(crate) game_id: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) name: String,
     pub(crate) kind: JournalKind,
     pub(crate) at: String,

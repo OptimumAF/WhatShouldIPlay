@@ -364,9 +364,10 @@ pub(crate) fn render_library_catalog(
                                     let mode_id=id.clone();
                                     rsx!{
                                         p {class:"muted", {tr(lang,"Explicit user categories override provider classifications for that dimension.","Las categorías indicadas por ti sustituyen los datos del proveedor en esa dimensión.")}}
-                                        {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,inferred.genres.into_iter().collect(),move |values|overrides.write().entry(genre_id.clone()).or_default().genres=Some(values))}
-                                        {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,inferred.play_modes.into_iter().collect(),move |values|overrides.write().entry(mode_id.clone()).or_default().play_modes=Some(values))}
-                                        button {class:"ghost",onclick:move |_|{overrides.write().remove(&id);},{tr(lang,"Restore provider categories","Restaurar categorías del proveedor")}}
+                                        {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,inferred.genres.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(genre_id.clone()).or_default();item.genres=Some(values);item.updated_at=Some(crate::current_timestamp());})}
+                                        {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,inferred.play_modes.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(mode_id.clone()).or_default();item.play_modes=Some(values);item.updated_at=Some(crate::current_timestamp());})}
+                                        {crate::filters::render_game_context(lang,&id,overrides)}
+                                        button {class:"ghost",onclick:move |_|{if let Some(value)=overrides.write().get_mut(&id){value.genres=None;value.play_modes=None;}},{tr(lang,"Restore provider categories","Restaurar categorías del proveedor")}}
                                         button {class:"ghost",onclick:move |_|editing.set(None),{tr(lang,"Done","Listo")}}
                                     }
                                 }

@@ -54,6 +54,8 @@ pub(crate) struct GameAttributes {
     pub(crate) session_minutes: Option<u32>,
     pub(crate) players: Option<u32>,
     pub(crate) tags: Option<Vec<String>>,
+    pub(crate) platforms: Option<Vec<String>>,
+    pub(crate) updated_at: Option<String>,
 }
 
 fn normalized(value: &str) -> String {

@@ -35,13 +35,17 @@ const selectedAtPointer = async (page: import("@playwright/test").Page) => {
 };
 
 test("pool changes during a spin do not relabel that spin or its result", async ({ page }) => {
+  // Finish font layout before freezing frames. A click while Firefox swaps
+  // fonts can otherwise miss the button before the operation even starts.
+  await page.evaluate(() => document.fonts.ready);
   // Hold both completion paths while mutating the pool, even on slow runners.
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:00:01Z"));
   await page.addStyleTag({ content: ".wheel { transition: none !important; }" });
   const initialLabels = await page.locator(".wheel-label span").allTextContents();
   const spinButton = page.getByRole("button", { name: "Pick my game" });
-  await spinButton.click();
+  await spinButton.press("Enter");
+  await expect(page.locator(".play-stage-actions button").first()).toBeDisabled();
   await page.getByRole("tab", { name: "Library" }).click();
   await page.locator("#manual-input").fill("Epsilon");
   await page.getByRole("button", { name: "Add Games" }).click();

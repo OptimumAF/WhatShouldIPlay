@@ -43,11 +43,11 @@ test("Chromium delivers only an opted-in background reminder", async ({ baseURL 
     const page = await context.newPage();
     await page.evaluateOnNewDocument(() => {
       localStorage.setItem("pickagame.onboarding.v1", "true");
-      // Advance only the one-hour reminder. Leave permission, worker,
+      // Advance only the default two-hour reminder. Leave permission, worker,
       // quiet periods, notification delivery and tab visibility intact.
       const interval = window.setInterval.bind(window);
       window.setInterval = ((fn: TimerHandler, delay?: number, ...args: unknown[]) =>
-        interval(fn, delay === 3_600_000 ? 500 : delay, ...args)) as typeof window.setInterval;
+        interval(fn, delay === 120 * 60_000 ? 500 : delay, ...args)) as typeof window.setInterval;
     });
     await page.goto(baseURL!);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -58,6 +58,7 @@ test("Chromium delivers only an opted-in background reminder", async ({ baseURL 
     const [enabled, , reminder] = boxes;
     await enabled.click();
     await page.waitForFunction(element => !(element as HTMLInputElement).disabled, {}, reminder);
+    expect(await page.$eval(".cooldown-control input[type=range]", elem => (elem as HTMLInputElement).value)).toBe("120");
     await reminder.click();
     const optedIn = () => page.evaluate(async () => {
       const { scope } = await navigator.serviceWorker.ready;

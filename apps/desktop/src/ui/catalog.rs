@@ -29,6 +29,10 @@ fn return_focus(id: &str) {
         (() => {{
             document.getElementById('native-game-detail')?.close();
             requestAnimationFrame(() => {{
+                // Native Escape may already have returned focus. Keep any
+                // subsequent keyboard or pointer navigation made in this frame.
+                const active = document.activeElement;
+                if (active && active !== document.body && active !== document.documentElement) return;
                 const rows = document.querySelectorAll('[data-native-details]');
                 const trigger = [...rows].find(item => item.dataset.nativeDetails === {encoded});
                 (trigger || document.getElementById('native-catalog-search'))?.focus();

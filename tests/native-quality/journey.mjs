@@ -263,9 +263,19 @@ try {
       await shot("journey-catalog-details",dialog);
       await mark("close catalog detail");
       await page.keyboard.press("Escape"); await expect(dialog).toHaveCount(0);
-      try { await expect(details).toBeFocused({timeout:1500}); }
-      catch {observe("Catalog dialog focus return",await page.evaluate(()=>document.activeElement?.outerHTML.slice(0,300)),"restore details trigger");}
-      await search.focus();
+      await expect(details).toBeFocused();
+      // Simulate immediate navigation on native focus return. A deferred
+      // dialog cleanup must not steal focus back on the following frame.
+      await page.keyboard.press("Enter");
+      await expect(dialog).toBeVisible();
+      await expect(button("Close details")).toBeFocused();
+      await details.evaluate(trigger => trigger.addEventListener("focus", () => {
+        document.getElementById("native-catalog-search").focus();
+      }, {once:true}));
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(search).toBeFocused();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await expect(search).toBeFocused();
       await page.keyboard.press("Control+a");
       await page.keyboard.press("Backspace");

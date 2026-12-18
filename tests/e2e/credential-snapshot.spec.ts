@@ -12,8 +12,7 @@ test("Cloud Sync explains secret Gists and disconnect keeps the local library", 
   });
   await page.goto("/");
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByRole("tab", { name: "Advanced" }).click();
-  await page.getByRole("button", { name: "Show Advanced Options" }).click();
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
   await expect(page.getByText(/Secret Gists are unlisted, not private/)).toBeVisible();
   await expect(page.getByText(/Uploads settings, profiles, manual and imported games/)).toBeVisible();
 
@@ -79,8 +78,7 @@ test("legacy browser storage drops retained credentials but keeps imported games
 
   await page.getByRole("tab", { name: "Settings" }).click();
   await expect(page.getByLabel("Steam Web API Key")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Advanced" }).click();
-  await page.getByRole("button", { name: "Show Advanced Options" }).click();
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
   await expect(page.getByText(/Updating the Gist file does not erase its revision history/)).toBeVisible();
   await expect(page.getByLabel("GitHub token with gist scope")).toBeEmpty();
   await expect(page.getByLabel("Sync Gist ID")).toHaveValue("synthetic-gist-id");
@@ -123,8 +121,7 @@ test("pulling a legacy Gist never restores or re-uploads a legacy Steam key", as
   await page.goto("/");
   await page.getByRole("tab", { name: "Settings" }).click();
   await expect(page.getByLabel("Steam Web API Key")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Advanced" }).click();
-  await page.getByRole("button", { name: "Show Advanced Options" }).click();
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
   await page.getByLabel("GitHub token with gist scope").fill("synthetic-auth-only");
   await page.getByLabel("Sync Gist ID").fill("synthetic-gist-id");
   await page.getByRole("button", { name: "Pull Sync" }).click();
@@ -133,7 +130,7 @@ test("pulling a legacy Gist never restores or re-uploads a legacy Steam key", as
   await expect.poll(() => page.evaluate(() => localStorage.getItem("pickagame.manual-games.v1"))).toContain("Legacy Game");
   await page.getByRole("tab", { name: "Sources" }).click();
   await expect(page.getByLabel("Steam Web API Key")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Advanced" }).click();
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
   const requestPromise = page.waitForRequest(
     (request) => request.url() === "https://api.github.com/gists/synthetic-gist-id" && request.method() === "PATCH",
   );
@@ -185,8 +182,7 @@ test("legacy restore points are scrubbed and Gist upload contains only portable 
   expect(restored[0].snapshot.manualGames).toEqual(["Synthetic Game"]);
 
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByRole("tab", { name: "Advanced" }).click();
-  await page.getByRole("button", { name: "Show Advanced Options" }).click();
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
   await page.getByLabel("GitHub token with gist scope").fill("synthetic-auth-only");
   const requestPromise = page.waitForRequest(
     (request) => request.url() === "https://api.github.com/gists" && request.method() === "POST",

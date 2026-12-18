@@ -14,6 +14,7 @@ test("fresh tab does not revise accepted workspace; a stale tab cannot overwrite
   const second = await context.newPage();
   await second.goto("/");
   await second.getByRole("tab", { name: "Settings" }).click();
+  await second.getByRole("tab", { name: "Backup & sync" }).click();
   await expect(second.getByText("Saved on this device.")).toBeVisible();
   expect(await raw()).toBe(baseline);
 
@@ -27,8 +28,10 @@ test("fresh tab does not revise accepted workspace; a stale tab cannot overwrite
   await second.getByRole("button", { name: "Add Games" }).click();
   expect(await raw()).not.toContain("Stale tab edit");
   await second.getByRole("tab", { name: "Settings" }).click();
+  await second.getByRole("tab", { name: "Backup & sync" }).click();
   await Promise.all([second.waitForEvent("load"), second.getByRole("button", { name: "Load saved workspace" }).click()]);
   await second.getByRole("tab", { name: "Settings" }).click();
+  await second.getByRole("tab", { name: "Backup & sync" }).click();
   await expect(second.getByText("Saved on this device.")).toBeVisible();
   await second.getByRole("tab", { name: "Library" }).click();
   await expect(second.getByRole("textbox", { name: "Rename First tab accepted" })).toBeVisible();
@@ -45,6 +48,7 @@ test("backup input validates before mutation and quota failure rolls back a repl
   const raw = () => page.evaluate((key) => localStorage.getItem(key), workspaceKey);
   await expect.poll(raw).toContain("Before import");
   await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
   await expect(page.getByText("Saved on this device.")).toBeVisible();
   const before = await raw();
   const input = page.getByLabel("Preview JSON or name-column CSV");

@@ -40,7 +40,7 @@ test("sanitizes legacy localStorage settings into stable defaults", async ({ pag
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Show Settings" }).click();
+  await page.getByRole("tab", { name: "Settings" }).click();
   await page.locator(".settings-section-switcher").getByRole("tab", { name: "Rules" }).click();
 
   await expect(page.getByLabel("Spin Speed Profile")).toHaveValue("balanced");

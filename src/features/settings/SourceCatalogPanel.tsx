@@ -1,3 +1,4 @@
+import { useRoom } from "../RoomContext";
 import { Database } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HelpTip } from "../../components/HelpTip";
@@ -20,7 +21,27 @@ interface SourceCatalogPanelProps {
 }
 
 export function SourceCatalogPanel({ sourceCards, onToggleSource }: SourceCatalogPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { topGames, trendsFailed, fetchingTrends, retryTrends } = useRoom();
+  const es = i18n.language.startsWith("es");
+  const l = (en: string, translated: string) => es ? translated : en;
+  const time = (value?: string) => value && Number.isFinite(Date.parse(value))
+    ? new Date(value).toLocaleString(i18n.language) : l("Unknown", "Sin datos");
+  const health = (key: SourceToggleKey) => {
+    if (key === "manual" || key === "steamImport") return null;
+    const data = topGames?.sources[key];
+    const age = Date.now() - Date.parse(data?.fetchedAt ?? "");
+    const stale = !Number.isFinite(age) || age < -300000 || age > 86400000;
+    const status = !data?.games.length ? l("Unavailable", "No disponible")
+      : trendsFailed || data.status === "cached" || !navigator.onLine
+        ? l("Cached", "En caché") + (stale ? l(" · stale", " · sin actualizar") : "")
+        : stale ? l("Stale", "Sin actualizar") : l("Fresh", "Actualizada");
+    return <div className="source-health">
+      <b>{status}</b>
+      <small>{l("Last success", "Último éxito")} · {time(data?.fetchedAt)}</small>
+      <small>{l("Last attempt", "Último intento")} · {time(data?.attemptedAt)}</small>
+    </div>;
+  };
 
   return (
     <section className="panel" aria-labelledby="sources-heading">
@@ -43,12 +64,25 @@ export function SourceCatalogPanel({ sourceCards, onToggleSource }: SourceCatalo
               ) : (
                 <p>{t("gamesLoaded", { count: source.loadedCount })}</p>
               )}
-              {source.fetchedAt ? <small>{t("updatedAt", { value: new Date(source.fetchedAt).toLocaleString() })}</small> : null}
-              {source.note ? <small>{source.note}</small> : null}
+              {!source.loading && health(source.source)}
+              {(source.source === "manual" || source.source === "steamImport") && <small>{source.note}</small>}
             </div>
           </label>
         ))}
       </div>
+      {trendsFailed && <p role="alert">{l("Couldn’t refresh trends. Saved games remain available.", "No se pudieron actualizar las tendencias. Tus juegos guardados siguen disponibles.")}</p>}
+      <div className="button-row">
+        <button type="button" disabled={fetchingTrends} onClick={retryTrends}>
+          {fetchingTrends ? l("Checking…", "Consultando…") : l("Retry latest feed", "Volver a consultar datos")}
+        </button>
+      </div>
+      <details>
+        <summary>{l("Feed details", "Detalles de datos")}</summary>
+        <p>{l("Refresh reads the published feed. Observations older than 24 hours are stale.", "Se consulta la última publicación. Los datos de más de 24 horas se consideran desactualizados.")}</p>
+        <p>{l("Published data generated", "Datos generados")} · {time(topGames?.generatedAt)}</p>
+        {sourceCards.filter(source => source.fetchedAt && source.note).map(source =>
+          <p key={source.source}>{source.label} · {source.note?.replace(/https?:\/\/\S+/gi, "[…]").slice(0, 500)}</p>)}
+      </details>
     </section>
   );
 }

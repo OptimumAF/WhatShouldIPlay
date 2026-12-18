@@ -84,8 +84,7 @@ test("removing a migrated manual status does not recreate it on reload", async (
     return exclusions.playedRecords?.length;
   })).toBe(1);
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByRole("tab", { name: "Advanced" }).click();
-  await page.getByRole("button", { name: "Show Advanced Options" }).click();
+  await page.getByRole("tab", { name: "Filters" }).click();
   await page.locator(".exclude-list").first().getByRole("button", { name: "Remove" }).nth(1).click();
   await expect.poll(async () => page.evaluate(() => {
     const exclusions = JSON.parse(localStorage.getItem("pickagame.exclusions.v1") ?? "{}") as {
@@ -193,8 +192,7 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
   });
   await page.goto("/");
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByRole("tab", { name: "Advanced" }).click();
-  await page.getByRole("button", { name: "Show Advanced Options" }).click();
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
   await page.getByLabel("GitHub token with gist scope").fill("synthetic-auth-only");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Create Gist + Push" }).click();
@@ -211,7 +209,7 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
   await page.getByRole("button", { name: "Save name" }).first().click();
   await expect(page.getByRole("textbox", { name: "Rename Local Change" })).toHaveValue("Local Change");
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByRole("tab", { name: "Advanced" }).click();
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
   await page.getByRole("button", { name: "Pull Sync" }).click();
   await page.getByRole("button", { name: "Replace included sections" }).click();
   await page.getByRole("tab", { name: "Library" }).click();

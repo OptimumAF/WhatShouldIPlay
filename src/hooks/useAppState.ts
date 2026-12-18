@@ -139,7 +139,6 @@ export const useAppState = () => {
   const [updateInProgress, setUpdateInProgress] = useState(false);
   const [dismissedUpdate, setDismissedUpdate] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialThemeMode);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("play");
   const [isMobileLayout, setIsMobileLayout] = useState(false);
@@ -247,8 +246,6 @@ export const useAppState = () => {
     layout: {
       sidebarOpen,
       setSidebarOpen,
-      showAdvancedSettings,
-      setShowAdvancedSettings,
       themeMode,
       setThemeMode,
       activeTab,

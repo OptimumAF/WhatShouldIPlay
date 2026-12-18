@@ -18,8 +18,7 @@ test("notification permission is explicit, denial is recoverable, and revocation
   await page.goto("/");
   await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.locator(".settings-section-switcher").getByRole("tab", { name: "Advanced" }).click();
-  await page.getByRole("button", { name: "Show Advanced Options" }).click();
+  await page.locator(".settings-section-switcher").getByRole("tab", { name: "Notifications" }).click();
   const enabled = page.getByRole("checkbox", { name: /^Notifications enabled/ });
   await expect(enabled).not.toBeChecked();
   expect(await page.evaluate(() => (window as any).testNotificationState.prompts)).toBe(0);

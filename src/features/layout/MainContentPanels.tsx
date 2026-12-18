@@ -4,7 +4,6 @@ import { ManualGamesPanel } from "../../components/ManualGamesPanel";
 import { SpinHistoryPanel } from "../../components/SpinHistoryPanel";
 import { useTranslation } from "react-i18next";
 import { PlayPanel } from "../play/PlayPanel";
-import { SettingsGuidancePanel } from "./SettingsGuidancePanel";
 import type { SourceId } from "../../types";
 import type { ManualGameRecord } from "../../lib/manualIdentity";
 
@@ -60,7 +59,6 @@ export interface MainContentPanelsProps {
   onClearManual: () => void;
   showHistoryPane: boolean;
   historyDisplayItems: HistoryDisplayItem[];
-  showSettingsGuidance: boolean;
 }
 
 export function MainContentPanels({
@@ -100,7 +98,6 @@ export function MainContentPanels({
   onClearManual,
   showHistoryPane,
   historyDisplayItems,
-  showSettingsGuidance,
 }: MainContentPanelsProps) {
   const { t } = useTranslation();
   const paneOrder = useMemo(() => ["play", "library", "history", "settings"] as const, []);
@@ -178,11 +175,6 @@ export function MainContentPanels({
         </div>
       ) : null}
 
-      {showSettingsGuidance ? (
-        <div className={clsx("pane-transition", paneDirection)} key="settings">
-          <SettingsGuidancePanel />
-        </div>
-      ) : null}
     </>
   );
 }

@@ -35,7 +35,6 @@ export const useSettingsPanelViewModels = ({
   topGames,
   topGamesIsLoading,
   topGamesIsError,
-  topGamesError,
   enabledSources,
   manualGamesCount,
   steamImportGamesCount,
@@ -105,9 +104,8 @@ export const useSettingsPanelViewModels = ({
 
   const sourceLoadError = useMemo(() => {
     if (!topGamesIsError) return null;
-    if (topGamesError instanceof Error) return topGamesError.message;
-    return String(topGamesError ?? "Unable to load source data.");
-  }, [topGamesError, topGamesIsError]);
+    return t("messages.topGamesLoadError");
+  }, [t, topGamesIsError]);
 
   return {
     presetCards,

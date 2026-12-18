@@ -1,6 +1,5 @@
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AdvancedOptionsPanel } from "./AdvancedOptionsPanel";
 import { SteamImportPanel } from "./SteamImportPanel";
 import { FiltersPanel } from "./FiltersPanel";
 import { ExclusionsPanel } from "./ExclusionsPanel";
@@ -82,8 +81,6 @@ export interface SettingsContentProps {
   onSourceWeightChange: (source: SourceToggleKey, value: number) => void;
   loadingData: boolean;
   loadingError: string | null;
-  showAdvancedSettings: boolean;
-  onShowAdvancedSettingsChange: (value: boolean) => void;
   filters: AdvancedFilters;
   availableTags: string[];
   onPlatformChange: (value: string) => void;
@@ -173,8 +170,6 @@ export function SettingsContent({
   onSourceWeightChange,
   loadingData,
   loadingError,
-  showAdvancedSettings,
-  onShowAdvancedSettingsChange,
   filters,
   availableTags,
   onPlatformChange,
@@ -239,10 +234,17 @@ export function SettingsContent({
   onRestorePoint,
   onClearRestorePoints,
 }: SettingsContentProps) {
-  const { t } = useTranslation();
-  const { workspace, mergePendingCloudConflict } = useRoom();
-  const [activeSection, setActiveSection] = useState<"sources" | "rules" | "advanced">("sources");
-  const sectionOrder = useMemo(() => ["sources", "rules", "advanced"] as const, []);
+  const { t, i18n } = useTranslation();
+  const es = i18n.language.startsWith("es");
+  const l = (en: string, translated: string) => es ? translated : en;
+  const names = {
+    sources: t("settingsSection.sources.title"), rules: t("settingsSection.rules.title"),
+    filters: l("Filters", "Filtros"), access: l("Appearance & language", "Apariencia e idioma"),
+    backup: l("Backup & sync", "Copias y sincronización"), alerts: l("Notifications", "Notificaciones"),
+  };
+  const { workspace, mergePendingCloudConflict, themeMode, setThemeMode } = useRoom();
+  const [activeSection, setActiveSection] = useState<keyof typeof names>("sources");
+  const sectionOrder = useMemo(() => ["sources", "rules", "filters", "access", "backup", "alerts"] as const, []);
   const previousSectionRef = useRef<typeof activeSection>(activeSection);
   const sectionDirection =
     sectionOrder.indexOf(activeSection) >= sectionOrder.indexOf(previousSectionRef.current) ? "is-forward" : "is-backward";
@@ -253,32 +255,45 @@ export function SettingsContent({
 
   return (
     <>
-      <LocalWorkspacePanel area="settings" {...workspace} />
       <section className="panel settings-section-shell" aria-labelledby="settings-section-heading">
         <h2 id="settings-section-heading" className="section-heading">
           <span className="heading-label">{t("settingsSection.title")}</span>
         </h2>
-        <p className="muted">{t("settingsSection.description")}</p>
+        <p className="muted">{l("Changes save on this device.", "Los cambios se guardan en este dispositivo.")} · {l("Web build", "Versión web")} {import.meta.env.VITE_BUILD_SHA?.slice(0, 8)}</p>
         <div className="settings-section-switcher" role="tablist" aria-label={t("settingsSection.title")}>
-          {(["sources", "rules", "advanced"] as const).map((section) => (
+          {sectionOrder.map((section) => (
             <button
               key={section}
               type="button"
               className={clsx("ghost settings-section-trigger", activeSection === section && "is-active")}
               role="tab"
               aria-selected={activeSection === section}
+              id={"settings-" + section}
+              tabIndex={activeSection === section ? 0 : -1}
+              onKeyDown={event => {
+                const index = sectionOrder.indexOf(section);
+                const count = sectionOrder.length;
+                const target = { Home: 0, End: count - 1, ArrowRight: (index + 1) % count, ArrowLeft: (index + count - 1) % count }[event.key];
+                if (target === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
+                event.preventDefault();
+                const next = sectionOrder[target];
+                setActiveSection(next);
+                document.getElementById("settings-" + next)?.focus();
+              }}
               onClick={() => setActiveSection(section)}
             >
-              {t(`settingsSection.${section}.title`)}
+              {names[section]}
             </button>
           ))}
         </div>
       </section>
 
+      <div role="tabpanel" aria-labelledby={"settings-" + activeSection}>
       {activeSection === "sources" ? (
         <div className={clsx("section-transition", sectionDirection)} key="sources">
           <SourceCatalogPanel sourceCards={sourceCards} onToggleSource={onToggleSource} />
           <SteamImportPanel />
+          <button className="ghost" type="button" onClick={() => { setActiveSection("backup"); document.getElementById("settings-backup")?.focus(); }}>{l("Import a full backup or a list of titles", "Importar una copia o una lista de títulos")}</button>
         </div>
       ) : null}
 
@@ -310,14 +325,44 @@ export function SettingsContent({
         </div>
       ) : null}
 
-      {activeSection === "advanced" ? (
-        <div className={clsx("section-transition", sectionDirection)} key="advanced">
-          <AdvancedOptionsPanel
-            showAdvancedSettings={showAdvancedSettings}
-            onShowAdvancedSettingsChange={onShowAdvancedSettingsChange}
-          />
+      {activeSection === "access" && <section className="panel">
+        <h2>{names.access}</h2>
+        <div className="hero-utility">
+          <label className="lang-picker">
+            <span>{t("language.label")}</span>
+            <select
+              value={i18n.resolvedLanguage?.startsWith("es") ? "es" : "en"}
+              onChange={(event) => {
+                void i18n.changeLanguage(event.target.value);
+              }}
+            >
+              <option value="en">{t("language.english")}</option>
+              <option value="es">{t("language.spanish")}</option>
+            </select>
+          </label>
+          <label className="theme-picker">
+            <span>{t("theme.label")}</span>
+            <select
+              value={themeMode}
+              onChange={(event) => {
+                setThemeMode(event.target.value as typeof themeMode);
+              }}
+            >
+              <option value="system">{t("theme.system")}</option>
+              <option value="light">{t("theme.light")}</option>
+              <option value="dark">{t("theme.dark")}</option>
+              <option value="high-contrast">{t("theme.highContrast")}</option>
+            </select>
+          </label>
+        </div>
 
-          <div id="advanced-settings-stack" className={clsx("advanced-settings-stack", !showAdvancedSettings && "is-collapsed")}>
+        <label className="category-option">
+          <input type="checkbox" checked={reducedSpinAnimation} onChange={e => onReducedSpinAnimationChange(e.target.checked)} />
+          {t("reducedSpinAnimation")}
+        </label>
+        <p>{l("Your system’s reduced motion preference always applies.", "Se respeta la preferencia de movimiento reducido del sistema.")}</p>
+      </section>}
+      {activeSection === "filters" && <div className="settings-group">
             <FiltersPanel
               filters={filters}
               availableTags={availableTags}
@@ -352,7 +397,8 @@ export function SettingsContent({
               onClearCompleted={onClearCompleted}
             />
 
-            <NotificationsPanel
+      </div>}
+      {activeSection === "alerts" && <NotificationsPanel
               notificationsEnabled={notificationsEnabled}
               trendNotifications={trendNotifications}
               reminderNotifications={reminderNotifications}
@@ -364,6 +410,9 @@ export function SettingsContent({
               onReminderIntervalChange={onReminderIntervalChange}
             />
 
+      }
+      {activeSection === "backup" && <div className="settings-group">
+            <LocalWorkspacePanel area="settings" {...workspace} />
             <CloudSyncPanel
               gistToken={gistToken}
               gistId={gistId}
@@ -393,9 +442,8 @@ export function SettingsContent({
               onRestorePoint={onRestorePoint}
               onClearRestorePoints={onClearRestorePoints}
             />
-          </div>
-        </div>
-      ) : null}
+      </div>}
+      </div>
     </>
   );
 }

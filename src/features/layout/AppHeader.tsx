@@ -1,4 +1,5 @@
-import { Download, History, Library, PanelLeft, Play, Settings2, WandSparkles } from "lucide-react";
+import { Download, History, Library, Play, Settings2, WandSparkles } from "lucide-react";
+import { useRoom } from "../RoomContext";
 import { useTranslation } from "react-i18next";
 
 type HeaderTab = "play" | "library" | "history" | "settings";
@@ -19,70 +20,49 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({
-  sidebarOpen,
-  settingsSidebarVisible,
   activeTab,
   settingsTabActive,
-  themeMode,
   installAvailable,
-  onToggleSidebar,
   onOpenQuickTour,
   onInstall,
-  onThemeModeChange,
   onTabChange,
 }: AppHeaderProps) {
   const { t, i18n } = useTranslation();
+  const { workspace } = useRoom();
+  const es = i18n.language.startsWith("es");
 
   return (
     <header className="hero hero-masthead">
       <div className="hero-topline">
         <h1 className="wordmark" aria-label="WhatShouldIPlay">What should<br/>I <em>play?</em></h1>
         <div className="hero-utility">
-          <label className="lang-picker">
-            <span className="sr-only">{t("language.label")}</span>
-            <select
-              value={i18n.resolvedLanguage?.startsWith("es") ? "es" : "en"}
-              onChange={(event) => {
-                void i18n.changeLanguage(event.target.value);
-              }}
-            >
-              <option value="en">{t("language.english")}</option>
-              <option value="es">{t("language.spanish")}</option>
-            </select>
-          </label>
-          <label className="theme-picker">
-            <span className="sr-only">{t("theme.label")}</span>
-            <select
-              value={themeMode}
-              onChange={(event) => {
-                onThemeModeChange(event.target.value as ThemeMode);
-              }}
-            >
-              <option value="system">{t("theme.system")}</option>
-              <option value="light">{t("theme.light")}</option>
-              <option value="dark">{t("theme.dark")}</option>
-              <option value="high-contrast">{t("theme.highContrast")}</option>
+          <label className="header-profile">
+            <span className="sr-only">{es ? "Perfil local" : "Local profile"}</span>
+            <select value={workspace.activeProfileId || ""} onChange={event => {
+              const id = event.target.value;
+              if (id === "manage") { onTabChange("library"); return; }
+              const target = workspace.profiles.find(profile => profile.id === id);
+              if (!target || id === workspace.activeProfileId) return;
+              const previous = workspace.currentSettings();
+              const active = workspace.profiles.find(profile => profile.id === workspace.activeProfileId);
+              if (active && JSON.stringify(previous) !== JSON.stringify(active.settings)) {
+                if (!window.confirm(es ? "¿Guardar los cambios en el perfil actual antes de cambiar?" : "Save changes to the current profile before switching?")) return;
+                workspace.setProfiles(current => current.map(profile => profile.id === active.id
+                  ? {...profile, settings: previous, updatedAt: new Date().toISOString()} : profile));
+              }
+              workspace.setActiveProfileId(id);
+              workspace.applySettings(target.settings);
+            }}>
+              {!workspace.activeProfileId && <option value="">{es ? "Perfil local" : "Local profile"}</option>}
+              {workspace.profiles.map(profile => <option value={profile.id} key={profile.id}>{profile.name}</option>)}
+              <option value="manage">{es ? "Gestionar en Biblioteca" : "Manage in Library"}</option>
             </select>
           </label>
         </div>
       </div>
-
       <div className="hero-main">
-
         <div className="hero-actions hero-actions-primary">
-          <button
-            type="button"
-            className="ghost"
-            aria-controls="settings-sidebar"
-            aria-expanded={settingsSidebarVisible}
-            onClick={onToggleSidebar}
-          >
-            <span className="button-label">
-              <PanelLeft className="ui-icon" aria-hidden="true" />
-              {sidebarOpen ? t("hideSettings") : t("showSettings")}
-            </span>
-          </button>
-          <button type="button" className="ghost" onClick={onOpenQuickTour}>
+          <button type="button" className="text-action ghost" onClick={onOpenQuickTour}>
             <span className="button-label">
               <WandSparkles className="ui-icon" aria-hidden="true" />
               {t("quickTour")}

@@ -77,16 +77,14 @@ test("spins and records a winner in history", async ({ page }) => {
 test("keeps settings hidden by default and reveals advanced options on demand", async ({ page }) => {
   await page.goto("/");
 
-  const showSettingsButton = page.getByRole("button", { name: "Show Settings" });
+  const showSettingsButton = page.getByRole("tab", { name: "Settings" });
   await expect(showSettingsButton).toBeVisible();
   await showSettingsButton.click();
 
   await page.locator(".settings-section-switcher").getByRole("tab", { name: "Rules" }).click();
   await expect(page.getByRole("heading", { name: "Rules" })).toBeVisible();
 
-  await page.locator(".settings-section-switcher").getByRole("tab", { name: "Advanced" }).click();
-  const showAdvancedButton = page.getByRole("button", { name: "Show Advanced Options" });
-  await showAdvancedButton.click();
+  await page.locator(".settings-section-switcher").getByRole("tab", { name: "Filters" }).click();
 
   await expect(page.getByRole("heading", { name: "Advanced Filters" })).toBeVisible();
 });

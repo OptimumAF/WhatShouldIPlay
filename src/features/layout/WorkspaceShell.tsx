@@ -28,7 +28,7 @@ export function WorkspaceShell({
   settingsContent,
   mainContent,
 }: WorkspaceShellProps) {
-  const sheet = useRef<HTMLElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const close = useRef(onCloseSettings);
   close.current = onCloseSettings;
   useLayoutEffect(() => {
@@ -76,11 +76,11 @@ export function WorkspaceShell({
         )}
         id="main-content" tabIndex={-1}
       >
-        <aside ref={sheet}
+        <div ref={sheet}
           id="settings-sidebar"
           aria-label={gameSettingsAriaLabel}
           className={clsx("settings-sidebar", !settingsSidebarVisible && "is-collapsed")}
-          role={settingsSheetMode ? "dialog" : undefined}
+          role={settingsSheetMode ? "dialog" : "region"}
           aria-modal={settingsSheetMode ? true : undefined}
         >
           {settingsSheetMode ? (
@@ -95,7 +95,7 @@ export function WorkspaceShell({
             </div>
           ) : null}
           {settingsContent}
-        </aside>
+        </div>
 
         <div className="content-stack" inert={settingsSheetMode}>{mainContent}</div>
       </div>

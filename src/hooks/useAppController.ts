@@ -82,7 +82,7 @@ export const useAppController = () => {
     dismissedUpdate, setDismissedUpdate, freshTrendsNotice, setFreshTrendsNotice,
   } = runtime;
   const {
-    sidebarOpen, setSidebarOpen, showAdvancedSettings, setShowAdvancedSettings, themeMode, setThemeMode,
+    sidebarOpen, setSidebarOpen, themeMode, setThemeMode,
     activeTab, setActiveTab, isMobileLayout, setIsMobileLayout, showOnboarding, setShowOnboarding,
     onboardingStep, setOnboardingStep,
   } = layout;
@@ -559,8 +559,6 @@ export const useAppController = () => {
     onSourceWeightChange,
     loadingData: topGamesQuery.isLoading,
     loadingError: sourceLoadError,
-    showAdvancedSettings,
-    onShowAdvancedSettingsChange: setShowAdvancedSettings,
     filters,
     availableTags,
     onPlatformChange,
@@ -674,7 +672,6 @@ export const useAppController = () => {
     onClearManual: clearManualGames,
     showHistoryPane,
     historyDisplayItems,
-    showSettingsGuidance: activeTab === "settings",
   };
 
   const shellLayoutProps = useAppShellLayoutProps({
@@ -736,6 +733,8 @@ export const useAppController = () => {
       },
       wheelIndex, decisionTrace, categoryUnknownExcludedCount, instantPick: () => handleSpin(true), adaptiveRecommendations,
       mergePendingCloudConflict, attributes, setAttributes, activePool, adaptivePoolWeights, filters, setFilters,
+      themeMode, setThemeMode, topGames, fetchingTrends: topGamesQuery.isFetching, trendsFailed: topGamesQuery.isError,
+      retryTrends: () => void topGamesQuery.refetch(),
       openSettings: () => handleHeaderTabChange("settings"),
       steamImportGames,
       applySteamImport: (games: typeof steamImportGames) => {

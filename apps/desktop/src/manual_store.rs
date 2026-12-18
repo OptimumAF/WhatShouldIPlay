@@ -802,6 +802,62 @@ mod tests {
     }
 
     #[test]
+    fn missing_primary_after_interrupted_replacement_requires_explicit_recovery() {
+        let directory = tempfile::tempdir().unwrap();
+        let primary = directory.path().join("desktop-state.v4.json");
+        let backup = super::backup_path(&primary);
+        let legacy = directory.path().join("desktop-state.v2.json");
+        let manual = directory.path().join("manual-games.v1.json");
+        let mut prior = crate::DesktopLocalState::default();
+        prior.settings.cooldown_spins = 7;
+        super::write_state_file(&backup, &prior).unwrap();
+        let backup_bytes = std::fs::read(&backup).unwrap();
+        std::fs::write(&legacy, b"stale legacy state").unwrap();
+
+        let outcome = super::load_with_recovery(&primary, &legacy, &manual).unwrap();
+        assert!(outcome.recovery_required);
+        assert_eq!(outcome.state, prior);
+        assert!(save_desktop_state_at(&primary, &prior).is_err());
+        assert!(!primary.exists());
+        assert_eq!(std::fs::read(&backup).unwrap(), backup_bytes);
+
+        let mut recovered = prior;
+        recovered.settings.cooldown_spins = 2;
+        super::recover_at(&primary, &recovered).unwrap();
+        assert_eq!(
+            load_desktop_state_at(&primary, &legacy, &manual).unwrap(),
+            recovered
+        );
+        assert_eq!(std::fs::read(&backup).unwrap(), backup_bytes);
+        assert_eq!(std::fs::read(&legacy).unwrap(), b"stale legacy state");
+    }
+
+    #[test]
+    fn oversized_primary_cannot_be_recovered_without_preserving_original_bytes() {
+        let directory = tempfile::tempdir().unwrap();
+        let primary = directory.path().join("desktop-state.v4.json");
+        let backup = super::backup_path(&primary);
+        let legacy = directory.path().join("desktop-state.v2.json");
+        let manual = directory.path().join("manual-games.v1.json");
+        let prior = crate::DesktopLocalState::default();
+        super::write_state_file(&backup, &prior).unwrap();
+        let backup_bytes = std::fs::read(&backup).unwrap();
+        let oversized = std::fs::File::create(&primary).unwrap();
+        oversized.set_len(super::MAX_STATE_BYTES + 1).unwrap();
+        drop(oversized);
+
+        let outcome = super::load_with_recovery(&primary, &legacy, &manual).unwrap();
+        assert!(outcome.recovery_required);
+        assert_eq!(outcome.state, prior);
+        assert!(super::recover_at(&primary, &prior).is_err());
+        assert_eq!(
+            std::fs::metadata(&primary).unwrap().len(),
+            super::MAX_STATE_BYTES + 1
+        );
+        assert_eq!(std::fs::read(&backup).unwrap(), backup_bytes);
+    }
+
+    #[test]
     fn version_two_history_labels_migrate_to_canonical_sources_without_overwrite() {
         let directory = tempfile::tempdir().unwrap();
         let current_path = directory.path().join("desktop-state.v4.json");

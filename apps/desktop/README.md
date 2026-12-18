@@ -43,7 +43,7 @@ Couch mode is an opt-in fullscreen layout. Arrow keys move focus and Enter confi
 
 ## Run and build
 
-Use the pinned Rust toolchain in this directory.
+Use the pinned Rust toolchain in this directory. Windows requires the [Microsoft WebView2 Runtime](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution). If the portable app cannot open on a clean Windows machine, check for the Evergreen Runtime first. The app itself does not install system components.
 
 ```bash
 cargo run --locked

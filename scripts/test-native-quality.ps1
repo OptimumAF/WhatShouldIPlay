@@ -146,7 +146,13 @@ function Invoke-Case([string]$Case,[string]$State,[int]$Width,[int]$Height){
             try{$ready=([bool](Invoke-RestMethod -Uri "$($env:WSIP_NATIVE_QUALITY_CDP)/json/version" -NoProxy -TimeoutSec 1));if($ready){break}}catch{Start-Sleep -Milliseconds 500}
             if($p.HasExited){throw "Native app exited before isolated WebView was available."}
         }
-        if(!$ready){throw 'Native WebView endpoint unavailable.'}
+        if(!$ready){
+            $p.Refresh()
+            $phase.windowTitle=$p.MainWindowTitle
+            $phase.hasWindow=[bool]$p.MainWindowHandle
+            $phase.hasRuntimeProfile=Test-Path -LiteralPath (Join-Path $env:WEBVIEW2_USER_DATA_FOLDER 'EBWebView')
+            throw "Native WebView endpoint unavailable. Window: $($phase.windowTitle). Runtime profile: $($phase.hasRuntimeProfile)."
+        }
         $p.Refresh()
         if(!$p.MainWindowHandle){throw 'Native app window handle unavailable.'}
         # Move only this synthetic window; SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE.
@@ -156,6 +162,7 @@ function Invoke-Case([string]$Case,[string]$State,[int]$Width,[int]$Height){
         $phase.exitCode=$LASTEXITCODE
     }catch{
         $phase.error=$_.Exception.Message;$phase.exitCode=1
+        Write-Warning "$Case failed: $($phase.error)"
     }finally{
         if($p -and !$p.HasExited){$null=$p.CloseMainWindow();if(!$p.WaitForExit(8000)){Stop-Process -Id $p.Id;$null=$p.WaitForExit(5000)}}
         $phase.closed=(!$p -or $p.HasExited)

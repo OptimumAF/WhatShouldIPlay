@@ -227,6 +227,13 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      - name: Check the Windows WebView2 prerequisite
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./scripts/prepare-ci-webview.ps1
+
       - name: Rehearse Windows portable replacement, migration and rollback
         if: matrix.platform == 'windows'
         shell: pwsh

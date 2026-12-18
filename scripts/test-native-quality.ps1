@@ -1,12 +1,15 @@
 param(
     [Parameter(Mandatory)][string]$Exe,
     [string]$Revision=(git rev-parse HEAD),
-    [ValidateSet('all','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
+    [ValidateSet('all','portable','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
     [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
     [ValidateRange(1024,65535)][int]$Port=9431
 )
 $ErrorActionPreference='Stop'
 $env:TEMP='D:\Dev\_Temp'; $env:TMP=$env:TEMP
+if($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and $env:RUNNER_TEMP -like 'D:\*'){
+    $env:TEMP=$env:RUNNER_TEMP; $env:TMP=$env:TEMP
+}
 $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $Exe=(Resolve-Path -LiteralPath $Exe).Path
 if(!$repo.StartsWith('D:\',[StringComparison]::OrdinalIgnoreCase) -or !$Exe.StartsWith('D:\',[StringComparison]::OrdinalIgnoreCase)){
@@ -119,7 +122,8 @@ function New-Workspace([string]$Case,[int]$Count){
         category_overrides=$attributes;collections=$collections
     }}
     if($profiles.Count -gt 0){$state.state.active_profile_id=$profiles[0].id}
-    $state | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $dir 'desktop-state.v4.json') -Encoding utf8NoBOM
+    if($Case -eq 'legacy'){$state.version=3}
+    $state | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $dir "desktop-state.v$($state.version).json") -Encoding utf8NoBOM
     return $dir
 }
 function Invoke-Case([string]$Case,[string]$State,[int]$Width,[int]$Height){
@@ -159,6 +163,43 @@ function Invoke-Case([string]$Case,[string]$State,[int]$Width,[int]$Height){
 }
 Write-Report
 Write-Output "Native quality evidence: $root"
+if($Only -eq 'portable'){
+    # Exercise the release bytes in a disposable portable install. The previous
+    # public app did not persist libraries. Use a supported v3 store to exercise
+    # actual migration, then roll back the installed file and profile together.
+    $package=$Exe
+    $Exe=Join-Path $root 'installed.exe'
+    $archive=Join-Path $root 'preserved-original.exe'
+    $replacement=Join-Path $root 'preserved-replacement.exe'
+    Copy-Item -LiteralPath $package -Destination $Exe
+    Invoke-Case 'empty' (New-Workspace 'fresh' 0) 412 760
+    $workspace=New-Workspace 'legacy' 4
+    $legacy=Join-Path $workspace 'desktop-state.v3.json'
+    $before=(Get-FileHash -LiteralPath $legacy).Hash
+    Invoke-Case 'journey' $workspace 412 760
+    if($report.phases.Where({$_.exitCode -ne 0 -or !$_.closed}).Count){throw 'Fresh launch or migration failed.'}
+    $primary=Join-Path $workspace 'desktop-state.v4.json'
+    $saved=Get-Content -LiteralPath $primary -Raw | ConvertFrom-Json
+    if($saved.version -ne 4 -or $saved.state.manual_records.Count -ne 4 -or $saved.state.history.Count -ne 3 -or
+       $before -ne (Get-FileHash -LiteralPath $legacy).Hash){throw 'Migration failed or modified the legacy store.'}
+    $backup=Join-Path $root 'protected-state'
+    New-Item -ItemType Directory -Path $backup | Out-Null
+    Copy-Item -LiteralPath $primary -Destination $backup
+    $snapshot=(Get-FileHash -LiteralPath $primary).Hash
+    Move-Item -LiteralPath $Exe -Destination $archive
+    if((Test-Path -LiteralPath $Exe) -or (Get-FileHash -LiteralPath $primary).Hash -ne $snapshot){throw 'Removal affected data.'}
+    Copy-Item -LiteralPath $package -Destination $Exe
+    Invoke-Case 'restart' $workspace 1224 880
+    if(!$report.phases[-1].closed -or $report.phases[-1].exitCode){throw 'Replacement failed.'}
+    Move-Item -LiteralPath $Exe -Destination $replacement
+    Copy-Item -LiteralPath $archive -Destination $Exe
+    $restore=Join-Path $root 'rollback-state'
+    New-Item -ItemType Directory -Path $restore | Out-Null
+    Copy-Item -LiteralPath (Join-Path $backup 'desktop-state.v4.json') -Destination $restore
+    if((Get-FileHash -LiteralPath $Exe).Hash -ne $report.exeSha256){throw 'Rollback executable mismatch.'}
+    Invoke-Case 'rollback' $restore 1224 880
+    if((Get-FileHash -LiteralPath (Join-Path $backup 'desktop-state.v4.json')).Hash -ne $snapshot){throw 'Backup changed.'}
+}
 if($Only -in 'all','journey','restart'){
     $journey=New-Workspace 'journey' 4
     Invoke-Case 'journey' $journey 412 760

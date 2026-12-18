@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { cpus, totalmem, platform, release } from "node:os";
@@ -14,7 +14,7 @@ const endpoint = process.env.WSIP_NATIVE_QUALITY_CDP;
 const stateDir = process.env.WSIP_DATA_DIR;
 if (!root?.startsWith("D:\\") || !stateDir?.startsWith(root + "\\") ||
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint ?? "") ||
-    !["journey", "restart", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
+    !["journey", "restart", "rollback", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
   throw Error("Run the synthetic Windows native quality PowerShell harness.");
 }
 const report = { phase, hardware: { cpu: cpus()[0]?.model, logicalProcessors: cpus().length, memoryBytes: totalmem(), platform: platform(), release: release() },
@@ -25,11 +25,13 @@ const state = () => JSON.parse(readFileSync(join(stateDir, "desktop-state.v4.jso
 const check = name => { report.checks.push(name); save(); };
 const observe = (name, observed, expected) => { report.observations.push({name, observed, expected}); save(); };
 const browser = await chromium.connectOverCDP(endpoint, {timeout: 15000});
-const pages = browser.contexts()[0]?.pages() ?? [];
-const nativePages=pages.filter(item=>{
+const findNativePages = () => browser.contexts().flatMap(context => context.pages()).filter(item=>{
   const url=new URL(item.url());
   return ["http:","https:"].includes(url.protocol)&&["dioxus.index.html","dioxus.localhost"].includes(url.hostname);
 });
+// The WebView endpoint can be ready before the initial Dioxus navigation.
+await expect.poll(() => findNativePages().length, { timeout: 10000 }).toBeGreaterThan(0);
+const nativePages = findNativePages();
 assert.equal(nativePages.length,1,"Expected exactly one native Dioxus WebView at the isolated endpoint.");
 const page = nativePages[0];
 const onRequest = request => {
@@ -195,6 +197,8 @@ try {
     check("time context preview and cancel leave actual pool unchanged");
     await budget.fill("20"); await preview(1); await pool(4);
     await button("Apply session choices").click(); await pool(1);
+    // A legacy profile has no v4 file until the first durable edit completes.
+    await expect.poll(() => existsSync(join(stateDir, "desktop-state.v4.json"))).toBe(true);
     await expect.poll(() => state().settings?.filters?.session_minutes).toBe(20);
     check("time context apply persists 20 minutes and excludes long and unknown");
     await controls.getByLabel("Include unknown session/player data").check();
@@ -238,7 +242,12 @@ try {
       await page.keyboard.press("Escape"); await expect(dialog).toHaveCount(0);
       try { await expect(details).toBeFocused({timeout:1500}); }
       catch {observe("Catalog dialog focus return",await page.evaluate(()=>document.activeElement?.outerHTML.slice(0,300)),"restore details trigger");}
-      await search.fill(""); await expect(rows).toHaveCount(4);
+      await search.focus();
+      await expect(search).toBeFocused();
+      await page.keyboard.press("Control+a");
+      await page.keyboard.press("Backspace");
+      await expect(search).toHaveValue("");
+      await expect(rows).toHaveCount(4);
       const scope = page.getByLabel("Collection scope");
       if (!await scope.isVisible()) await scope.locator("xpath=ancestor::details[1]/summary").click();
       await scope.selectOption("discover"); await expect(rows).toHaveCount(0);
@@ -311,15 +320,15 @@ try {
     await expect.poll(() => state().settings.theme).toBe("high-contrast");
     await expect.poll(() => state().settings.ui_lang).toBe("en");
     writeFileSync(join(root,"restart-expected.json"),JSON.stringify(state(),null,2));
-  } else if (phase === "restart") {
+  } else if (phase === "restart" || phase === "rollback") {
     const previous = JSON.parse(readFileSync(join(root,"restart-expected.json")));
     assert.deepEqual(state(),previous);
     await expect(page.getByLabel("Theme")).toHaveValue("high-contrast");
     await expect(page.getByRole("region", {name:"Chosen game result"})).toBeVisible();
-    await shot("restart-receipt", page.getByRole("region", {name:"Chosen game result"}));
+    await shot(`${phase}-receipt`, page.getByRole("region", {name:"Chosen game result"}));
     await nav("Settings").click();
     await expect(page.getByLabel("Profile name")).toHaveValue("Synthetic Weekend");
-    await shot("restart-profile", page.locator("section.panel").filter({has:page.getByRole("heading",{name:"Local profiles",exact:true})}));
+    await shot(`${phase}-profile`, page.locator("section.panel").filter({has:page.getByRole("heading",{name:"Local profiles",exact:true})}));
     check("actual restart restores settings, profile, library IDs and receipt");
   } else if (phase === "wide") {
     for (const [theme,lang] of themeCases) await overview(theme,lang);

@@ -23,6 +23,8 @@ Point at a frozen copy on D:. The runner records the executable's SHA-256 and th
 
 Each invocation creates a unique evidence directory under `test-results/native-quality`. All cases use test-owned state and separate WebView2 user-data folders there. Provider sources are disabled in the fixture and network proxy arguments point to a failing loopback address. The debugger binds to loopback only and a preflight checks port availability. The runner launches and closes only its own processes and sizes only their native windows; it never reads real user libraries, accounts, system clipboard or file choosers. A debugger-enabled run is appropriate for synthetic review only.
 
+Run `-Only portable` on a verified Windows candidate. It stages a private copy, tests the first manual choice, reads a v3 fixture and writes v4 through real application edits. It archives the installed file, checks the saved state hash, replaces the executable and compares the reopened profile and receipt. The final launch uses the archived bytes and a copy of the protected save. This tests migrations and same-build replacement. The prior public binary kept manual entries in memory.
+
 ## Review
 
 - The narrow case requests a 412 × 760 native outer window and the normal case requests 1224 × 880. The observed WebView content dimensions are recorded for each screenshot. Visual captures include all screens under each of the three themes and both supported languages, plus catalog content/long title, empty/filter-constrained states, shortlist, result and profile.

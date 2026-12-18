@@ -24,7 +24,11 @@ CHOSEN_NAME = "Synthetic Linux Shooter"
 OTHER_ID = "manual:linux-smoke-rpg"
 STATE_VERSION = 4
 STATE_FILE = "desktop-state.v4.json"
-POOL_TEXT = re.compile(r"Current pool:\s*1\s+unique\s+games?\b", re.IGNORECASE)
+POOL_TEXT = re.compile(r"Current pool:\s*([\d,]+)\s+unique\s+games?\b", re.IGNORECASE)
+POOL_SUMMARY = "Eligible games and odds (1)"
+RECEIPT_NAME = "Chosen game result"
+RECEIPT_ODDS = re.compile(r"Odds this spin\s*:?\s*100(?:\.0+)?\s*%", re.IGNORECASE)
+TEXT_ROLES = {"text", "label", "paragraph", "static", "heading", "status bar", "list item", "section"}
 
 
 class Unavailable(RuntimeError):
@@ -136,21 +140,28 @@ def wait_for(check, seconds, message, *, error_type=SmokeFailure, proc=None):
     raise error_type(message)
 
 
-def children(accessible, deadline=None):
+def read_property(errors, name, reader, default=None):
     try:
-        count = accessible.get_child_count()
-    except Exception:
+        return reader()
+    except Exception as error:
+        errors.append({"property": name, "error": f"{type(error).__name__}: {error}"})
+        return default
+
+
+def children(accessible, deadline=None, errors=None):
+    errors = errors if errors is not None else []
+    count = read_property(errors, "childCount", accessible.get_child_count)
+    if count is None:
+        return
+    if count < 0:
+        errors.append({"property": "childCount", "error": f"Negative child count: {count}"})
         return
     for index in range(min(count, 350)):
         if deadline is not None and time.monotonic() >= deadline:
             break
-        try:
-            child = accessible.get_child_at_index(index)
-            if child is not None:
-                yield child
-        except Exception:
-            # Live web views can replace accessible objects between calls.
-            continue
+        child = read_property(errors, f"child[{index}]", lambda: accessible.get_child_at_index(index))
+        if child is not None:
+            yield child
 
 
 def app_accessible(atspi, pid):
@@ -158,18 +169,22 @@ def app_accessible(atspi, pid):
     # Process identity on the isolated accessibility bus is essential. WebKit's
     # descendant accessibility objects can live in a different renderer PID.
     matches = []
-    for app in children(desktop):
-        try:
-            if app.get_process_id() == pid:
-                matches.append(app)
-        except Exception:
-            continue
+    errors = []
+    for app in children(desktop, errors=errors):
+        if read_property(errors, "processId", app.get_process_id) == pid:
+            matches.append(app)
+    if errors:
+        print(f"AT-SPI application lookup diagnostics: {json.dumps(errors)}", file=sys.stderr)
     if len(matches) == 1:
         return matches[0]
     return None
 
 
-def inspect_tree(root, *, max_nodes=800, seconds=5):
+def state_names(state_set):
+    return [getattr(state, "value_nick", str(state)) for state in state_set.get_states()]
+
+
+def inspect_tree(atspi, root, *, max_nodes=800, seconds=5):
     """Bound remote accessibility traversal even if the renderer is stale."""
     rows = []
     pending = [(root, 0)]
@@ -178,40 +193,81 @@ def inspect_tree(root, *, max_nodes=800, seconds=5):
         node, depth = pending.pop()
         if depth > 28:
             continue
-        try:
-            name = node.get_name() or ""
-            role = node.get_role_name() or ""
-        except Exception:
-            continue
-        text = ""
-        if not name and role in {"text", "label", "paragraph", "static", "heading"}:
-            try:
-                interface = node.get_text_iface()
-                if interface:
-                    count = interface.get_character_count()
-                    if count > 0:
-                        text = interface.get_text(0, min(count, 600))
-            except Exception:
-                pass
-        rows.append((node, {"depth": depth, "role": role, "name": name, "text": text}))
+        errors = []
+        name = read_property(errors, "name", node.get_name, "") or ""
+        role = read_property(errors, "role", node.get_role_name, "") or ""
+        row = {"depth": depth, "role": role, "name": name, "text": "",
+               "description": "", "errors": errors}
+        rows.append((node, row))
+        if role in TEXT_ROLES or name == RECEIPT_NAME:
+            row["description"] = read_property(errors, "description", node.get_description, "") or ""
+            interface = read_property(errors, "textInterface", node.get_text_iface)
+            row["textInterface"] = interface is not None
+            if interface is not None:
+                # In the GI bindings, Accessible.get_text() is a deprecated
+                # interface getter which shadows Text.get_text(start, end).
+                # Dispatch through the interface explicitly, as pyatspi does.
+                count = read_property(errors, "characterCount",
+                                      lambda: atspi.Text.get_character_count(interface))
+                row["characterCount"] = count
+                if not isinstance(count, int) or count < 0:
+                    if not any(item["property"] == "characterCount" for item in errors):
+                        errors.append({"property": "characterCount", "error": "Missing or invalid character count"})
+                elif count > 0:
+                    text = read_property(errors, "text",
+                                         lambda: atspi.Text.get_text(interface, 0, min(count, 600)))
+                    if isinstance(text, str):
+                        row["text"] = text
+                        if not text:
+                            errors.append({"property": "text", "error": "Empty text with positive character count"})
+                    elif not any(item["property"] == "text" for item in errors):
+                        errors.append({"property": "text", "error": f"Expected string, got {type(text).__name__}"})
+        if name in {"Instant pick", RECEIPT_NAME}:
+            row["states"] = read_property(errors, "states", lambda: state_names(node.get_state_set()), [])
         # Request attributes on web document objects so the accessibility
         # client actually enters the WebKit renderer tree.
         if "document" in role or "web" in role:
-            try:
-                node.get_attributes()
-            except Exception:
-                pass
-        pending.extend((child, depth + 1) for child in reversed(list(children(node, deadline))))
+            read_property(errors, "documentAttributes", node.get_attributes)
+        pending.extend((child, depth + 1)
+                       for child in reversed(list(children(node, deadline, errors))))
     return rows
 
 
 def flattened(rows):
-    return "\n".join(item["name"] + " " + item["text"] for _, item in rows)
+    return "\n".join(" ".join(item.get(field, "") for field in ("name", "text", "description"))
+                     for _, item in rows)
 
 
 def exact_named(rows, name, *, role=None):
     return [node for node, item in rows
             if item["name"] == name and (role is None or item["role"] == role)]
+
+
+def singleton_evidence(rows):
+    counts = POOL_TEXT.findall(flattened(rows))
+    summary = len(exact_named(rows, POOL_SUMMARY)) == 1
+    # The candidate summary is independently exposed on WebKitGTK even if
+    # the paragraph has no readable Text interface. Never use it to override
+    # an accessible paragraph reporting a different pool size.
+    if counts and any(count != "1" for count in counts):
+        return None
+    if counts and summary:
+        return "current pool paragraph and eligible-odds summary"
+    if counts:
+        return "current pool paragraph"
+    if summary:
+        return "eligible-odds summary"
+    return None
+
+
+def receipt_matches(rows):
+    title = any(item.get(field, "").strip() == CHOSEN_NAME
+                for _, item in rows for field in ("name", "text"))
+    if rows and not title:
+        description = rows[0][1].get("description", "")
+        title = bool(re.search(rf"\b{re.escape(CHOSEN_NAME)}(?=\s*(?:[.!,:;·]|$|Odds this spin))",
+                               description))
+    return title and bool(RECEIPT_ODDS.search(flattened(rows)))
 
 
 def save_tree(directory, name, rows):
@@ -271,10 +327,10 @@ def accessible_home(atspi, proc, directory, window, phase, report):
         app = app_accessible(atspi, proc.pid)
         if app is None:
             return None
-        latest = inspect_tree(app)
+        latest = inspect_tree(atspi, app)
         save_tree(directory, f"{phase}-latest", latest)
         # A registered GTK window alone cannot establish web accessibility.
-        if not exact_named(latest, "Instant pick", role="push button") or not POOL_TEXT.search(flattened(latest)):
+        if not exact_named(latest, "Instant pick", role="push button") or not singleton_evidence(latest):
             return None
         return latest
 
@@ -284,9 +340,10 @@ def accessible_home(atspi, proc, directory, window, phase, report):
     except Unavailable:
         capture_window(directory, f"{phase}-accessibility-unavailable", window, report)
         if exact_named(latest, "Instant pick", role="push button"):
-            raise SmokeFailure("Accessible instant pick was present but the singleton pool count was incorrect")
+            raise SmokeFailure("Accessible instant pick was present but the singleton pool count could not be verified")
         raise
-    require(POOL_TEXT.search(flattened(rows)), "Accessible UI did not report one eligible game")
+    report["phases"][-1]["singletonEvidence"] = singleton_evidence(rows)
+    require(singleton_evidence(rows), "Accessible UI did not report one eligible game")
     require(len(exact_named(rows, "Instant pick", role="push button")) == 1,
             "Expected exactly one accessible instant pick button")
     save_tree(directory, f"{phase}-home", rows)
@@ -298,14 +355,14 @@ def receipt_tree(atspi, proc, directory, phase):
         app = app_accessible(atspi, proc.pid)
         if app is None:
             return None
-        rows = inspect_tree(app)
+        rows = inspect_tree(atspi, app)
         save_tree(directory, f"{phase}-latest", rows)
-        receipts = exact_named(rows, "Chosen game result")
+        receipts = exact_named(rows, RECEIPT_NAME)
         if len(receipts) != 1:
             return None
-        receipt = inspect_tree(receipts[0])
-        text = flattened(receipt)
-        if CHOSEN_NAME not in text or not re.search(r"100(?:\.0)?\s*%", text):
+        receipt = inspect_tree(atspi, receipts[0])
+        save_tree(directory, f"{phase}-receipt-latest", receipt)
+        if not receipt_matches(receipt):
             return None
         save_tree(directory, f"{phase}-receipt", receipt)
         return receipt
@@ -316,16 +373,25 @@ def receipt_tree(atspi, proc, directory, phase):
 
 def activate_pick(atspi, button):
     states = button.get_state_set()
-    require(states.contains(atspi.StateType.ENABLED) and states.contains(atspi.StateType.SHOWING),
-            "Accessible instant pick button is disabled or hidden")
+    observed = state_names(states)
+    enabled = states.contains(atspi.StateType.ENABLED) or states.contains(atspi.StateType.SENSITIVE)
+    showing = states.contains(atspi.StateType.SHOWING)
+    if not showing and states.contains(atspi.StateType.VISIBLE):
+        component = button.get_component_iface()
+        if component is not None:
+            bounds = atspi.Component.get_extents(component, atspi.CoordType.SCREEN)
+            showing = bounds.x >= 0 and bounds.y >= 0 and bounds.width > 0 and bounds.height > 0
+    require(enabled and showing and not states.contains(atspi.StateType.DEFUNCT),
+            f"Accessible instant pick button is disabled, hidden or defunct: {observed}")
     action = button.get_action_iface()
     require(action is not None, "Accessible instant pick control lacks an action")
-    names = [action.get_action_name(index) for index in range(action.get_n_actions())]
-    choices = [index for index, name in enumerate(names) if name.lower() in {"click", "press", "activate"}]
+    names = [atspi.Action.get_action_name(action, index)
+             for index in range(atspi.Action.get_n_actions(action))]
+    choices = [index for index, name in enumerate(names) if name and name.lower() in {"click", "press", "activate"}]
     require(len(choices) == 1, f"Unexpected accessible instant pick actions: {names}")
     # Only invoke the exact game-picking action. Never invoke links, launch
     # buttons, account imports or any input outside this app's accessible tree.
-    require(action.do_action(choices[0]), "AT-SPI instant pick action failed")
+    require(atspi.Action.do_action(action, choices[0]), "AT-SPI instant pick action failed")
     return names[choices[0]]
 
 

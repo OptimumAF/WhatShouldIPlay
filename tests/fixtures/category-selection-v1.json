@@ -1,0 +1,27 @@
+{
+  "version":1,
+  "games":[
+    {"id":"solo-shooter","tags":["FPS","Single-player"]},
+    {"id":"multi-shooter","tags":["Third-Person Shooter","Online PvP"]},
+    {"id":"hybrid-shooter","tags":["Shooter","Single-player","Multi-player"]},
+    {"id":"solo-rpg","tags":["Role Playing","Single-player"]},
+    {"id":"hybrid-genres","tags":["RPG","FPS","Single-player","Online Co-op"]},
+    {"id":"local","tags":["Puzzle","Shared/Split Screen Co-op"]},
+    {"id":"online","tags":["Puzzle","Online Co-op"]},
+    {"id":"generic-coop","tags":["Action","Co-op"]},
+    {"id":"unknown-mode","tags":["FPS"]},
+    {"id":"unknown-genre","tags":["Single-player","category:9999"]},
+    {"id":"unknown","tags":["category:9999"]},
+    {"id":"manual","tags":[],"overrides":{"genres":["shooter"],"playModes":["single-player"]}},
+    {"id":"override","tags":["FPS","Single-player"],"overrides":{"genres":["rpg"],"playModes":["online-coop"]}}
+  ],
+  "cases":[
+    {"name":"solo shooters","genres":["shooter"],"playModes":["single-player"],"includeUnknownCategories":false,"eligibleIds":["solo-shooter","hybrid-shooter","hybrid-genres","manual"]},
+    {"name":"OR within genre, AND play mode","genres":["shooter","rpg"],"playModes":["single-player"],"includeUnknownCategories":false,"eligibleIds":["solo-shooter","hybrid-shooter","solo-rpg","hybrid-genres","manual"]},
+    {"name":"co-op local only","genres":[],"playModes":["local-coop"],"includeUnknownCategories":false,"eligibleIds":["local"]},
+    {"name":"co-op online only","genres":[],"playModes":["online-coop"],"includeUnknownCategories":false,"eligibleIds":["hybrid-genres","online","override"]},
+    {"name":"any multiplayer","genres":[],"playModes":["multiplayer"],"includeUnknownCategories":false,"eligibleIds":["multi-shooter","hybrid-shooter","hybrid-genres","local","online","generic-coop","override"]},
+    {"name":"include unknown categories explicitly","genres":["shooter"],"playModes":["single-player"],"includeUnknownCategories":true,"eligibleIds":["solo-shooter","hybrid-shooter","hybrid-genres","unknown-mode","unknown-genre","unknown","manual"]},
+    {"name":"no matches","genres":["racing"],"playModes":["local-coop"],"includeUnknownCategories":false,"eligibleIds":[]}
+  ]
+}

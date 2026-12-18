@@ -4,6 +4,7 @@ import {
   type PoolSourceObservation, type SourceToggleKey, type SourceWeights, type SpinHistoryItem,
 } from "./appConfig";
 import type { GameEntry } from "../types";
+import { categoriesOf, evaluateCategories, type CategoryMetadata, type GenreId, type PlayModeId } from "./categories";
 import { gameIdentity } from "./gameIdentity";
 import { observeGameSources } from "./gameObservations";
 import { calculateEffectiveWeights, selectionModeFor, sourceContribution } from "./selectionWeights";
@@ -19,6 +20,8 @@ export interface SelectionAttributes {
   sessionMinutes?: number;
   players?: number;
   tags?: string[];
+  genres?: GenreId[];
+  playModes?: PlayModeId[];
   updatedAt?: string;
   platforms?: ("windows" | "linux" | "mac")[];
   linkedTo?: string;
@@ -59,6 +62,7 @@ export const buildSelectionPool = (
       const sourceWeightsById = contributions.get(key) ?? new Map<SourceToggleKey, number>();
       sourceWeightsById.set(source, Math.max(sourceWeightsById.get(source) ?? 0, computedWeight));
       contributions.set(key, sourceWeightsById);
+      const categories = categoriesOf(entry as GameEntry & CategoryMetadata);
       const priceUsd = entry.price
         ? entry.price.currency === "USD" ? entry.price.amount : undefined
         : entry.priceUsd;
@@ -69,6 +73,8 @@ export const buildSelectionPool = (
         url: entry.url,
         platforms: entry.platforms,
         tags: entry.tags,
+        genres: categories.genres,
+        playModes: categories.playModes,
         releaseDate: entry.releaseDate,
         priceUsd,
         price: entry.price,
@@ -79,6 +85,8 @@ export const buildSelectionPool = (
       };
       const current = byId.get(key);
       if (current) {
+        current.genres = [...new Set([...(current.genres ?? []), ...categories.genres])];
+        current.playModes = [...new Set([...(current.playModes ?? []), ...categories.playModes])];
 
         if (!current.sources.includes(entry.source)) {
           current.sources.push(entry.source);
@@ -118,6 +126,8 @@ export const buildSelectionPool = (
           url: entry.url,
           platforms: entry.platforms,
           tags: entry.tags,
+        genres: categories.genres,
+        playModes: categories.playModes,
           releaseDate: entry.releaseDate,
           priceUsd,
           price: entry.price,
@@ -148,7 +158,7 @@ export const canonicalIdentity = (id: string, attributes: SelectionAttributeMap)
   return current;
 };
 
-type FilterReason = "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
+type FilterReason = "genre" | "playMode" | "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
 export type FilterReasonCounts = Record<FilterReason, number>;
 
 interface SelectionInput {
@@ -185,8 +195,9 @@ export const deriveSelection = ({
     const linked = (catalogById.get(game.id) ?? []).map((entry) => attributes[entry.id] ?? {});
     return Object.assign({}, ...linked, attributes[game.id] ?? {}) as SelectionAttributes;
   };
-  const counts: FilterReasonCounts = { availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
+  const counts: FilterReasonCounts = { genre: 0, playMode: 0, availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
   let unknownExcludedCount = 0;
+  let categoryUnknownExcludedCount = 0;
   const invalidFilterRange = Boolean(filters.releaseFrom && filters.releaseTo && filters.releaseFrom > filters.releaseTo) ||
     !Number.isFinite(filters.maxPriceUsd) || filters.maxPriceUsd < 0 ||
     (filters.sessionMinutes !== undefined && (!Number.isFinite(filters.sessionMinutes) || filters.sessionMinutes < 0)) ||
@@ -212,6 +223,12 @@ export const deriveSelection = ({
     if (filters.availability === "owned" && owned !== true) return reject("availability", owned === undefined);
     if (filters.availability === "installed" && attr.installed !== true) return reject("availability", attr.installed === undefined);
     if (filters.platform !== "any" && !platforms.includes(filters.platform)) return reject("platform", platforms.length === 0);
+    const categoryMatch = evaluateCategories(game, filters, attr);
+    if (!categoryMatch.genreMatches || !categoryMatch.modeMatches) {
+      const unknown = !categoryMatch.genreMatches ? categoryMatch.genreUnknown : categoryMatch.modeUnknown;
+      if (unknown) categoryUnknownExcludedCount++;
+      return reject(!categoryMatch.genreMatches ? "genre" : "playMode", unknown);
+    }
     if (filters.tag !== "any" && !allows(tags.length ? tags.some((tag) => tag.toLowerCase() === filters.tag.toLowerCase()) : undefined))
       return reject("tag", tags.length === 0);
     if (filters.length !== "any" && !allows(game.estimatedLength == null ? undefined : game.estimatedLength === filters.length))
@@ -298,7 +315,7 @@ export const deriveSelection = ({
     selectionMode, behaviorSignalsCount: scoredIds.size, suggestedSourceWeights, availableTags, activePool,
     adaptivePoolWeights: effective.weights,
     basePoolCount: pool.length,
-    filterExcludedCount: pool.length - advancedPool.length, unknownExcludedCount, filterReasonCounts: counts,
+    filterExcludedCount: pool.length - advancedPool.length, unknownExcludedCount, categoryUnknownExcludedCount, filterReasonCounts: counts,
     statusExcludedCount: advancedPool.length - statusPool.length,
     cooldownExcludedCount: statusPool.length - activePool.length,
     advancedFilterExhausted: advancedPool.length === 0 && pool.length > 0,

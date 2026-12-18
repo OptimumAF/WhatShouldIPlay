@@ -23,6 +23,8 @@ export function PoolRecovery(props: PoolRecoveryProps) {
   const es = i18n.language.startsWith("es");
   const { filters, change, basePoolCount, statusExcludedCount, cooldownExcludedCount } = props;
   const reasons: Record<keyof FilterReasonCounts, [string, Partial<AdvancedFilters>]> = {
+    genre: [es ? "Género" : "Genre", { genres: [] }],
+    playMode: [es ? "Modo de juego" : "Play mode", { playModes: [] }],
     availability: [es ? "Disponibilidad" : "Availability", { availability: "any" }],
     platform: [es ? "Plataforma" : "Platform", { platform: "any" }],
     tag: [filters.tag, { tag: "any" }],
@@ -50,7 +52,7 @@ export function PoolRecovery(props: PoolRecoveryProps) {
             {es ? "Quitar" : "Remove"} · {reasons[reason][0]} ({props.filterReasonCounts[reason]})
           </button>)}
         {props.unknownExcludedCount > 0 && !filters.includeUnknowns && <button className="ghost" onClick={() => change({includeUnknowns:true})}>
-          {es ? "Aceptar datos desconocidos salvo plataforma y disponibilidad" : "Allow unknowns except platform and availability"}
+          {es ? "Aceptar duración, precio, fecha, etiquetas y jugadores desconocidos" : "Allow unknown time, price, date, tags and player counts"}
         </button>}
         {cooldownExcludedCount > 0 && <button className="ghost" onClick={props.shorten}>{es ? "Desactivar pausa" : "Turn off cooldown"}</button>}
       </div>

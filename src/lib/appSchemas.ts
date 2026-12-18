@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeGenres, normalizePlayModes } from "./categories";
 import {
   gameMetadataSchema,
   sourceIdSchema,
@@ -106,6 +107,9 @@ export const cloudSettingsSchema = z.object({
       sessionMinutes: z.number().optional(),
       minPlayers: z.number().optional(),
       preferenceTag: z.string().optional(),
+      genres: z.array(z.string()).transform(normalizeGenres).optional(),
+      playModes: z.array(z.string()).transform(normalizePlayModes).optional(),
+      includeUnknownCategories: z.boolean().optional(),
     })
     .optional(),
 });
@@ -126,6 +130,8 @@ export const gameAttributesSchema = z.object({
   sessionMinutes: z.number().positive().optional(),
   players: z.number().int().positive().optional(),
   tags: z.array(z.string()).max(100).optional(),
+  genres: z.array(z.string()).max(100).transform(normalizeGenres).optional(),
+  playModes: z.array(z.string()).max(100).transform(normalizePlayModes).optional(),
   platforms: z.array(z.enum(["windows", "linux", "mac"])).max(3).optional(),
   linkedTo: pathFreeString.optional(),
   updatedAt: z.string().optional(),

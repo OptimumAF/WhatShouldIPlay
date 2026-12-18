@@ -42,14 +42,44 @@ test("Steam metadata preserves USD and EUR without inventing absent or unsupport
   assert.equal(missing.lengthEstimate, undefined);
   assert.equal(usd.metadataObservedAt, observedAt);
   assert.deepEqual(usd.platforms, ["windows", "linux"]);
+  assert.deepEqual(usd.genres, ["rpg"]);
+  assert.deepEqual(usd.playModes, ["single-player"]);
+});
+
+test("provider genres, play modes, features, and content classification remain distinct", () => {
+  const rich = mapSteamAppMetadata({
+    type: "game",
+    genres: [{ description: "Action" }, { description: "Shooter" }, { description: "Free to Play" }],
+    categories: [{ description: "Single-player" }, { description: "Online Co-op" }, { description: "Full controller support" },
+      { description: "Adjustable Text Size" }, { description: "#category_99" }],
+    header_image: "https://cdn.cloudflare.steamstatic.com/steam/apps/123/header.jpg",
+  }, observedAt);
+  assert.deepEqual(rich.genres, ["action", "shooter"]);
+  assert.deepEqual(rich.playModes, ["single-player", "online-coop"]);
+  assert.deepEqual(rich.features, ["controller-full", "accessibility-adjustable-text"]);
+  assert.equal(rich.contentType, "game");
+  assert.equal(rich.artworkUrl, "https://cdn.cloudflare.steamstatic.com/steam/apps/123/header.jpg");
+  assert.ok(!rich.tags.includes("#category_99"));
+  const software = mapSteamAppMetadata({
+    type: "tool", genres: [{ description: "Simulation" }],
+    header_image: "https://steamstatic.com.attacker.invalid/image.jpg",
+  }, observedAt);
+  assert.equal(software.contentType, "software");
+  assert.equal(software.artworkUrl, undefined);
+  assert.equal(software.lengthEstimate, undefined);
+  assert.equal(mapSteamAppMetadata({ type: "unrecognized" }, observedAt).contentType, "unknown");
 });
 
 test("itch.io listing distinguishes observed minimum, free, donation, and missing price", () => {
   const games = parseItchioTopRated(itchHtml, observedAt);
   assert.equal(games.length, 5);
   assert.deepEqual(games[0].price, { amount: 4, currency: "USD" });
+  assert.deepEqual(games[0].genres, ["rpg"]);
+  assert.equal(games[0].contentType, "game");
+  assert.equal(games[0].artworkUrl, "https://img.itch.zone/synthetic-cover.png");
   assert.deepEqual(games[0].lengthEstimate, { value: "long", method: "genreHeuristic", confidence: "low" });
   assert.deepEqual(games[1].price, { amount: 9.5, currency: "EUR" });
+  assert.equal(games[1].artworkUrl, undefined);
   for (const index of [2, 3]) {
     assert.equal(games[index].price, undefined);
     assert.equal(games[index].isFree, undefined);

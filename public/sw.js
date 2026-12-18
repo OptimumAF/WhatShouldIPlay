@@ -244,6 +244,11 @@ const isGame = (game, source) => game && typeof game.name === "string" && game.n
   optional(game.rank, Number.isFinite) &&
   optional(game.score, Number.isFinite) &&
   optional(game.tags, isStrings) &&
+  optional(game.genres, isStrings) &&
+  optional(game.playModes, isStrings) &&
+  optional(game.features, isStrings) &&
+  optional(game.contentType, (value) => ["game", "software", "dlc", "demo", "unknown"].includes(value)) &&
+  optional(game.artworkUrl, (value) => typeof value === "string" && /^https:\/\//i.test(value)) &&
   optional(game.platforms, (value) => isStrings(value) && value.every((item) => ["windows", "mac", "linux"].includes(item))) &&
   optional(game.releaseDate, (value) => typeof value === "string") &&
   optional(game.isFree, (value) => typeof value === "boolean") &&

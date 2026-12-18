@@ -1,0 +1,6 @@
+.category-filters { display: grid; gap: .75rem; min-width: 0; }
+.category-filter-group { border: 1px solid currentColor; border-radius: .5rem; padding: .6rem; min-width: 0; }
+.category-filter-group summary { cursor: pointer; font-weight: 600; }
+.category-filter-group fieldset { min-width: 0; border: 0; margin: .65rem 0 0; padding: 0; }
+.category-options, .category-chips { display: flex; flex-wrap: wrap; gap: .45rem .7rem; }
+.category-option { display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem; overflow-wrap: anywhere; }

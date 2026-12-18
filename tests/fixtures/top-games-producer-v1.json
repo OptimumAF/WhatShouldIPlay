@@ -15,6 +15,8 @@
           "url": "https://steamcharts.com/app/10101",
           "platforms": ["windows", "linux"],
           "tags": ["RPG", "Single-player"],
+          "genres": ["rpg"],
+          "playModes": ["single-player"],
           "releaseDate": "2025-01-02",
           "price": { "amount": 12.99, "currency": "USD" },
           "isFree": false,
@@ -36,6 +38,7 @@
           "url": "https://steamdb.info/app/20202/",
           "platforms": ["windows"],
           "tags": ["Puzzle"],
+          "genres": ["puzzle"],
           "price": { "amount": 9.5, "currency": "EUR" },
           "isFree": false,
           "metadataObservedAt": "2026-01-02T03:00:00.000Z"
@@ -59,6 +62,9 @@
           "rank": 1,
           "url": "https://example.itch.io/paper-lantern",
           "tags": ["RPG"],
+          "genres": ["rpg"],
+          "contentType": "game",
+          "artworkUrl": "https://img.itch.zone/synthetic-cover.png",
           "price": { "amount": 4, "currency": "USD" },
           "isFree": false,
           "lengthEstimate": { "value": "long", "method": "genreHeuristic", "confidence": "low" },
@@ -69,6 +75,7 @@
           "source": "itchio",
           "rank": 2,
           "url": "https://example.itch.io/blue-window",
+          "contentType": "game",
           "price": { "amount": 9.5, "currency": "EUR" },
           "isFree": false,
           "metadataObservedAt": "2026-01-02T03:00:00.000Z"
@@ -78,6 +85,7 @@
           "source": "itchio",
           "rank": 3,
           "url": "https://example.itch.io/open-garden",
+          "contentType": "game",
           "metadataObservedAt": "2026-01-02T03:00:00.000Z"
         },
         {
@@ -85,6 +93,7 @@
           "source": "itchio",
           "rank": 4,
           "url": "https://example.itch.io/hidden-price",
+          "contentType": "game",
           "metadataObservedAt": "2026-01-02T03:00:00.000Z"
         },
         {
@@ -92,6 +101,7 @@
           "source": "itchio",
           "rank": 5,
           "url": "https://example.itch.io/free-meadow",
+          "contentType": "game",
           "isFree": true,
           "metadataObservedAt": "2026-01-02T03:00:00.000Z"
         }

@@ -10,6 +10,7 @@ import {
   type CloudSyncSnapshot,
 } from "./appSchemas";
 import type { GameEntry, GameLength, GameLengthEstimate, GamePlatform, GamePrice, SourceId } from "../types";
+import { sanitizeCategorySelection, type GenreId, type PlayModeId } from "./categories";
 import { gameIdentity } from "./gameIdentity";
 import type { GameObservations } from "./gameObservations";
 import { uniqueManualIdForName, type ManualGameRecord } from "./manualIdentity";
@@ -30,6 +31,8 @@ export interface PoolSourceObservation {
   url?: string;
   platforms?: GamePlatform[];
   tags?: string[];
+  genres?: GenreId[];
+  playModes?: PlayModeId[];
   releaseDate?: string;
   priceUsd?: number;
   price?: GamePrice;
@@ -50,6 +53,8 @@ export interface PoolGame {
   url?: string;
   platforms?: GamePlatform[];
   tags?: string[];
+  genres?: GenreId[];
+  playModes?: PlayModeId[];
   releaseDate?: string;
   priceUsd?: number;
   price?: GamePrice;
@@ -111,6 +116,9 @@ export interface AdvancedFilters {
   sessionMinutes?: number;
   minPlayers?: number;
   preferenceTag?: string;
+  genres?: GenreId[];
+  playModes?: PlayModeId[];
+  includeUnknownCategories?: boolean;
 }
 
 export interface StoredSteamImport {
@@ -391,6 +399,7 @@ export const sanitizeFilters = (input: AdvancedFilters | null | undefined): Adva
     releaseTo: typeof input.releaseTo === "string" ? input.releaseTo : "",
     freeOnly: Boolean(input.freeOnly),
     includeUnknowns: input.includeUnknowns === true,
+    ...sanitizeCategorySelection(input),
     availability: input.availability === "owned" || input.availability === "installed" ? input.availability : "any",
     sessionMinutes: Number.isFinite(input.sessionMinutes) && input.sessionMinutes! > 0 ? input.sessionMinutes : undefined,
     minPlayers: Number.isFinite(input.minPlayers) && input.minPlayers! > 0 ? Math.round(input.minPlayers!) : undefined,

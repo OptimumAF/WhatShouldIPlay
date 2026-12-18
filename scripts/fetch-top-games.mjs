@@ -81,8 +81,14 @@ function enrichSourceWithMetadata(source, metadataByAppId, previous) {
       if (metadata) return { ...game, ...metadata };
       const oldGame = previousGames.get(game.appId);
       if (!oldGame?.metadataObservedAt) return game;
-      const { platforms, tags, releaseDate, price, isFree, lengthEstimate, metadataObservedAt } = oldGame;
-      return { ...game, platforms, tags, releaseDate, price, isFree, lengthEstimate, metadataObservedAt };
+      const {
+        platforms, tags, genres, playModes, features, contentType, artworkUrl,
+        releaseDate, price, isFree, lengthEstimate, metadataObservedAt,
+      } = oldGame;
+      return {
+        ...game, platforms, tags, genres, playModes, features, contentType, artworkUrl,
+        releaseDate, price, isFree, lengthEstimate, metadataObservedAt,
+      };
     }),
   };
 }

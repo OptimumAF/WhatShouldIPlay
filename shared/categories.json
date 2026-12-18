@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "genres": [
+    {"id":"shooter","label":"Shooter","es":"Disparos","aliases":["Shooter","FPS","TPS","First-Person Shooter","First Person Shooter","Third-Person Shooter","Third Person Shooter"]},
+    {"id":"action","label":"Action","es":"Acción","aliases":["Action"]},
+    {"id":"adventure","label":"Adventure","es":"Aventura","aliases":["Adventure"]},
+    {"id":"rpg","label":"RPG","es":"Rol (RPG)","aliases":["RPG","Role Playing","Role-Playing","Role Playing Game","Role-Playing Game","role-playing"]},
+    {"id":"strategy","label":"Strategy","es":"Estrategia","aliases":["Strategy","Real-Time Strategy","Turn-Based Strategy","RTS"]},
+    {"id":"puzzle","label":"Puzzle","es":"Puzles","aliases":["Puzzle"]},
+    {"id":"racing","label":"Racing","es":"Carreras","aliases":["Racing"]},
+    {"id":"simulation","label":"Simulation","es":"Simulación","aliases":["Simulation","Simulator"]},
+    {"id":"sports","label":"Sports","es":"Deportes","aliases":["Sports"]},
+    {"id":"platformer","label":"Platformer","es":"Plataformas","aliases":["Platformer","Platforming"]},
+    {"id":"survival","label":"Survival","es":"Supervivencia","aliases":["Survival"]},
+    {"id":"rhythm","label":"Rhythm","es":"Ritmo","aliases":["Rhythm"]},
+    {"id":"interactive-fiction","label":"Interactive fiction","es":"Ficción interactiva","aliases":["Interactive Fiction"]},
+    {"id":"arcade","label":"Arcade","es":"Arcade","aliases":["Arcade"]},
+    {"id":"casual","label":"Casual","es":"Casual","aliases":["Casual"]},
+    {"id":"fighting","label":"Fighting","es":"Lucha","aliases":["Fighting"]},
+    {"id":"horror","label":"Horror","es":"Terror","aliases":["Horror"]},
+    {"id":"indie","label":"Indie","es":"Independiente","aliases":["Indie"]},
+    {"id":"visual-novel","label":"Visual novel","es":"Novela visual","aliases":["Visual Novel"]}
+  ],
+  "playModes": [
+    {"id":"single-player","label":"Single-player","es":"Un jugador","aliases":["Single-player","Single Player","Singleplayer","Single Player Game","single_player"]},
+    {"id":"local-coop","label":"Local co-op","es":"Cooperativo local","aliases":["Local Co-op","Local Coop","Shared/Split Screen Co-op","Split Screen Co-op","local-co-op"]},
+    {"id":"online-coop","label":"Online co-op","es":"Cooperativo en línea","aliases":["Online Co-op","Online Coop","online-co-op"]},
+    {"id":"competitive-multiplayer","label":"Competitive multiplayer","es":"Multijugador competitivo","aliases":["PvP","Online PvP","LAN PvP","Shared/Split Screen PvP","Competitive Multiplayer","online-pvp","local-pvp"]},
+    {"id":"coop","label":"Co-op (any)","es":"Cooperativo (cualquiera)","aliases":["Co-op","Coop","Cooperative","LAN Co-op"]},
+    {"id":"multiplayer","label":"Multiplayer (any)","es":"Multijugador (cualquiera)","aliases":["Multi-player","Multiplayer","Multiplayer Game","Cross-Platform Multiplayer","Massively Multiplayer","MMO"]}
+  ]
+}

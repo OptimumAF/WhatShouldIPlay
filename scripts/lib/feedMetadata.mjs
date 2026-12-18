@@ -1,9 +1,11 @@
 import * as cheerio from "cheerio";
 import { dedupeFeedGames } from "./feedIdentity.mjs";
+import taxonomy from "../../shared/categories.json" with { type: "json" };
 
 const TOP_N = 30;
 
 export function normalizeName(name) {
+  if (typeof name !== "string") return "";
   return name
     .replace(/Â®/g, "®")
     .replace(/Â™/g, "™")
@@ -15,7 +17,64 @@ export function normalizeName(name) {
 }
 
 export function dedupeStrings(values) {
-  return [...new Set(values.filter(Boolean).map((value) => normalizeName(value)))];
+  return [...new Set(values.map((value) => normalizeName(value)).filter(Boolean))];
+}
+
+function aliasMap(entries) {
+  return new Map(entries.flatMap(({ id, aliases }) => [id, ...aliases]
+    .filter((alias) => !alias.startsWith("category:"))
+    .map((alias) => [normalizeName(alias).toLowerCase(), id])));
+}
+
+const genreAliases = aliasMap(taxonomy.genres);
+const playModeAliases = aliasMap(taxonomy.playModes);
+const featureAliases = new Map([
+  ["full controller support", "controller-full"],
+  ["partial controller support", "controller-partial"],
+  ["steam cloud", "steam-cloud"],
+  ["steam achievements", "achievements"],
+  ["steam workshop", "workshop"],
+  ["in-app purchases", "in-app-purchases"],
+  ["adjustable text size", "accessibility-adjustable-text"],
+  ["camera comfort", "accessibility-camera-comfort"],
+  ["color alternatives", "accessibility-color-alternatives"],
+  ["custom volume controls", "accessibility-custom-volume"],
+  ["playable without timed input", "accessibility-untimed-input"],
+  ["subtitles", "accessibility-subtitles"],
+  ["stereo sound", "audio-stereo"],
+  ["surround sound", "audio-surround"],
+]);
+
+function normalizeCategories(values, aliases) {
+  const known = [...new Set(values.map((value) => aliases.get(normalizeName(value).toLowerCase())).filter(Boolean))];
+  return known.length ? known : undefined;
+}
+
+function gameContentType(value) {
+  const type = normalizeName(value).toLowerCase();
+  if (!type) return undefined;
+  if (["game", "dlc", "demo"].includes(type)) return type;
+  if (["tool", "application", "software"].includes(type)) return "software";
+  return "unknown";
+}
+
+function observedDescriptions(entries) {
+  if (!Array.isArray(entries)) return [];
+  return dedupeStrings(entries.map((entry) => entry?.description))
+    .filter((value) => !/^#?category[_:\s-]*\d+$/i.test(value));
+}
+
+export function providerArtwork(rawUrl, provider) {
+  if (typeof rawUrl !== "string" || !rawUrl) return undefined;
+  try {
+    const url = new URL(rawUrl.startsWith("//") ? `https:${rawUrl}` : rawUrl);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return undefined;
+    const hosts = provider === "steam" ? ["steamstatic.com", "steamcontent.com"] : ["itch.zone", "img.itch.io"];
+    if (hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) return url.href;
+  } catch {
+    // A missing or invalid provider reference stays unknown.
+  }
+  return undefined;
 }
 
 export function parseReleaseDate(rawValue) {
@@ -62,10 +121,10 @@ function steamPrice(priceOverview) {
 
 export function mapSteamAppMetadata(appData, observedAt) {
   if (!appData || typeof appData !== "object") return null;
-  const tags = dedupeStrings([
-    ...(Array.isArray(appData.genres) ? appData.genres.map((genre) => genre.description ?? "") : []),
-    ...(Array.isArray(appData.categories) ? appData.categories.map((category) => category.description ?? "") : []),
-  ]);
+  const genreDescriptions = observedDescriptions(appData.genres);
+  const categoryDescriptions = observedDescriptions(appData.categories);
+  const tags = dedupeStrings([...genreDescriptions, ...categoryDescriptions]);
+  const contentType = gameContentType(appData.type);
   const price = steamPrice(appData.price_overview);
   const isFree = appData.is_free === true && !(price && price.amount > 0)
     ? true
@@ -76,10 +135,15 @@ export function mapSteamAppMetadata(appData, observedAt) {
   return {
     platforms: platforms.length > 0 ? platforms : undefined,
     tags: tags.length > 0 ? tags : undefined,
+    genres: normalizeCategories(genreDescriptions, genreAliases),
+    playModes: normalizeCategories([...categoryDescriptions, ...genreDescriptions], playModeAliases),
+    features: normalizeCategories(categoryDescriptions, featureAliases),
+    contentType,
+    artworkUrl: providerArtwork(appData.header_image, "steam"),
     releaseDate: parseReleaseDate(appData.release_date?.date ?? ""),
     price,
     isFree,
-    lengthEstimate: inferLengthEstimate(tags),
+    lengthEstimate: contentType === undefined || contentType === "game" ? inferLengthEstimate(genreDescriptions) : undefined,
     metadataObservedAt: observedAt,
   };
 }
@@ -112,6 +176,7 @@ export function parseItchioTopRated(html, observedAt) {
     if ($(element).find(".game_platform .icon-apple").length > 0) platforms.push("mac");
     if ($(element).find(".game_platform .icon-tux").length > 0) platforms.push("linux");
     const tags = genre ? [genre] : undefined;
+    const artwork = $(element).find(".game_thumb img, img.game_thumb, img[data-lazy_src], img[data-src]").first();
     games.push({
       name,
       source: "itchio",
@@ -120,6 +185,9 @@ export function parseItchioTopRated(html, observedAt) {
       url: href?.startsWith("http") ? href : href ? `https://itch.io${href}` : undefined,
       platforms: platforms.length > 0 ? platforms : undefined,
       tags,
+      genres: normalizeCategories(tags ?? [], genreAliases),
+      contentType: "game",
+      artworkUrl: providerArtwork(artwork.attr("data-lazy_src") ?? artwork.attr("data-src") ?? artwork.attr("src"), "itchio"),
       ...itchioPrice(priceText),
       lengthEstimate: inferLengthEstimate(tags),
       metadataObservedAt: observedAt,

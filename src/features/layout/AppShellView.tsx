@@ -59,17 +59,19 @@ export function AppShellView({
   const modalOpen = winnerModalProps.show || onboardingModalProps.show;
   return (
     <main className="layout">
-      <div style={{ display: "contents" }} inert={modalOpen}>
-      <div style={{display: "contents"}} inert={workspaceShellProps.settingsSheetMode}>
-      <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>
-        {skipToMainLabel}
-      </a>
+      {/* Keep announcements in the accessibility tree when the workspace
+          becomes inert on the same render as a result or a settings sheet. */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         <span key={screenReaderPolite.id}>{screenReaderPolite.text}</span>
       </div>
       <div className="sr-only" aria-live="assertive" aria-atomic="true">
         <span key={screenReaderAssertive.id}>{screenReaderAssertive.text}</span>
       </div>
+      <div style={{ display: "contents" }} inert={modalOpen}>
+      <div style={{display: "contents"}} inert={workspaceShellProps.settingsSheetMode}>
+      <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>
+        {skipToMainLabel}
+      </a>
       <AppHeader {...appHeaderProps} />
       <SaveWarning />
       <UpdateBanners {...updateBannerProps} />

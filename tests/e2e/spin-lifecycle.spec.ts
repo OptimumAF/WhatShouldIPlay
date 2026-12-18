@@ -117,6 +117,10 @@ test("OS reduced motion resolves instantly and the dialog waits for dismissal", 
   await page.getByRole("tab").first().evaluate((tab) => (tab as HTMLElement).focus());
   await expect(page.getByRole("dialog").locator(":focus")).toHaveCount(1);
   const choice = await page.locator("#winner-title").textContent();
+  const announcement = page.locator('[aria-live="polite"]').filter({ hasText: "Selected " });
+  await expect(announcement).toContainText(`Selected ${choice}. Odds 25.0%.`);
+  expect(await announcement.evaluate(node => node.closest("[inert]") === null)).toBe(true);
+  await expect(page.getByRole("button", { name: "Close result" })).toBeFocused();
   await page.waitForTimeout(4600);
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");

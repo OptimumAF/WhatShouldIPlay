@@ -28,6 +28,10 @@ pub(crate) struct LocalFilters {
     pub(crate) session_party: String,
     pub(crate) include_unknown_session: bool,
     pub(crate) games_only: bool,
+    pub(crate) metadata_tag: String,
+    pub(crate) release_from: String,
+    pub(crate) release_to: String,
+    pub(crate) max_price_usd: f64,
 }
 
 impl Default for LocalFilters {
@@ -51,6 +55,10 @@ impl Default for LocalFilters {
             session_party: "any".into(),
             include_unknown_session: false,
             games_only: false,
+            metadata_tag: String::new(),
+            release_from: String::new(),
+            release_to: String::new(),
+            max_price_usd: 70.0,
         }
     }
 }
@@ -90,6 +98,12 @@ impl LocalFilters {
                 "any" | "my-list" | "collection" | "discover"
             )
             && matches!(self.session_party.as_str(), "any" | "solo" | "group")
+            && self.metadata_tag.len() <= 256
+            && (self.release_from.is_empty()
+                || crate::metadata_details::valid_date(&self.release_from))
+            && (self.release_to.is_empty() || crate::metadata_details::valid_date(&self.release_to))
+            && self.max_price_usd.is_finite()
+            && (0.0..=120.0).contains(&self.max_price_usd)
             && self.tag.len() <= 256
             && self.play_mode.len() <= 256
     }
@@ -215,10 +229,69 @@ impl LocalFilters {
         ) {
             return false;
         }
+        if !self.metadata_tag.is_empty() {
+            let tags: Vec<_> = metadata
+                .iter()
+                .filter_map(|item| item.tags.as_ref())
+                .flatten()
+                .chain(
+                    category_overrides
+                        .and_then(|value| value.tags.as_ref())
+                        .into_iter()
+                        .flatten(),
+                )
+                .filter(|value| !value.starts_with("category:") && !value.starts_with("#category"))
+                .collect();
+            if !tags
+                .iter()
+                .any(|value| value.eq_ignore_ascii_case(&self.metadata_tag))
+                && !(tags.is_empty() && self.include_unknowns)
+            {
+                return false;
+            }
+        }
+        if !self.release_from.is_empty() || !self.release_to.is_empty() {
+            if !self.release_from.is_empty()
+                && !self.release_to.is_empty()
+                && self.release_from > self.release_to
+            {
+                return false;
+            }
+            let dates: Vec<_> = metadata
+                .iter()
+                .filter_map(|item| item.release_date.as_deref())
+                .filter(|value| crate::metadata_details::valid_date(value))
+                .collect();
+            if !dates.iter().any(|date| {
+                (self.release_from.is_empty() || *date >= self.release_from.as_str())
+                    && (self.release_to.is_empty() || *date <= self.release_to.as_str())
+            }) && !(dates.is_empty() && self.include_unknowns)
+            {
+                return false;
+            }
+        }
+        let known_free = metadata.iter().any(|item| item.is_free == Some(true))
+            && !metadata.iter().any(|item| item.is_free == Some(false));
+        if !self.free_only && self.max_price_usd != 70.0 && !known_free {
+            if !crate::metadata_details::known_usd(&metadata)
+                .map_or(self.include_unknowns, |price| price <= self.max_price_usd)
+            {
+                return false;
+            }
+        }
         if self.length != "any" {
             let lengths: Vec<_> = metadata
                 .iter()
-                .filter_map(|item| item.estimated_length.as_deref())
+                .filter_map(|item| {
+                    item.length_estimate
+                        .as_ref()
+                        .map(|estimate| match estimate.value {
+                            crate::contracts::GameLengthContract::Short => "short",
+                            crate::contracts::GameLengthContract::Medium => "medium",
+                            crate::contracts::GameLengthContract::Long => "long",
+                        })
+                        .or(item.estimated_length.as_deref())
+                })
                 .collect();
             if !lengths
                 .iter()
@@ -409,6 +482,10 @@ pub(crate) fn render_filters(
                 label { span { {tr(lang,"Platform","Plataforma")} } select { value: "{current.platform}", onchange: move |event| filters.write().platform = event.value(), for (value, label) in platforms { option {value:"{value}", "{label}"} } } }
                 label { span { {tr(lang,"Estimated game length","Duración estimada")} } select { value: "{current.length}", onchange: move |event| filters.write().length = event.value(), for (value, label) in lengths { option {value:"{value}", "{label}"} } } }
                 label { span { {tr(lang,"Availability","Disponibilidad")} } select { value: "{current.availability}", onchange: move |event| filters.write().availability = event.value(), for (value, label) in availability { option {value:"{value}", "{label}"} } } }
+                label {span {{tr(lang,"Source or user tag","Etiqueta de fuente o usuario")}} input{value:"{current.metadata_tag}",maxlength:"256",oninput:move |event|filters.write().metadata_tag=event.value()}}
+                label {span {{tr(lang,"Release from","Lanzado desde")}} input{r#type:"date",value:"{current.release_from}",oninput:move |event|filters.write().release_from=event.value()}}
+                label {span {{tr(lang,"Release through","Lanzado hasta")}} input{r#type:"date",value:"{current.release_to}",oninput:move |event|filters.write().release_to=event.value()}}
+                label {span {{tr(lang,"Maximum USD (70 is unrestricted default)","Máximo USD (70 es valor sin límite)")}}input{r#type:"range",min:"0",max:"120",step:"1",value:"{current.max_price_usd}",oninput:move |event|{if let Ok(value)=event.value().parse::<f64>(){filters.write().max_price_usd=value;}}}strong{{format!("USD {:.0}",current.max_price_usd)}}}
                 label { input { r#type:"checkbox", checked: current.free_only, onchange: move |event| filters.write().free_only = event.checked() } {tr(lang, "Free only", "Solo gratis")} }
                 label { input { r#type:"checkbox", checked: current.include_unknowns, onchange: move |event| filters.write().include_unknowns = event.checked() } {tr(lang,"Include unknown metadata","Incluir datos desconocidos")} }
             }

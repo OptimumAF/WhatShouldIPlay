@@ -77,6 +77,14 @@ struct WireFilters {
     games_only: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     collection_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_to: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_price_usd: Option<f64>,
 }
 
 impl WireSettings {
@@ -129,6 +137,14 @@ impl WireSettings {
                 session_party: Some(s.filters.session_party.clone()),
                 include_unknown_session: Some(s.filters.include_unknown_session),
                 games_only: Some(s.filters.games_only),
+                tag: Some(if s.filters.metadata_tag.is_empty() {
+                    "any".into()
+                } else {
+                    s.filters.metadata_tag.clone()
+                }),
+                release_from: Some(s.filters.release_from.clone()),
+                release_to: Some(s.filters.release_to.clone()),
+                max_price_usd: Some(s.filters.max_price_usd),
                 collection_id: s
                     .filters
                     .collection_id
@@ -226,6 +242,22 @@ impl WireSettings {
             }
             if let Some(value) = filters.games_only {
                 s.filters.games_only = value;
+            }
+            if let Some(value) = &filters.tag {
+                s.filters.metadata_tag = if value == "any" {
+                    String::new()
+                } else {
+                    value.clone()
+                };
+            }
+            if let Some(value) = &filters.release_from {
+                s.filters.release_from = value.clone();
+            }
+            if let Some(value) = &filters.release_to {
+                s.filters.release_to = value.clone();
+            }
+            if let Some(value) = filters.max_price_usd {
+                s.filters.max_price_usd = value;
             }
         }
     }
@@ -350,6 +382,8 @@ struct WireAttributes {
     updated_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     linked_to: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
 }
 
 fn portable_id(id: &str) -> bool {
@@ -526,6 +560,7 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                                     .cloned()
                                     .collect()
                             }),
+                            cover: value.cover.as_deref().and_then(crate::safe_game_page),
                         },
                     )
                 })
@@ -843,6 +878,7 @@ fn candidate_state(
                     platforms: value.platforms.clone(),
                     updated_at: value.updated_at.as_deref().map(safe_timestamp),
                     linked_to: value.linked_to.clone().filter(|id| portable_id(id)),
+                    cover: value.cover.as_deref().and_then(crate::safe_game_page),
                 };
                 if replace {
                     next.category_overrides.insert(id.clone(), overrides);

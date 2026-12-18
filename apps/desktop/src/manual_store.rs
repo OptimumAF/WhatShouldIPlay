@@ -391,6 +391,13 @@ pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()
         return Err(invalid_data("too many category overrides"));
     }
     for (id, overrides) in &state.category_overrides {
+        if overrides
+            .cover
+            .as_ref()
+            .is_some_and(|value| crate::safe_game_page(value).is_none())
+        {
+            return Err(invalid_data("unsafe cover reference"));
+        }
         if let Some(target) = overrides.linked_to.as_deref() {
             if target == id
                 || !valid_status_id(target, &manual_ids)

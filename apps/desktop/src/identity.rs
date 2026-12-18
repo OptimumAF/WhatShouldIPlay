@@ -65,7 +65,8 @@ fn overlay_attributes(mut existing: GameAttributes, newer: &GameAttributes) -> G
         players,
         tags,
         platforms,
-        updated_at
+        updated_at,
+        cover
     );
     existing.linked_to = None;
     existing

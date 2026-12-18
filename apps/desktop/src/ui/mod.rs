@@ -316,7 +316,8 @@ pub(crate) fn render_library_catalog(
     manual_controls: crate::library_edit::ManualControls,
     data: crate::DesktopDataState,
     all_catalog: &[WeightedPoolGame],
-    link_target: Signal<String>,
+    mut link_target: Signal<String>,
+    metadata_editor: crate::metadata_details::MetadataEditor,
 ) -> Element {
     let search = query().to_lowercase();
     let matching: Vec<_> = games
@@ -351,6 +352,7 @@ pub(crate) fn render_library_catalog(
                             strong { "{game.display_name}" }
                             p { class: "muted", {localize_source_chain(lang, &game.sources.join(" + "))} }
                             small { "{availability_summary(lang, &game.source_ids, &game.scan_evidence)}" }
+                            small {{crate::metadata_details::category_summary(lang,game,overrides().get(&game.id))}}
                             if overrides().get(&game.id).and_then(|value|value.linked_to.as_ref()).is_some(){p {class:"muted",{tr(lang,"Explicitly linked identity (one candidate in Tonight)","Identidad vinculada explícitamente (un candidato esta noche)")}}}
                         }
                         div {
@@ -359,7 +361,7 @@ pub(crate) fn render_library_catalog(
                             {crate::library_edit::render_manual_row(lang,manual_controls,data,game)}
                             {
                                 let id=game.id.clone();
-                                rsx!{button{class:"ghost",onclick:move |_|editing.set(Some(id.clone())),{tr(lang,"Edit categories","Editar categorías")}}}
+                                rsx!{button{class:"ghost",onclick:move |_|{link_target.set(String::new());metadata_editor.reset();editing.set(Some(id.clone()));},{tr(lang,"Game details / edit","Detalles / editar")}}}
                             }
                         }
                         if editing().as_deref()==Some(&game.id) {
@@ -372,6 +374,7 @@ pub(crate) fn render_library_catalog(
                                     let genre_id=id.clone();
                                     let mode_id=id.clone();
                                     rsx!{
+                                        {crate::metadata_details::render_details(lang,game,overrides,metadata_editor)}
                                         p {class:"muted", {tr(lang,"Explicit user categories override provider classifications for that dimension.","Las categorías indicadas por ti sustituyen los datos del proveedor en esa dimensión.")}}
                                         {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,inferred.genres.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(genre_id.clone()).or_default();item.genres=Some(values);item.updated_at=Some(crate::current_timestamp());})}
                                         {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,inferred.play_modes.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(mode_id.clone()).or_default();item.play_modes=Some(values);item.updated_at=Some(crate::current_timestamp());})}

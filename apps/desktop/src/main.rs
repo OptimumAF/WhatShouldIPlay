@@ -14,6 +14,7 @@ mod identity;
 mod journal;
 mod library_edit;
 mod manual_store;
+mod metadata_details;
 mod portable;
 mod profiles;
 mod provenance;
@@ -541,6 +542,7 @@ fn App() -> Element {
     let shortlist_state = shortlist::use_shortlist_state();
     let manual_controls = library_edit::use_manual_controls();
     let link_target = use_signal(String::new);
+    let metadata_editor = metadata_details::use_metadata_editor();
     use_effect(move || {
         let _ = retry_save();
         let snapshot = capture_local_state(data, settings, spin);
@@ -824,7 +826,7 @@ fn App() -> Element {
                         let mut destination=settings.filters;
                         destination.set((layout.library_filters)());
                     }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
-                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal,data.collections,manual_controls,data,&catalog,link_target)}
+                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal,data.collections,manual_controls,data,&catalog,link_target,metadata_editor)}
                 }
                 if (layout.active_task)() == "settings" {
                     {portable::render_backup(lang,backup,data,settings,spin,last_saved,storage_blocked)}
@@ -1039,11 +1041,25 @@ fn restore_local_state(
 
 fn safe_game_page(value: &str) -> Option<String> {
     let url = reqwest::Url::parse(value).ok()?;
+    let has_secret = url.query_pairs().any(|(name, _)| {
+        matches!(
+            name.to_ascii_lowercase().as_str(),
+            "token"
+                | "key"
+                | "api_key"
+                | "apikey"
+                | "password"
+                | "auth"
+                | "access_token"
+                | "signature"
+        )
+    });
     (url.scheme() == "https"
         && url.host_str().is_some()
         && url.username().is_empty()
-        && url.password().is_none())
-    .then(|| url.to_string())
+        && url.password().is_none()
+        && !has_secret)
+        .then(|| url.to_string())
 }
 
 fn current_timestamp() -> String {
@@ -1252,6 +1268,19 @@ mod metadata_adapter_tests {
     use super::{build_weighted_pool, online_data_from_contract, TopGamesPayloadContract};
     use crate::provenance::SourceId;
 
+    #[test]
+    fn result_links_accept_https_without_embedded_credentials_only() {
+        assert!(super::safe_game_page("https://store.steampowered.com/app/101/").is_some());
+        for invalid in [
+            "steam://rungameid/101",
+            "file:///D:/Games/a.exe",
+            "javascript:alert(1)",
+            "https://user:pass@example.invalid",
+            "https://example.invalid/?token=canary",
+        ] {
+            assert!(super::safe_game_page(invalid).is_none(), "{invalid}");
+        }
+    }
     #[test]
     fn desktop_feed_adapter_keeps_metadata_through_weighted_pool() {
         let feed: TopGamesPayloadContract = serde_json::from_str(include_str!(

@@ -151,3 +151,37 @@ test("corrupt canonical and last-good recovery require explicit repair; clear is
   expect(await page.evaluate(() => localStorage.getItem("pickagame.workspace.damaged.v2"))).toBeNull();
   await expect(second.getByText(/Another tab saved a newer workspace/)).toBeVisible();
 });
+
+test("pagehide cannot publish over a lock held by a different tab", async ({ page, context }) => {
+  await page.addInitScript(() => localStorage.setItem("pickagame.onboarding.v1", "true"));
+  await page.goto("/");
+  const read = () => page.evaluate(key => localStorage.getItem(key), workspaceKey);
+  await expect.poll(read).not.toBeNull();
+  const original = await read();
+  const owner = await context.newPage();
+  await owner.goto("/");
+  await owner.evaluate(key => new Promise<void>(ready => {
+    void navigator.locks.request(key, () => new Promise<void>(release => {
+      window.addEventListener("release-workspace", () => release(), { once: true });
+      ready();
+    }));
+  }), workspaceKey);
+  try {
+    await page.getByRole("tab", { name: "Library" }).click();
+    await page.locator("#manual-input").fill("Pending on lock");
+    await page.getByRole("button", { name: "Add Games" }).click();
+    await expect.poll(() => page.evaluate(async key =>
+      (await navigator.locks.query()).pending?.some(lock => lock.name === key), workspaceKey)).toBe(true);
+    const guarded = await page.evaluate(() => {
+      const cancelled = !window.dispatchEvent(new Event("beforeunload", {cancelable: true}));
+      window.dispatchEvent(new Event("pagehide"));
+      return cancelled;
+    });
+    expect(await read()).toBe(original);
+    expect(guarded).toBe(true);
+  } finally {
+    await owner.evaluate(() => window.dispatchEvent(new Event("release-workspace")));
+  }
+  await expect.poll(read).toContain("Pending on lock");
+  expect(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", {cancelable: true})))).toBe(true);
+});

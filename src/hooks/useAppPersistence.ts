@@ -172,31 +172,23 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
       const undo = rollback.current; rollback.current = null; undo?.();
       updateStatus("conflict");
     };
-    // A page may close before a queued Web Lock is granted. At that point
-    // synchronous storage is the last opportunity to commit a pending edit.
-    // Re-check the expected envelope so a stale tab never replaces a newer edit.
-    const onPageHide = () => {
-      if (clearing.current || statusRef.current !== "saving" || lastSaved.current === desired.current) return;
-      const candidate = desired.current;
-      try {
-        expected.current = commitWorkspace(localStorage, expected.current, crypto.randomUUID(),
-          JSON.parse(candidate), allowRecovery.current);
-        lastSaved.current = candidate;
-        window.dispatchEvent(new Event(WORKSPACE_COMMITTED_EVENT));
-        rollback.current = null;
-        allowRecovery.current = false;
-        updateStatus("saved");
-      } catch (error) {
-        updateStatus(error instanceof WorkspaceConflict ? "conflict" : "error");
-      }
-    };
     window.addEventListener("storage", onStorage);
-    window.addEventListener("pagehide", onPageHide);
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("pagehide", onPageHide);
-    };
+    return () => window.removeEventListener("storage", onStorage);
   }, [updateStatus]);
+
+  // Do not write synchronously at pagehide. A queued writer would bypass
+  // the other tab's Web Lock and invalidate its compare-and-commit check.
+  // Keep the already queued write and warn on navigation while it is pending.
+  useEffect(() => {
+    if (status !== "saving") return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (clearing.current || statusRef.current !== "saving" || lastSaved.current === desired.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [status]);
 
   const retry = useCallback(() => {
     if (statusRef.current === "conflict") return;

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { type CloudSyncSnapshot, type Collection, type JournalEvent } from "../lib/appSchemas";
 import type {
   AccountProfilePreset,
@@ -156,6 +156,7 @@ export const useCloudWorkspace = ({
   sanitizeAccountProfiles,
 }: UseCloudWorkspaceInput) => {
   const [pendingRemoteRevision, setPendingRemoteRevision] = useState("");
+  useEffect(() => { setPendingRemoteRevision(""); }, [gistId]);
   const applyCloudRestorePointsUpdater = useCallback(
     (updater: (current: CloudRestorePoint[]) => CloudRestorePoint[]) => {
       setCloudRestorePoints(updater);

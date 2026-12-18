@@ -124,8 +124,8 @@ export interface SettingsContentProps {
   cloudSyncStatus: string;
   onGistTokenChange: (value: string) => void;
   onGistIdChange: (value: string) => void;
-  onCreateGistPush: () => void;
-  onPushSync: () => void;
+  onCreateGistPush: (snapshot: import("../../lib/appSchemas").CloudSyncSnapshot) => void;
+  onPushSync: (snapshot: import("../../lib/appSchemas").CloudSyncSnapshot) => void;
   onPullSync: () => void;
   onDisconnect: () => void;
   activeAccountProfileId: string;

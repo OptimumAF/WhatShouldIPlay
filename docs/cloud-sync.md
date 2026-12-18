@@ -1,0 +1,17 @@
+# Optional GitHub Gist sync
+
+The web app syncs a single `whatshouldiplay-sync.json` file in a user-selected Gist. New Gists are unlisted (`public: false`). Anyone with the link can read the file. The app offers no application-level encryption. Before an upload, the user can inspect the exact portable snapshot JSON and its destination. The token is held in page memory, sent to the GitHub API for authorization, and omitted from the snapshot. The portable schema excludes credential fields, including legacy Steam and GitHub credentials. Gist history may still include previously uploaded data, so users who uploaded a Steam API key with older versions should rotate the key.
+
+## Divergence and retries
+
+- Pull validates the expected filename and supported backup schema, rejects truncated or oversized data, and asks for explicit merge or replacement when content differs. Merge uses local values for matching IDs. Both actions save a local restore point. Cancel keeps local data and leaves the divergence unresolved.
+- Push compares the remote revision with the last explicitly accepted revision bound to that Gist ID. Legacy time-based and unbound references require a new review before changing the remote file. Push re-reads the remote before PATCH, rechecks local data and the connection, and sends the ETag as an advisory `If-Match` condition when available.
+- GitHub does not document atomic conditional Gist PATCH. A concurrent writer can therefore intervene between the preflight and update. The app checks the returned snapshot, revision ancestry, and current remote head after writing. When the update has replaced another writer's intervening revision, the app fetches the competing file at that immutable revision for review. A conflict leaves local data intact and the Gist history available. A failed final verification records an unresolved review marker, preventing another automatic upload. No unsafe request is retried automatically.
+- A merge or replacement is a local decision, followed by a new, separately reviewed upload if desired. The current remote head is checked again before a subsequent write. An interrupted browser session or unavailable history may require manual inspection of the Gist revisions. The protocol is a safeguard against silent divergence and accidental overwrite; atomic multi-device compare-and-swap would require a service with documented conditional writes.
+- Disconnect clears the connection locally. It does not delete the remote Gist or its revision history. Local restore points allow undoing a local merge or replacement without rewriting GitHub history.
+
+The transport relies on the documented Gist read, update, and historical-revision endpoints. GitHub's conditional request guidance does not promise support for unsafe methods on the Gist update endpoint. See [GitHub REST API best practices](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api) and [REST API endpoints for Gists](https://docs.github.com/en/rest/gists/gists).
+
+## Verification
+
+The browser and unit tests use synthetic credentials and intercepted responses, including a provider that ignores `If-Match`, a failed final verification, permission denial, an offline download, older snapshots containing credential fields, and local recovery. They exercise the intended request ordering and UI. A live GitHub Gist operation, actual concurrent GitHub write behavior, and cross-client sync have not been verified; exercising those paths requires an independently authorized test Gist and account.

@@ -88,31 +88,38 @@ test("legacy browser storage drops retained credentials but keeps imported games
 test("pulling a legacy Gist never restores or re-uploads a legacy Steam key", async ({ page }) => {
   const remoteKey = "synthetic-legacy-remote-key";
   const methods: string[] = [];
+  let revision = "legacy-revision";
+  let content = JSON.stringify({
+    version: 1,
+    manualGames: ["Legacy Game"],
+    steamImport: {
+      steamApiKey: remoteKey,
+      steamId: "legacy-steam-id",
+      steamImportGames: [{ name: "Legacy Owned Game", appId: 77 }],
+    },
+  });
   await page.addInitScript(() => {
     localStorage.setItem("pickagame.onboarding.v1", JSON.stringify(true));
   });
   await page.route("https://api.github.com/gists/synthetic-gist-id", async (route) => {
     const method = route.request().method();
     methods.push(method);
-    if (method === "GET") {
+    if (method === "PATCH") {
+      content = route.request().postDataJSON().files["whatshouldiplay-sync.json"].content;
+      revision = "new-revision";
+    }
+    if (method === "GET" || method === "PATCH") {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        headers: { etag: '"legacy-revision"', "access-control-expose-headers": "etag" },
+        headers: { etag: `"${revision}"`, "access-control-expose-headers": "etag" },
         body: JSON.stringify({
           files: {
             "whatshouldiplay-sync.json": {
-              content: JSON.stringify({
-                version: 1,
-                manualGames: ["Legacy Game"],
-                steamImport: {
-                  steamApiKey: remoteKey,
-                  steamId: "legacy-steam-id",
-                  steamImportGames: [{ name: "Legacy Owned Game", appId: 77 }],
-                },
-              }),
+              content,
             },
           },
+          history: (revision === "legacy-revision" ? [revision] : [revision, "legacy-revision"]).map((version) => ({ version })),
         }),
       });
     } else {
@@ -135,14 +142,14 @@ test("pulling a legacy Gist never restores or re-uploads a legacy Steam key", as
   const requestPromise = page.waitForRequest(
     (request) => request.url() === "https://api.github.com/gists/synthetic-gist-id" && request.method() === "PATCH",
   );
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Push Sync" }).click();
+  await page.getByRole("button", { name: "Upload reviewed snapshot" }).click();
   const request = await requestPromise;
   const body = JSON.stringify(request.postDataJSON());
   expect(body).not.toContain(remoteKey);
   expect(body).not.toContain("steamApiKey");
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(remoteKey);
-  await expect.poll(() => methods).toEqual(["GET", "GET", "PATCH"]);
+  await expect.poll(() => methods).toEqual(["GET", "GET", "GET", "PATCH", "GET"]);
 });
 
 test("legacy restore points are scrubbed and Gist upload contains only portable data", async ({ page }) => {
@@ -170,8 +177,13 @@ test("legacy restore points are scrubbed and Gist upload contains only portable 
     );
   }, STEAM_CANARY);
 
+  let createdFile = "";
   await page.route("https://api.github.com/gists", async (route) => {
+    createdFile = route.request().postDataJSON().files["whatshouldiplay-sync.json"].content;
     await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "synthetic-gist-id" }) });
+  });
+  await page.route("https://api.github.com/gists/synthetic-gist-id", async (route) => {
+    await route.fulfill({ json: { files: { "whatshouldiplay-sync.json": { content: createdFile } }, history: [{ version: "created-revision" }] } });
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "WhatShouldIPlay" })).toBeVisible();
@@ -188,8 +200,8 @@ test("legacy restore points are scrubbed and Gist upload contains only portable 
   const requestPromise = page.waitForRequest(
     (request) => request.url() === "https://api.github.com/gists" && request.method() === "POST",
   );
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Create Gist + Push" }).click();
+  await page.getByRole("button", { name: "Upload reviewed snapshot" }).click();
   const request = await requestPromise;
   const body = request.postDataJSON();
   expect(JSON.stringify(body)).not.toContain(STEAM_CANARY);

@@ -189,7 +189,7 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ files: {
+      body: JSON.stringify({ history: [{version:"manual-1"}], files: {
         "whatshouldiplay-sync.json": { content: JSON.stringify(remoteSnapshot) },
       } }),
     });
@@ -198,8 +198,8 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Backup & sync" }).click();
   await page.getByLabel("GitHub token with gist scope").fill("synthetic-auth-only");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Create Gist + Push" }).click();
+  await page.getByRole("button", { name: "Upload reviewed snapshot" }).click();
   await expect.poll(() => remoteSnapshot?.manualRecords).toEqual([
     { id: "manual:cloud-one", name: "Cloud Name" },
     { id: "manual:cloud-two", name: "Second Name" },

@@ -66,6 +66,7 @@ export const useCloudPanelData = <
         ? {
             remoteLabel: formatSyncTimestamp(pendingCloudConflictSnapshot.exportedAt, t("unknown")),
             localLabel: formatSyncTimestamp(cloudSyncReferenceAt, t("unknown")),
+            snapshot: pendingCloudConflictSnapshot,
           }
         : null,
     [cloudSyncReferenceAt, pendingCloudConflictSnapshot, t],

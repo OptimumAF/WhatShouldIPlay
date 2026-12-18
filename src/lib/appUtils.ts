@@ -47,7 +47,8 @@ export const formatDateTime = (value: string | null | undefined, unknownLabel: s
 };
 
 export const formatSyncTimestamp = (value: string | null | undefined, unknownLabel = "Unknown", language?: string) => {
-  const reference = value?.match(/^(revision|etag):(.*)$/);
+  if (value?.startsWith("review:")) return locale(language) === "es" ? "Revisión de conflicto pendiente" : "Pending conflict review";
+  const reference = value?.match(/^(?:gist:[^:]+:)?(revision|etag):(.*)$/);
   if (reference?.[2]) {
     const label = reference[1] === "revision"
       ? (locale(language) === "es" ? "Revisión" : "Revision")

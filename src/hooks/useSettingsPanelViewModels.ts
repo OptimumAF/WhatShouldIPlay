@@ -4,7 +4,6 @@ import {
   modePresetTranslationKeys,
   modePresets,
   sourceKeys,
-  sourceLabels,
   spinSpeedProfiles,
   type SourceToggleKey,
   type SourceWeights,
@@ -55,7 +54,7 @@ export const useSettingsPanelViewModels = ({
     () =>
       sourceKeys.map((source) => ({
         source,
-        label: sourceLabels[source],
+        label: t(`sourceNames.${source}`),
         enabled: enabledSources[source],
         loadedCount:
           source === "manual"
@@ -84,11 +83,11 @@ export const useSettingsPanelViewModels = ({
     () =>
       sourceKeys.map((source) => ({
         source,
-        label: sourceLabels[source],
+        label: t(`sourceNames.${source}`),
         value: sourceWeights[source],
         suggested: suggestedSourceWeights[source],
       })),
-    [sourceWeights, suggestedSourceWeights],
+    [sourceWeights, suggestedSourceWeights, t],
   );
 
   const spinSpeedOptions = useMemo(

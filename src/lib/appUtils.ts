@@ -1,4 +1,5 @@
 import { readWorkspaceValue } from "./workspacePersistence";
+import i18n from "i18next";
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -12,14 +13,72 @@ export const readStorage = <T,>(key: string, fallback: T) => {
   }
 };
 
-export const formatOdds = (odds: number) => `${(odds * 100).toFixed(odds < 0.01 ? 2 : 1)}%`;
+const locale = (language?: string): string =>
+  (language ?? i18n.resolvedLanguage ?? i18n.language)?.toLowerCase().startsWith("es") ? "es" : "en";
 
-export const formatSyncTimestamp = (value: string | null | undefined, unknownLabel = "Unknown") => {
+export const formatNumber = (value: number, options?: Intl.NumberFormatOptions, language?: string) =>
+  new Intl.NumberFormat(locale(language), options).format(value);
+
+export const formatList = (values: string[], language?: string) =>
+  new Intl.ListFormat(locale(language), { type: "conjunction", style: "long" }).format(values);
+
+export const formatOdds = (odds: number, language?: string) => {
+  const digits = odds < 0.01 ? 2 : 1;
+  return formatNumber(odds, { style: "percent", minimumFractionDigits: digits, maximumFractionDigits: digits }, language);
+};
+
+export const formatCurrency = (
+  amount: number | undefined,
+  currency: string | undefined,
+  unknownLabel: string,
+  language?: string,
+) => {
+  if (amount === undefined || !Number.isFinite(amount) || amount < 0 || !currency || !/^[A-Z]{3}$/.test(currency)) {
+    return unknownLabel;
+  }
+  return formatNumber(amount, { style: "currency", currency, currencyDisplay: "code" }, language);
+};
+
+export const formatDateTime = (value: string | null | undefined, unknownLabel: string, language?: string) => {
   if (!value) return unknownLabel;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return unknownLabel;
+  return new Intl.DateTimeFormat(locale(language), { dateStyle: "medium", timeStyle: "short" }).format(date);
 };
+
+export const formatSyncTimestamp = (value: string | null | undefined, unknownLabel = "Unknown", language?: string) => {
+  const reference = value?.match(/^(revision|etag):(.*)$/);
+  if (reference?.[2]) {
+    const label = reference[1] === "revision"
+      ? (locale(language) === "es" ? "Revisión" : "Revision")
+      : "ETag";
+    return `${label} ${reference[2]}`;
+  }
+  return formatDateTime(value, unknownLabel, language);
+};
+
+export const formatRelativeFreshness = (
+  value: string | null | undefined,
+  unknownLabel: string,
+  language?: string,
+  now = Date.now(),
+) => {
+  const observedAt = value ? Date.parse(value) : NaN;
+  if (!Number.isFinite(observedAt) || !Number.isFinite(now)) return unknownLabel;
+  const delta = observedAt - now;
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  const magnitude = Math.abs(delta);
+  const [divisor, unit]: [number, Intl.RelativeTimeFormatUnit] =
+    magnitude >= day ? [day, "day"] : magnitude >= hour ? [hour, "hour"] : [minute, "minute"];
+  return new Intl.RelativeTimeFormat(locale(language), { numeric: "auto" }).format(Math.trunc(delta / divisor), unit);
+};
+
+export function formatFeedError(error: unknown, t: (key: string, options?: Record<string, unknown>) => string) {
+  const status = error instanceof Error ? error.message.match(/^Unable to load game data \((\d{3})\)$/)?.[1] : undefined;
+  return status ? t("messages.topGamesHttpError", { status }) : t("messages.topGamesLoadError");
+}
 
 export const getFocusableElements = (root: HTMLElement) =>
   [...root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(

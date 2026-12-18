@@ -23,4 +23,4 @@ const copy = {
   },
 };
 
-export const runtimeCopy = (language: string) => copy[language.startsWith("es") ? "es" : "en"];
+export const runtimeCopy = (language?: string) => copy[language?.toLowerCase().startsWith("es") ? "es" : "en"];

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import i18n from "i18next";
 import type { BeforeInstallPromptEvent } from "../lib/appConfig";
+import { formatFeedError } from "../lib/appUtils";
 import { SW_SPIN_REMINDER_MESSAGE } from "../lib/pwa";
 
 type ToastTone = "info" | "success" | "error";
@@ -53,7 +54,7 @@ export const useRuntimeEffects = ({
       lastTopGamesErrorRef.current = "";
       return;
     }
-    const errorText = (topGamesError as Error)?.message ?? t("messages.topGamesLoadError");
+    const errorText = formatFeedError(topGamesError, t);
     if (lastTopGamesErrorRef.current === errorText) return;
     lastTopGamesErrorRef.current = errorText;
     pushToast("error", `${errorText} ${t("messages.retryHint")}`);

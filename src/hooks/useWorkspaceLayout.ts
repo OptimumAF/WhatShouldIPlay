@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { formatDateTime } from "../lib/appUtils";
 
 interface SpinHistoryEntry<TSource extends string> {
   name: string;
@@ -39,6 +41,8 @@ export const useWorkspaceLayout = <TSource extends string, TTab extends string>(
   sourceLabelList,
   formatOdds,
 }: UseWorkspaceLayoutInput<TSource, TTab>) => {
+  const { t, i18n } = useTranslation();
+  const language = i18n.resolvedLanguage;
   const showSettingsPane = isMobileLayout ? sidebarOpen : sidebarOpen || activeTab === settingsTabValue;
   const showPlayPane = activeTab === playTabValue;
   const showLibraryPane = activeTab === libraryTabValue;
@@ -52,10 +56,10 @@ export const useWorkspaceLayout = <TSource extends string, TTab extends string>(
       spinHistory.slice(0, 10).map((item, index) => ({
         key: `${item.name}-${item.spunAt}-${index}`,
         name: item.name,
-        meta: `${new Date(item.spunAt).toLocaleString()} | ${sourceLabelList(item.sources)}`,
+        meta: `${formatDateTime(item.spunAt, t("unknown"), language)} | ${sourceLabelList(item.sources)}`,
         odds: formatOdds(item.odds),
       })),
-    [formatOdds, sourceLabelList, spinHistory],
+    [formatOdds, sourceLabelList, spinHistory, t, language],
   );
 
   return {

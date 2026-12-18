@@ -1,9 +1,11 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccountProfilePreset, CloudRestorePoint, PoolGame, StoredSettings } from "../../lib/appConfig";
 import type { CloudSyncSnapshot, Collection, JournalEvent } from "../../lib/appSchemas";
 import { backupSummary, MAX_BACKUP_BYTES, mergePortableBackups, parseManualCsv, parsePortableBackup } from "../../lib/portableSnapshot";
 import type { WorkspacePersistence } from "../../hooks/useAppPersistence";
+import { formatDateTime, formatList, formatNumber } from "../../lib/appUtils";
+import { buildCollectionRows, paginateCollectionRows } from "../../lib/collectionView";
 
 export interface LocalWorkspacePanelProps {
   area?: "library" | "journal" | "settings";
@@ -39,18 +41,38 @@ export const LocalWorkspacePanel = ({
   profiles, activeProfileId, setProfiles, setActiveProfileId, currentSettings, applySettings,
   collections, setCollections, journal, setJournal, catalog, persistence,
 }: LocalWorkspacePanelProps) => {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const l = (english: string, spanish: string) => i18n.resolvedLanguage?.startsWith("es") ? spanish : english;
+  const dateLabel = (value: string) => formatDateTime(value, t("unknown"), i18n.resolvedLanguage);
+  const numberLabel = (value: number) => formatNumber(value, undefined, i18n.resolvedLanguage);
   const [incoming, setIncoming] = useState<CloudSyncSnapshot | null>(null);
   const [message, setMessage] = useState("");
   const [profileName, setProfileName] = useState("");
   const [collectionName, setCollectionName] = useState("");
   const [selectedCollection, setSelectedCollection] = useState("");
   const [query, setQuery] = useState("");
+  const [collectionPage, setCollectionPage] = useState(0);
   const [journalQuery, setJournalQuery] = useState("");
   const [removedEvent, setRemovedEvent] = useState<JournalEvent | null>(null);
   const active = profiles.find((profile) => profile.id === activeProfileId);
   const collection = collections.find((item) => item.id === selectedCollection);
+  const catalogById = useMemo(() => new Map(catalog.map((game) => [game.id, game])), [catalog]);
+  const collectionMembership = useMemo(() => new Set(collection?.gameIds ?? []), [collection?.gameIds]);
+  const collectionRows = useMemo(() => collection
+    ? buildCollectionRows(catalogById, collectionMembership, query)
+    : [], [catalogById, collection, collectionMembership, query]);
+  const { page: currentCollectionPage, pageCount: collectionPageCount, start: pageStart, visible: visibleCollectionRows } =
+    paginateCollectionRows(collectionRows, collectionPage);
+  const journalRows = useMemo(() => {
+    if (area && area !== "journal") return [];
+    const search = journalQuery.trim().toLowerCase();
+    return journal.map((event) => ({
+      event,
+      name: catalogById.get(event.gameId)?.name ?? event.gameId,
+      kindLabel: t(`journalKinds.${event.kind}`),
+    })).filter(({ event, name, kindLabel }) =>
+      `${name} ${kindLabel} ${event.kind} ${event.reason ?? ""}`.toLowerCase().includes(search));
+  }, [area, catalogById, journal, journalQuery, t]);
   const dirty = Boolean(active && JSON.stringify(active.settings) !== JSON.stringify(currentSettings()));
   const status = persistence.status;
   const backupStats = incoming ? backupSummary(incoming) : null;
@@ -66,7 +88,7 @@ export const LocalWorkspacePanel = ({
         const manualRecords = parseManualCsv(text);
         setIncoming({ version: 2, manualRecords, manualGames: manualRecords.map((entry) => entry.name) });
       } else setIncoming(parsePortableBackup(text));
-    } catch (error) { setMessage(i18n.resolvedLanguage?.startsWith("es") ? "No se pudo leer el archivo. Comprueba su tamaño (máximo 10 MB), formato y versión." : error instanceof Error ? error.message : "Could not read the backup."); }
+    } catch { setMessage(l("Could not read the backup. Check its size (10 MB maximum), format and version.", "No se pudo leer el archivo. Comprueba su tamaño (máximo 10 MB), formato y versión.")); }
   };
   const applyIncoming = (replace: boolean) => {
     if (!incoming) return;
@@ -112,6 +134,7 @@ export const LocalWorkspacePanel = ({
     const id = crypto.randomUUID();
     setCollections((current) => [...current, { id, name, gameIds: [] }]);
     setSelectedCollection(id);
+    setCollectionPage(0);
     setCollectionName("");
   };
   const toggleGame = (id: string) => {
@@ -146,7 +169,13 @@ export const LocalWorkspacePanel = ({
           </label>
         </div>
         {incoming && backupStats && <div aria-live="polite">
-          <p>{l("Backup preview", "Vista previa de la copia")}: {backupStats.games} {l("manual games", "juegos manuales")}, {backupStats.history} {l("history records", "registros de historial")}, {backupStats.profiles} {l("profiles", "perfiles")}, {backupStats.collections} {l("collections", "colecciones")}, {backupStats.journal} {l("journal events", "eventos del diario")}.</p>
+          <p>{t("backupPreview.summary", { details: formatList([
+            t("backupPreview.games", { count: backupStats.games }),
+            t("backupPreview.history", { count: backupStats.history }),
+            t("backupPreview.profiles", { count: backupStats.profiles }),
+            t("backupPreview.collections", { count: backupStats.collections }),
+            t("backupPreview.journal", { count: backupStats.journal }),
+          ], i18n.resolvedLanguage) })}</p>
           <p>{l("Merge keeps existing records when the same ID or Steam account conflicts. Replace updates only sections present in the file. Credentials and unsupported fields are excluded.", "Combinar conserva los registros existentes si hay conflicto de ID o cuenta de Steam. Reemplazar actualiza las secciones incluidas. Se excluyen credenciales y campos no compatibles.")}</p>
           <div className="button-row">
             <button type="button" onClick={() => applyIncoming(false)}>{l("Merge backup", "Combinar copia")}</button>
@@ -154,9 +183,9 @@ export const LocalWorkspacePanel = ({
             <button type="button" onClick={() => setIncoming(null)}>{l("Cancel import", "Cancelar importación")}</button>
           </div>
         </div>}
-        {restorePoints.length > 0 && <details><summary>{l("Restore points", "Puntos de restauración")} ({restorePoints.length})</summary>
+        {restorePoints.length > 0 && <details><summary>{l("Restore points", "Puntos de restauración")} ({numberLabel(restorePoints.length)})</summary>
           {restorePoints.map((point) => <div key={point.id} className="button-row">
-            <span>{point.reason} · {new Date(point.createdAt).toLocaleString()}</span>
+            <span>{point.reason} · {dateLabel(point.createdAt)}</span>
             <button type="button" onClick={() => {
               const before = buildSnapshot();
               if (!persistence.beginTransaction(() => applySnapshot(before, { updateReference: false }))) return;
@@ -198,18 +227,39 @@ export const LocalWorkspacePanel = ({
         <h2>{l("Collections", "Colecciones")}</h2>
         <label>{l("Collection name", "Nombre de la colección")} <input value={collectionName} onChange={(event) => setCollectionName(event.target.value)} /></label>
         <button type="button" onClick={createCollection}>{l("Add collection", "Añadir colección")}</button>
-        <label>{l("Collection", "Colección")} <select value={selectedCollection} onChange={(event) => setSelectedCollection(event.target.value)}>
+        <label>{l("Collection", "Colección")} <select id="collection-select" value={selectedCollection} onChange={(event) => {
+          setSelectedCollection(event.target.value);
+          setCollectionPage(0);
+        }}>
           <option value="">{l("Choose a collection", "Seleccionar una colección")}</option>
-          {collections.map((item) => <option value={item.id} key={item.id}>{item.name} ({item.gameIds.length})</option>)}
+          {collections.map((item) => <option value={item.id} key={item.id}>{item.name} ({numberLabel(item.gameIds.length)})</option>)}
         </select></label>
         {collection && <>
-          <label>{l("Find games", "Buscar juegos")} <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <label>{l("Find games", "Buscar juegos")} <input id="collection-search" type="search" value={query} onChange={(event) => {
+            setQuery(event.target.value);
+            setCollectionPage(0);
+          }} /></label>
+          <p role="status" data-testid="collection-result-count">
+            {t("collectionPager.results", {
+              start: collectionRows.length ? pageStart + 1 : 0,
+              end: pageStart + visibleCollectionRows.length,
+              total: collectionRows.length,
+            })}
+          </p>
           <div className="collection-members">
-            {catalog.filter((game) => game.name.toLowerCase().includes(query.toLowerCase())).map((game) =>
-              <label key={game.id}><input type="checkbox" checked={collection.gameIds.includes(game.id)} onChange={() => toggleGame(game.id)} /> {game.name}</label>)}
-            {collection.gameIds.filter((id) => !catalog.some((game) => game.id === id)).map((id) =>
-              <label key={id}><input type="checkbox" checked onChange={() => toggleGame(id)} /> {l("Unavailable", "No disponible")}: {id}</label>)}
+            {visibleCollectionRows.map((row) =>
+              <label key={row.id} data-testid="collection-member-row">
+                <input type="checkbox" checked={collectionMembership.has(row.id)} onChange={() => toggleGame(row.id)} />
+                {row.available ? row.name : `${t("collectionPager.unavailable")}: ${row.name}`}
+              </label>)}
           </div>
+          {collectionPageCount > 1 && <nav className="button-row" aria-label={t("collectionPager.navigation")}>
+            <button type="button" className="ghost compact" disabled={currentCollectionPage === 0}
+              onClick={() => setCollectionPage(currentCollectionPage - 1)}>{t("collectionPager.previous")}</button>
+            <span>{t("collectionPager.page", { current: currentCollectionPage + 1, total: collectionPageCount })}</span>
+            <button type="button" className="ghost compact" disabled={currentCollectionPage + 1 === collectionPageCount}
+              onClick={() => setCollectionPage(currentCollectionPage + 1)}>{t("collectionPager.next")}</button>
+          </nav>}
         </>}
       </section>}
       {(!area || area === "journal") && <section className="settings-section">
@@ -220,11 +270,8 @@ export const LocalWorkspacePanel = ({
         {removedEvent && <button type="button" onClick={() => {
           setJournal((current) => [removedEvent, ...current].sort((a, b) => b.at.localeCompare(a.at))); setRemovedEvent(null);
         }}>{l("Undo removed event", "Deshacer eliminación")}</button>}
-        {journal.filter((event) => {
-          const name = catalog.find((game) => game.id === event.gameId)?.name ?? event.gameId;
-          return `${name} ${event.kind} ${event.reason ?? ""}`.toLowerCase().includes(journalQuery.toLowerCase());
-        }).map((event) => <div key={event.id} className="button-row">
-          <span>{catalog.find((game) => game.id === event.gameId)?.name ?? event.gameId} · {event.kind} · {new Date(event.at).toLocaleString()} {event.reason}</span>
+        {journalRows.map(({ event, name, kindLabel }) => <div key={event.id} className="button-row">
+          <span>{name} · {kindLabel} · {dateLabel(event.at)} {event.reason}</span>
           <button type="button" aria-label={l("Remove journal event", "Eliminar evento del diario")} onClick={() => {
             setRemovedEvent(event); setJournal((current) => current.filter((item) => item.id !== event.id));
           }}>{l("Remove", "Eliminar")}</button>

@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeGames } from "../lib/wheel";
-import { formatOdds } from "../lib/appUtils";
+import { formatList, formatOdds } from "../lib/appUtils";
 import { fetchTopGames } from "../lib/appSchemas";
 import {
   onboardingSteps,
@@ -14,8 +14,6 @@ import {
   sanitizeSettings,
   sanitizeSteamImport,
   sourceKeys,
-  sourceLabels,
-  sourceLabelList,
   type AdvancedFilters,
   type EnabledSources,
   type SourceWeights,
@@ -51,6 +49,8 @@ import type { SourceId } from "../types";
 
 export const useAppController = () => {
   const { t } = useTranslation();
+  const sourceLabelList = useCallback((sources: SourceId[]) =>
+    formatList(sources.map(source => t(`sourceNames.${source}`))), [t]);
   const { initialHistory, settings, library, exclusions, notifications, cloud, runtime, layout } = useAppState();
   const {
     enabledSources, setEnabledSources, sourceWeights, setSourceWeights, weightedMode, setWeightedMode,
@@ -116,7 +116,7 @@ export const useAppController = () => {
     onWinnerResolved: (selectedWinner, meta) => {
       announceForScreenReader(
         "success",
-        `Winner selected: ${selectedWinner}. Odds ${formatOdds(meta.odds)}. Sources ${sourceLabelList(meta.sources)}.`,
+        t("messages.winnerAnnouncement", {name: selectedWinner, odds: formatOdds(meta.odds), sources: sourceLabelList(meta.sources)}),
       );
     },
   });
@@ -642,7 +642,7 @@ export const useAppController = () => {
       t("modePreset.balanced.label"),
     enabledSourceLabels: sourceKeys
       .filter((source) => enabledSources[source])
-      .map((source) => sourceLabels[source]),
+      .map((source) => t(`sourceNames.${source}`)),
     weightedMode,
     cooldownSpins,
     exclusionSummarySuffix,

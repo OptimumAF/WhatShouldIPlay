@@ -13,7 +13,8 @@ test("Cloud Sync explains secret Gists and disconnect keeps the local library", 
   await page.goto("/");
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Backup & sync" }).click();
-  await expect(page.getByText(/Secret Gists are unlisted, not private/)).toBeVisible();
+  await expect(page.getByText(/Secret Gists are unlisted/)).toBeVisible();
+  await expect(page.getByText(/Anyone with the URL can read them/)).toBeVisible();
   await expect(page.getByText(/Uploads settings, profiles, manual and imported games/)).toBeVisible();
 
   await page.getByLabel("GitHub token with gist scope").fill(GIST_CANARY);

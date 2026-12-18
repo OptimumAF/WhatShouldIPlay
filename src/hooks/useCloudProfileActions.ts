@@ -73,12 +73,12 @@ export const useCloudProfileActions = <TSettings, TSnapshot>({
 
   const mergePendingCloudConflict = useCallback(() => {
     if (!pendingCloudConflictSnapshot || !mergeCloudSnapshot) return;
-    pushCloudRestorePoint("Before cloud merge");
+    pushCloudRestorePoint(t("messages.cloudRestorePointBeforeMerge"));
     applyCloudSnapshot(mergeCloudSnapshot(pendingCloudConflictSnapshot));
     acceptRemoteRevision?.();
-    setCloudSyncStatus("Remote changes merged. Review the local workspace before pushing.");
-    pushToast("success", "Remote changes merged.");
-  }, [acceptRemoteRevision, applyCloudSnapshot, mergeCloudSnapshot, pendingCloudConflictSnapshot, pushCloudRestorePoint, pushToast, setCloudSyncStatus]);
+    setCloudSyncStatus(t("messages.cloudMergedStatus"));
+    pushToast("success", t("messages.cloudMergedToast"));
+  }, [acceptRemoteRevision, applyCloudSnapshot, mergeCloudSnapshot, pendingCloudConflictSnapshot, pushCloudRestorePoint, pushToast, setCloudSyncStatus, t]);
 
   const restoreFromCloudPoint = useCallback(
     (point: CloudRestorePoint<TSnapshot>) => {

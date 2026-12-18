@@ -81,7 +81,9 @@ export function SourceCatalogPanel({ sourceCards, onToggleSource }: SourceCatalo
         <p>{l("Refresh reads the published feed. Observations older than 24 hours are stale.", "Se consulta la última publicación. Los datos de más de 24 horas se consideran desactualizados.")}</p>
         <p>{l("Published data generated", "Datos generados")} · {time(topGames?.generatedAt)}</p>
         {sourceCards.filter(source => source.fetchedAt && source.note).map(source =>
-          <p key={source.source}>{source.label} · {source.note?.replace(/https?:\/\/\S+/gi, "[…]").slice(0, 500)}</p>)}
+          <p key={source.source}>{source.label} · {source.source === "steamdb" && /steam charts api fallback/i.test(source.note ?? "")
+            ? l("Used Steam’s charts API because the direct feed was unavailable.", "Se usó la API de clasificaciones de Steam porque la fuente directa no estaba disponible.")
+            : l("The provider reported a refresh problem. Check the last successful observation.", "El proveedor informó de un problema de actualización. Consulta el último registro válido.")}</p>)}
       </details>
     </section>
   );

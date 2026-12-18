@@ -1,6 +1,7 @@
 import { Filter, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HelpTip } from "../../components/HelpTip";
+import { formatNumber } from "../../lib/appUtils";
 
 interface FilterValues {
   platform: string;
@@ -37,7 +38,7 @@ export function FiltersPanel({
   onFreeOnlyChange,
   onReset,
 }: FiltersPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   return (
     <section className="panel" aria-labelledby="filters-heading">
@@ -96,7 +97,7 @@ export function FiltersPanel({
         </label>
 
         <label className="filter-field">
-          <span>{t("maxPriceLabel", { price: filters.maxPriceUsd.toFixed(0) })}</span>
+          <span>{t("maxPriceLabel", { price: formatNumber(filters.maxPriceUsd, { maximumFractionDigits: 0 }, i18n.resolvedLanguage) })}</span>
           <input
             type="range"
             min={0}

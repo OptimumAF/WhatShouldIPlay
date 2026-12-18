@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { CloudSyncError, createSyncGist, readSyncSnapshot, remoteRevisionReference, snapshotsEqual, updateSyncGist } from "../lib/cloudSyncClient";
+import { CloudSyncError, createSyncGist, formatCloudSyncError, readSyncSnapshot, remoteRevisionReference, snapshotsEqual, updateSyncGist } from "../lib/cloudSyncClient";
 import type { CloudSyncSnapshot } from "../lib/appSchemas";
 
 type ToastTone = "info" | "success" | "error";
@@ -69,20 +69,20 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
         emptyFileError: t("messages.cloudEmptySyncFile"),
       });
       if (!snapshotsEqual(snapshot, latestBuild.current()) || latestGistId.current !== gistId) {
-        throw new CloudSyncError("Local workspace changed while checking the remote. Retry the push.");
+        throw new CloudSyncError("Local workspace changed while checking the remote. Retry the push.", "cloudLocalChanged");
       }
       if (snapshotsEqual(remote.snapshot, snapshot)) {
         setCloudSyncReferenceAt(remoteRevisionReference(remote));
-        setCloudSyncStatus("Local and remote snapshots already agree.");
+        setCloudSyncStatus(t("messages.cloudAlreadyAgree"));
         return;
       }
       if (!cloudSyncReferenceAt || (remote.snapshot.exportedAt !== cloudSyncReferenceAt && remoteRevisionReference(remote) !== cloudSyncReferenceAt)) {
         setPendingRemoteRevision?.(remoteRevisionReference(remote));
         setPendingCloudConflictSnapshot(parseCloudSnapshot(remote.snapshot));
-        setCloudSyncStatus("Remote changes need review before a push.");
+        setCloudSyncStatus(t("messages.cloudReviewBeforePush"));
         return;
       }
-      if (!remote.etag) throw new CloudSyncError("GitHub did not supply a remote revision. Pull and retry.");
+      if (!remote.etag) throw new CloudSyncError("GitHub did not supply a remote revision. Pull and retry.", "cloudMissingRevision");
       await updateSyncGist({
         expectedEtag: remote.etag,
         gistId: gistId.trim(),
@@ -94,9 +94,9 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
       setCloudSyncStatus(t("messages.cloudUploaded"));
       pushToast("success", t("messages.cloudUploaded"));
     } catch (error) {
-      const message = error instanceof CloudSyncError ? error.message : t("messages.cloudSyncUnexpectedError");
+      const message = formatCloudSyncError(error, t);
       setCloudSyncStatus(message);
-      pushToast("error", `${message} Check token permissions and gist access, then retry.`);
+      pushToast("error", message);
     } finally {
       requestInProgress.current = false;
       setCloudSyncLoading(false);
@@ -137,17 +137,13 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
       setGistId(createdGistId);
       setCloudSyncReferenceAt(snapshot.exportedAt ?? new Date().toISOString());
       setPendingCloudConflictSnapshot(null);
-      setCloudSyncStatus(`Created sync gist ${createdGistId}.`);
-      pushToast("success", `Created sync gist ${createdGistId}.`);
-    } catch (error) {
-      const message = error instanceof CloudSyncError ? error.message : t("messages.cloudSyncUnexpectedError");
-      if (message === "GitHub API did not return gist id.") {
-        setCloudSyncStatus(t("messages.cloudMissingGistId"));
-        pushToast("error", t("messages.cloudMissingGistId"));
-        return;
-      }
+      const message = t("messages.cloudCreatedGist", { id: createdGistId });
       setCloudSyncStatus(message);
-      pushToast("error", `${message} Verify token scope and GitHub API availability.`);
+      pushToast("success", message);
+    } catch (error) {
+      const message = formatCloudSyncError(error, t);
+      setCloudSyncStatus(message);
+      pushToast("error", message);
     } finally {
       requestInProgress.current = false;
       setCloudSyncLoading(false);
@@ -189,21 +185,21 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
         emptyFileError: t("messages.cloudEmptySyncFile"),
       });
       const remoteSnapshot = parseCloudSnapshot(remote.snapshot);
-      if (latestGistId.current !== gistId) throw new CloudSyncError("Gist changed during the download.");
+      if (latestGistId.current !== gistId) throw new CloudSyncError("Gist changed during the download.", "cloudGistChanged");
       if (snapshotsEqual(remoteSnapshot, latestBuild.current())) {
         setCloudSyncReferenceAt(remoteRevisionReference(remote));
-        setCloudSyncStatus("Local and remote snapshots already agree.");
+        setCloudSyncStatus(t("messages.cloudAlreadyAgree"));
         setPendingCloudConflictSnapshot(null);
       } else {
         setPendingRemoteRevision?.(remoteRevisionReference(remote));
         setPendingCloudConflictSnapshot(remoteSnapshot);
-        setCloudSyncStatus("Remote changes are ready for review. Merge, replace or keep local.");
+        setCloudSyncStatus(t("messages.cloudReviewRemote"));
         pushToast("info", t("messages.cloudConflictChoose"));
       }
     } catch (error) {
-      const message = error instanceof CloudSyncError ? error.message : t("messages.cloudSyncUnexpectedError");
+      const message = formatCloudSyncError(error, t);
       setCloudSyncStatus(message);
-      pushToast("error", `${message} ${t("messages.retryHint")}`);
+      pushToast("error", message);
     } finally {
       requestInProgress.current = false;
       setCloudSyncLoading(false);

@@ -1,6 +1,7 @@
 import { SlidersHorizontal, WandSparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HelpTip } from "../../components/HelpTip";
+import { formatNumber } from "../../lib/appUtils";
 
 type SourceToggleKey = "steamcharts" | "steamdb" | "twitchmetrics" | "itchio" | "manual" | "steamImport";
 type SpinSpeedProfile = "cinematic" | "balanced" | "rapid";
@@ -70,7 +71,8 @@ export function SelectionRulesPanel({
   loadingData,
   loadingError,
 }: SelectionRulesPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const decimal = (value: number) => formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }, i18n.resolvedLanguage);
 
   return (
     <>
@@ -146,7 +148,7 @@ export function SelectionRulesPanel({
                 </option>
               ))}
             </select>
-            <small className="filter-help">{t("approxSpinTime", { seconds: (effectiveSpinDurationMs / 1000).toFixed(1) })}</small>
+            <small className="filter-help">{t("approxSpinTime", { seconds: decimal(effectiveSpinDurationMs / 1000) })}</small>
           </label>
           <label className="inline-check">
             <input
@@ -183,7 +185,7 @@ export function SelectionRulesPanel({
                 value={weight.value}
                 onChange={(event) => onSourceWeightChange(weight.source, Number(event.target.value))}
               />
-              <strong>{weight.value.toFixed(1)}x</strong>
+              <strong>{decimal(weight.value)}x</strong>
             </label>
           ))}
         </div>
@@ -197,7 +199,7 @@ export function SelectionRulesPanel({
             <div key={`suggested-${weight.source}`} className="weight-row suggested-row" aria-live="polite">
               <span>{weight.label}</span>
               <div className="suggested-bar" aria-hidden="true" />
-              <strong>{weight.suggested.toFixed(1)}x</strong>
+              <strong>{decimal(weight.suggested)}x</strong>
             </div>
           ))}
         </div>

@@ -131,7 +131,7 @@ test("two manual records with the same title remain separate wheel entries", asy
   const playedId = await readPlayedId();
   expect(["manual:synthetic-one", "manual:synthetic-two"]).toContain(playedId);
   await page.getByRole("dialog").getByRole("button", { name: "Nice" }).click();
-  await expect(page.getByText(/1 games in this spin pool/)).toBeVisible();
+  await expect(page.getByText(/1 game in this spin pool/)).toBeVisible();
   const survivingId = playedId === "manual:synthetic-one" ? "manual:synthetic-two" : "manual:synthetic-one";
   await page.getByRole("button", { name: "Pick my game" }).click();
   await expect(page.locator(".wheel-label span")).toHaveCount(1);

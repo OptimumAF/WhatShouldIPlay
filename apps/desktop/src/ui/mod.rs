@@ -510,7 +510,6 @@ pub(crate) fn render_wheel_panel(
     let selected_shortlist = display
         .as_ref()
         .map(|operation| &operation.winner)
-        .or_else(|| None)
         .is_some_and(|entry| entry.choice_method.as_deref() == Some("shortlist"))
         || spin_history()
             .first()

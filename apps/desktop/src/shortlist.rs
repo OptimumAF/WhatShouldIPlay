@@ -23,7 +23,8 @@ pub(crate) fn use_shortlist_state() -> ShortlistState {
     }
 }
 fn sample(weights: &[f64], rng: &mut impl rand::Rng) -> Vec<usize> {
-    let mut remaining: Vec<_> = weights
+    let sanitized = crate::engine::calculate_effective_weights(weights, weights.len());
+    let mut remaining: Vec<_> = sanitized
         .iter()
         .enumerate()
         .map(|(index, weight)| (index, *weight))
@@ -31,6 +32,9 @@ fn sample(weights: &[f64], rng: &mut impl rand::Rng) -> Vec<usize> {
     let mut choices = Vec::new();
     while choices.len() < 3 && !remaining.is_empty() {
         let draw_weights: Vec<_> = remaining.iter().map(|(_, weight)| *weight).collect();
+        if draw_weights.iter().sum::<f64>() <= 0.0 {
+            break;
+        }
         let drawn = pick_weighted_index(&draw_weights, rng);
         choices.push(remaining.remove(drawn).0);
     }
@@ -70,14 +74,14 @@ pub(crate) fn render_shortlist(
     rsx! {
         section {class:"shortlist",
             h3 { {tr(lang,"A short list for tonight","Lista corta para esta noche")} }
-            p {class:"muted",{tr(lang,"Up to three different eligible games, sampled without replacement with the current draw weights. If remaining weights are zero, the rest are equally likely. You choose the final game.","Hasta tres juegos distintos elegibles, seleccionados sin reemplazo con los pesos actuales. Si los pesos restantes son cero, tienen probabilidades iguales. Tú eliges el juego final.")}}
+            p {class:"muted",{tr(lang,"Up to three different eligible games, sampled without replacement with the current draw weights. Zero-weight entries are not offered once positive weights run out. You choose the final game.","Hasta tres juegos distintos elegibles, seleccionados sin reemplazo con los pesos actuales. Las entradas con peso cero no se ofrecen cuando se agotan los pesos positivos. Tú eliges el juego final.")}}
             if empty{p {class:"muted",{tr(lang,"No eligible games for this shortlist.","No hay juegos elegibles para la lista.")}}}
             else {
-                button {class:"ghost",disabled:spinning()||attempts>=3,onclick:move |_|{
+                button {class:"ghost",disabled:spinning()||attempts>=4,onclick:move |_|{
                     let choices=sample(&weights,&mut rand::rng());
                     state.snapshot.set(Some(ShortlistSnapshot{ids:ids.clone(),weights:weights.clone(),choices,attempts:attempts+1}));
                 }, {if attempts==0{tr(lang,"Generate shortlist","Generar lista corta")}else{tr(lang,"Refresh shortlist","Actualizar lista corta")}}}
-                p {class:"muted",{format!("{attempts}/3 {}",tr(lang,"generations for these rules","generaciones para estas reglas"))}}
+                p {class:"muted",{format!("{attempts}/4 {}",tr(lang,"generations for these rules","generaciones para estas reglas"))}}
                 div {class:"shortlist-grid",
                     for (index,game) in candidates {
                         {
@@ -105,6 +109,16 @@ pub(crate) fn render_shortlist(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shortlist_stops_when_positive_weights_are_exhausted() {
+        assert_eq!(sample(&[0.0, 1.0, 0.0], &mut rand::rng()), vec![1]);
+        let all_zero = sample(&[0.0, 0.0, 0.0], &mut rand::rng());
+        assert_eq!(
+            all_zero.len(),
+            3,
+            "all-zero initial pool uses equal fallback"
+        );
+    }
     #[test]
     fn shortlist_returns_three_distinct_eligible_indices_at_most() {
         for size in [0, 1, 2, 3, 100] {

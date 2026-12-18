@@ -1,4 +1,5 @@
 import { SlidersHorizontal, WandSparkles } from "lucide-react";
+import { useRoom } from "../RoomContext";
 import { useTranslation } from "react-i18next";
 import { HelpTip } from "../../components/HelpTip";
 import { formatNumber } from "../../lib/appUtils";
@@ -72,6 +73,8 @@ export function SelectionRulesPanel({
   loadingError,
 }: SelectionRulesPanelProps) {
   const { t, i18n } = useTranslation();
+  const { resetLearning, learningResetAt } = useRoom();
+  const es = i18n.language.startsWith("es");
   const decimal = (value: number) => formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }, i18n.resolvedLanguage);
 
   return (
@@ -137,6 +140,12 @@ export function SelectionRulesPanel({
           </button>
         </div>
         <p className="muted">{t("behaviorSignalsTracked", { count: behaviorSignalsCount })}</p>
+        <p>{es ? "En modo adaptativo, jugar, completar, marcar como favorito o valorar positivamente aumenta el peso de las fuentes de ese juego. Solo se cuenta la señal más fuerte de cada juego." :
+          "Adaptive mode favors sources of games you play, finish, favorite or enjoy. Only the strongest signal per game counts."}</p>
+        <button type="button" className="ghost" disabled={behaviorSignalsCount === 0} onClick={resetLearning}>
+          {es ? "Reiniciar aprendizaje" : "Reset learning"}
+        </button>
+        {learningResetAt && <p role="status">{es ? "Solo se usan señales posteriores a " : "Learning uses only signals after "}{new Date(learningResetAt).toLocaleString(i18n.language)}. {es?"Se conserva el historial.":"History is preserved."}</p>}
 
         <div className="spin-motion-grid">
           <label className="filter-field">

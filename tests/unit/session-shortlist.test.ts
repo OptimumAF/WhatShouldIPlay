@@ -73,3 +73,22 @@ test("named collections retain missing IDs and do not broaden a stale profile", 
   assert.deepEqual(collections[0].gameIds, ["manual:coop", "manual:missing"]);
   assert.equal(resetSessionFilters(filters).collectionId, undefined);
 });
+
+test("adaptive reset leaves records intact and ignores historical feedback until a new signal", () => {
+  const settings = {...input,adaptiveRecommendations:true, excludePlayed:false,
+    playedRecords:[{id:"manual:coop",name:"Coop"}],attributes:{"manual:solo":{enjoyed:true,favorite:true}}};
+  const before = deriveSelection(settings);
+  assert.equal(before.behaviorSignalsCount,2);
+  const learningResetAt = "2026-12-01T03:00:00Z";
+  const journal = [{id:"old",gameId:"manual:solo",kind:"feedback" as const,at:"2026-12-01T03:59:00+01:00",enjoyed:true}];
+  const reset = deriveSelection({...settings,learningResetAt,journal});
+  assert.equal(reset.behaviorSignalsCount,0);
+  assert.deepEqual(reset.adaptivePoolWeights,deriveSelection({...settings,adaptiveRecommendations:false}).adaptivePoolWeights);
+  assert.equal(settings.playedRecords.length,1);
+  assert.equal(deriveSelection({...settings,learningResetAt,journal:[...journal,{...journal[0],id:"new",at:"2026-12-01T03:00:01Z"}]}).behaviorSignalsCount,1);
+});
+test("a snooze expires at the exact absolute instant", () => {
+  const attrs = {"manual:solo":{snoozeUntil:"2026-12-01T06:00:00+03:00"}};
+  assert.equal(deriveSelection({...input,attributes:attrs,now:"2026-12-01T02:59:59.999Z"}).snoozedCount,1);
+  assert.equal(deriveSelection({...input,attributes:attrs,now:"2026-12-01T03:00:00Z"}).snoozedCount,0);
+});

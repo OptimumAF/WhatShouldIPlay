@@ -195,6 +195,8 @@ interface SelectionInput {
   excludeCompleted: boolean;
   spinHistory: readonly SpinHistoryItem[];
   cooldownSpins: number;
+  journal?: readonly import("./appSchemas").JournalEvent[];
+  learningResetAt?: string;
   collections?: readonly import("./appSchemas").Collection[];
   attributes?: SelectionAttributeMap;
   now?: string;
@@ -203,7 +205,7 @@ interface SelectionInput {
 export const deriveSelection = ({
   pool, catalog = pool, filters, weightedMode, adaptiveRecommendations, playedGames, completedGames,
   playedRecords, completedRecords, excludePlayed, excludeCompleted, spinHistory, cooldownSpins,
-  collections = [], attributes = {}, now = "",
+  journal = [], learningResetAt, collections = [], attributes = {}, now = "",
 }: SelectionInput) => {
   const selectionMode = selectionModeFor(weightedMode, adaptiveRecommendations);
   const resolveId = (id: string) => canonicalIdentity(id, attributes);
@@ -300,9 +302,11 @@ export const deriveSelection = ({
   const blockedNames = new Set([
     ...(excludePlayed ? playedGames : []), ...(excludeCompleted ? completedGames : []),
   ].map((name) => name.trim().toLowerCase()));
+  let snoozedCount = 0;
   const statusPool = advancedPool.filter((game) => {
     const snoozed = attributed(game).snoozeUntil;
-    return !blockedIds.has(game.id) && !blockedNames.has(game.name.toLowerCase()) && !(snoozed && Date.parse(snoozed) > Date.parse(now));
+    if (snoozed && Date.parse(snoozed) > Date.parse(now)) { snoozedCount++; return false; }
+    return !blockedIds.has(game.id) && !blockedNames.has(game.name.toLowerCase());
   });
   const cooldownIds = new Set(spinHistory.slice(0, cooldownSpins).flatMap((entry) => entry.id ? [resolveId(entry.id)] : []));
   const cooldownNames = new Set(spinHistory.slice(0, cooldownSpins).flatMap((entry) => entry.id ? [] : [entry.name.trim().toLowerCase()]));
@@ -322,10 +326,16 @@ export const deriveSelection = ({
       if (ids.length === 1) scoredIds.set(ids[0], Math.max(scoredIds.get(ids[0]) ?? 0, score));
     }
   };
-  applySignal(playedRecords, playedGames, 1.4);
-  applySignal(completedRecords, completedGames, 2.2);
+  const cutoff = Date.parse(learningResetAt ?? "");
+  const recent = Number.isFinite(cutoff)
+    ? new Set(journal.filter(event => Date.parse(event.at) > cutoff)
+        .map(event => event.kind + ":" + resolveId(event.gameId))) : null;
+  const learns = (kind: string, id: string) => !recent || recent.has(kind + ":" + resolveId(id));
+  applySignal(playedRecords.filter(item => learns("played", item.id)), recent ? [] : playedGames, 1.4);
+  applySignal(completedRecords.filter(item => learns("completed", item.id)), recent ? [] : completedGames, 2.2);
   for (const id of Object.keys(attributes)) {
-    if (attributes[id].enjoyed === true || attributes[id].favorite === true) {
+    if ((attributes[id].enjoyed === true && learns("feedback", id)) ||
+        (attributes[id].favorite === true && learns("favorite", id))) {
       const canonical = resolveId(id);
       scoredIds.set(canonical, Math.max(scoredIds.get(canonical) ?? 0, 2.2));
     }
@@ -354,7 +364,7 @@ export const deriveSelection = ({
     adaptivePoolWeights: effective.weights,
     basePoolCount: pool.length,
     filterExcludedCount: pool.length - advancedPool.length, unknownExcludedCount, categoryUnknownExcludedCount, filterReasonCounts: counts,
-    statusExcludedCount: advancedPool.length - statusPool.length,
+    snoozedCount, statusExcludedCount: advancedPool.length - statusPool.length,
     cooldownExcludedCount: statusPool.length - activePool.length,
     advancedFilterExhausted: advancedPool.length === 0 && pool.length > 0,
     statusExhausted: statusPool.length === 0 && advancedPool.length > 0,

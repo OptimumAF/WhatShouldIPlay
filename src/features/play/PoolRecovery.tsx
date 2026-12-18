@@ -8,6 +8,7 @@ export interface PoolRecoveryProps {
   invalidFilterRange: boolean;
   filterTagUnavailable: boolean;
   unknownExcludedCount: number;
+  snoozedCount: number;
   statusExcludedCount: number;
   cooldownExcludedCount: number;
   filters: AdvancedFilters;
@@ -49,7 +50,7 @@ export function PoolRecovery(props: PoolRecoveryProps) {
       <button className="ghost" onClick={() => change({tag:"any"})}>{es ? "Quitar etiqueta" : "Clear tag"}</button></p>}
     {excluded + statusExcludedCount + cooldownExcludedCount > 0 && <details open={excluded + statusExcludedCount + cooldownExcludedCount === basePoolCount}>
       <summary>{es ? "Exclusiones" : "Exclusions"} · {excluded + statusExcludedCount + cooldownExcludedCount} / {basePoolCount}</summary>
-      <p>{es ? "Estado" : "Status"} {statusExcludedCount} · {es ? "Pausa" : "Cooldown"} {cooldownExcludedCount}</p>
+      <p>{es ? "Estado" : "Status"} {statusExcludedCount - props.snoozedCount} · {es ? "Pospuestos" : "Snoozed"} {props.snoozedCount} · {es ? "Pausa" : "Cooldown"} {cooldownExcludedCount}</p>
       <div className="button-row">
         {(Object.keys(reasons) as (keyof FilterReasonCounts)[]).map((reason) =>
           props.filterReasonCounts[reason] > 0 && <button key={reason} className="ghost" onClick={() => change(reasons[reason][1])}>

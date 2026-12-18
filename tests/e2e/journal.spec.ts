@@ -49,3 +49,27 @@ test("pick, intent, feedback, correction and progress remain distinct through re
   await page.getByRole("button",{name:"Receipt for Journal test"}).click();
   await expect(page.locator("#winner-title")).toHaveText("Journal test");
 });
+
+test("learning reset survives a reload without deleting history or preferences", async ({page}) => {
+  await page.addInitScript(()=>{
+    if (sessionStorage.getItem("seed")) return;
+    sessionStorage.setItem("seed","true");
+    localStorage.setItem("pickagame.onboarding.v1","true");
+    localStorage.setItem("pickagame.manual-records.v1",JSON.stringify([{id:"manual:entry",name:"Kept"}]));
+    localStorage.setItem("pickagame.attributes.v1", JSON.stringify({"manual:entry":{favorite:true}}));
+    localStorage.setItem("pickagame.spin-history.v1",JSON.stringify([{id:"manual:entry",name:"Kept",sources:["manual"],odds:1,spunAt:"2026-01-01T00:00:00Z"}]));
+  });
+  const rules = page.getByRole("tab",{name:"Rules"});
+  const reset = page.getByRole("button",{name:"Reset learning"});
+  await page.goto("/#settings");
+  await rules.click();
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await page.reload();
+  await rules.click();
+  await expect(reset).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab",{name:"Journal"}).click();
+  await expect(page.locator(".history-list")).toContainText("Kept");
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("pickagame.attributes.v1")!)["manual:entry"].favorite)).toBe(true);
+});

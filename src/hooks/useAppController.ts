@@ -57,7 +57,7 @@ export const useAppController = () => {
   const { initialHistory, settings, library, exclusions, notifications, cloud, runtime, layout } = useAppState();
   const {
     enabledSources, setEnabledSources, sourceWeights, setSourceWeights, weightedMode, setWeightedMode,
-    adaptiveRecommendations, setAdaptiveRecommendations, cooldownSpins, setCooldownSpins, spinSpeedProfile,
+    learningResetAt, setLearningResetAt, adaptiveRecommendations, setAdaptiveRecommendations, cooldownSpins, setCooldownSpins, spinSpeedProfile,
     setSpinSpeedProfile, reducedSpinAnimation, setReducedSpinAnimation, activePreset, setActivePreset, filters, setFilters,
   } = settings;
   const {
@@ -150,13 +150,13 @@ export const useAppController = () => {
     activePool,
     adaptivePoolWeights,
     filterExcludedCount,
-    statusExcludedCount,
+    snoozedCount, statusExcludedCount,
     cooldownExcludedCount,
     advancedFilterExhausted,
     statusExhausted,
     cooldownSaturated,
   } = useGamePoolData({
-    attributes, collections,
+    attributes, collections, journal, learningResetAt,
     topGames,
     manualRecords,
     steamImportGames,
@@ -177,7 +177,7 @@ export const useAppController = () => {
   });
 
   const persistence = usePersistenceBridge({
-    attributes, collections, journal,
+    attributes, collections, journal, learningResetAt,
     enabledSources,
     sourceWeights,
     weightedMode,
@@ -338,6 +338,7 @@ export const useAppController = () => {
     SpinSpeedProfile,
     AdvancedFilters
   >({
+    learningResetAt, setLearningResetAt,
     enabledSources,
     sourceWeights,
     weightedMode,
@@ -640,7 +641,7 @@ export const useAppController = () => {
     showPlayPane,
     recovery: {
       basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
-      statusExcludedCount, cooldownExcludedCount, filters,
+      snoozedCount, statusExcludedCount, cooldownExcludedCount, filters,
       loading: topGamesQuery.isLoading, unavailable: topGamesQuery.isError,
       retry: () => void topGamesQuery.refetch(),
       change: (patch) => { setFilters((value) => ({ ...value, ...patch })); markCustom(); },
@@ -737,6 +738,7 @@ export const useAppController = () => {
 
   return {
     room: {
+      learningResetAt, resetLearning: () => setLearningResetAt(new Date().toISOString()),
       outcomes, history: spinHistory, setHistory: setSpinHistory,
       showReceipt: (entry?: SpinHistoryItem) => {
         if (!entry && !winnerMeta) return;

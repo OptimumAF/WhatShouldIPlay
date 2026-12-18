@@ -98,6 +98,7 @@ export interface ModePreset {
 }
 
 export interface StoredSettings {
+  learningResetAt?: string;
   enabledSources: EnabledSources;
   sourceWeights: SourceWeights;
   weightedMode: boolean;
@@ -459,6 +460,7 @@ export const sanitizeSettings = (input: StoredSettings | null): StoredSettings =
     enabledSources,
     sourceWeights,
     weightedMode,
+    learningResetAt: input.learningResetAt && Number.isFinite(Date.parse(input.learningResetAt)) ? input.learningResetAt : undefined,
     adaptiveRecommendations: typeof input.adaptiveRecommendations === "boolean" ? input.adaptiveRecommendations : fallbackSettings.adaptiveRecommendations,
     cooldownSpins,
     spinSpeedProfile: sanitizeSpinSpeedProfile(input.spinSpeedProfile),

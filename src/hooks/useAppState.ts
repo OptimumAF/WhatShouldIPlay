@@ -101,6 +101,7 @@ export const useAppState = () => {
   const [enabledSources, setEnabledSources] = useState<EnabledSources>(initialSettings.enabledSources);
   const [sourceWeights, setSourceWeights] = useState<SourceWeights>(initialSettings.sourceWeights);
   const [weightedMode, setWeightedMode] = useState(initialSettings.weightedMode);
+  const [learningResetAt, setLearningResetAt] = useState(initialSettings.learningResetAt);
   const [adaptiveRecommendations, setAdaptiveRecommendations] = useState(initialSettings.adaptiveRecommendations);
   const [cooldownSpins, setCooldownSpins] = useState(initialSettings.cooldownSpins);
   const [spinSpeedProfile, setSpinSpeedProfile] = useState<SpinSpeedProfile>(initialSettings.spinSpeedProfile);
@@ -159,6 +160,7 @@ export const useAppState = () => {
       setSourceWeights,
       weightedMode,
       setWeightedMode,
+      learningResetAt, setLearningResetAt,
       adaptiveRecommendations,
       setAdaptiveRecommendations,
       cooldownSpins,

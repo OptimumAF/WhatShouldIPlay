@@ -88,6 +88,7 @@ export const spinHistorySchema = z.array(
 
 const sourceToggleIdSchema = z.enum([...topGameSourceIds, "manual", "steamImport"]);
 export const cloudSettingsSchema = z.object({
+  learningResetAt: z.iso.datetime({offset:true}).optional(),
   enabledSources: z.partialRecord(sourceToggleIdSchema, z.boolean()).optional(),
   sourceWeights: z.partialRecord(sourceToggleIdSchema, z.number()).optional(),
   weightedMode: z.boolean().optional(),

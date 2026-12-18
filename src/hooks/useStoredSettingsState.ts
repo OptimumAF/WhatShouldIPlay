@@ -4,6 +4,7 @@ interface StoredSettingsLike<TEnabledSources, TSourceWeights, TSpinSpeedProfile,
   enabledSources: TEnabledSources;
   sourceWeights: TSourceWeights;
   weightedMode: boolean;
+  learningResetAt?: string;
   adaptiveRecommendations: boolean;
   cooldownSpins: number;
   spinSpeedProfile: TSpinSpeedProfile;
@@ -16,6 +17,7 @@ interface UseStoredSettingsStateInput<TEnabledSources, TSourceWeights, TSpinSpee
   enabledSources: TEnabledSources;
   sourceWeights: TSourceWeights;
   weightedMode: boolean;
+  learningResetAt?: string;
   adaptiveRecommendations: boolean;
   cooldownSpins: number;
   spinSpeedProfile: TSpinSpeedProfile;
@@ -26,6 +28,7 @@ interface UseStoredSettingsStateInput<TEnabledSources, TSourceWeights, TSpinSpee
   setEnabledSources: Dispatch<SetStateAction<TEnabledSources>>;
   setSourceWeights: Dispatch<SetStateAction<TSourceWeights>>;
   setWeightedMode: Dispatch<SetStateAction<boolean>>;
+  setLearningResetAt: Dispatch<SetStateAction<string | undefined>>;
   setAdaptiveRecommendations: Dispatch<SetStateAction<boolean>>;
   setCooldownSpins: Dispatch<SetStateAction<number>>;
   setSpinSpeedProfile: Dispatch<SetStateAction<TSpinSpeedProfile>>;
@@ -38,7 +41,7 @@ export const useStoredSettingsState = <TEnabledSources, TSourceWeights, TSpinSpe
   enabledSources,
   sourceWeights,
   weightedMode,
-  adaptiveRecommendations,
+  learningResetAt, adaptiveRecommendations,
   cooldownSpins,
   spinSpeedProfile,
   reducedSpinAnimation,
@@ -48,7 +51,7 @@ export const useStoredSettingsState = <TEnabledSources, TSourceWeights, TSpinSpe
   setEnabledSources,
   setSourceWeights,
   setWeightedMode,
-  setAdaptiveRecommendations,
+  setLearningResetAt, setAdaptiveRecommendations,
   setCooldownSpins,
   setSpinSpeedProfile,
   setReducedSpinAnimation,
@@ -60,7 +63,7 @@ export const useStoredSettingsState = <TEnabledSources, TSourceWeights, TSpinSpe
       enabledSources,
       sourceWeights,
       weightedMode,
-      adaptiveRecommendations,
+      learningResetAt, adaptiveRecommendations,
       cooldownSpins,
       spinSpeedProfile,
       reducedSpinAnimation,
@@ -69,7 +72,7 @@ export const useStoredSettingsState = <TEnabledSources, TSourceWeights, TSpinSpe
     }),
     [
       activePreset,
-      adaptiveRecommendations,
+      learningResetAt, adaptiveRecommendations,
       cooldownSpins,
       enabledSources,
       filters,
@@ -85,6 +88,7 @@ export const useStoredSettingsState = <TEnabledSources, TSourceWeights, TSpinSpe
       setEnabledSources(sanitized.enabledSources);
       setSourceWeights(sanitized.sourceWeights);
       setWeightedMode(sanitized.weightedMode);
+      setLearningResetAt(sanitized.learningResetAt);
       setAdaptiveRecommendations(sanitized.adaptiveRecommendations);
       setCooldownSpins(sanitized.cooldownSpins);
       setSpinSpeedProfile(sanitized.spinSpeedProfile);
@@ -95,7 +99,7 @@ export const useStoredSettingsState = <TEnabledSources, TSourceWeights, TSpinSpe
     [
       sanitizeFilters,
       setActivePreset,
-      setAdaptiveRecommendations,
+      setLearningResetAt, setAdaptiveRecommendations,
       setCooldownSpins,
       setEnabledSources,
       setFilters,

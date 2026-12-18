@@ -23,6 +23,7 @@ interface UsePersistenceBridgeInput {
   enabledSources: EnabledSources;
   sourceWeights: SourceWeights;
   weightedMode: boolean;
+  learningResetAt?: string;
   adaptiveRecommendations: boolean;
   cooldownSpins: number;
   spinSpeedProfile: SpinSpeedProfile;
@@ -60,7 +61,7 @@ export const usePersistenceBridge = ({
   enabledSources,
   sourceWeights,
   weightedMode,
-  adaptiveRecommendations,
+  learningResetAt, adaptiveRecommendations,
   cooldownSpins,
   spinSpeedProfile,
   reducedSpinAnimation,
@@ -97,7 +98,7 @@ export const usePersistenceBridge = ({
       enabledSources,
       sourceWeights,
       weightedMode,
-      adaptiveRecommendations,
+      learningResetAt, adaptiveRecommendations,
       cooldownSpins,
       spinSpeedProfile,
       reducedSpinAnimation,
@@ -106,7 +107,7 @@ export const usePersistenceBridge = ({
     }),
     [
       activePreset,
-      adaptiveRecommendations,
+      learningResetAt, adaptiveRecommendations,
       cooldownSpins,
       enabledSources,
       filters,

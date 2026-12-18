@@ -43,6 +43,9 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+      - name: Check desktop keyboard and controller input
+        run: node --test apps/desktop/tests/couch-input.test.mjs
+
       - name: Build
         run: npm run build
 

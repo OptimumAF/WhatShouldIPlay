@@ -1,0 +1,61 @@
+# Visual and performance acceptance (#80)
+
+The quality suite operates on the production web build with synthetic local profiles, intercepted source feeds and provider artwork failures. It is separate from the functional Playwright matrix and does not contact an external provider or use the owner's library.
+
+## Review and compare
+
+Use the pinned Node/npm runtime, install the matching Playwright Chromium browser and build the committed data. From the repository root:
+
+```bash
+node node_modules/@playwright/test/cli.js test --config playwright.quality.config.ts
+```
+
+The screenshot suite covers 1440×900 and 390×844, English and Spanish, light/dark/high-contrast, onboarding, Tonight, Library, catalog details, Journal, each Settings subsection, cloud sync, result, empty library and success/loading/error trend requests. It tests focus on task navigation and inside the mobile Settings sheet, Escape and focus return, result dismissal and focus return, reduced motion, mobile primary action visibility, horizontal overflow and initial layout shift. It searches a fictional provider title, checks that artwork is not requested before explicit opt-in, intercepts a 404 after opt-in, and verifies that the placeholder keeps its reserved size. The long-title and artwork-failure fixtures are fictional. Reports go to `test-results/quality`; set `WSIP_QUALITY_OUTPUT_DIR` to a distinct directory to retain prior local-run evidence.
+
+Review the generated screenshots against the Game Room design before approving a baseline. Reviewers should check long titles, empty and error states, image placeholders, reserved artwork dimensions, typography, theme contrast and focus states. Initial review images are capture candidates.
+
+Once approved, generate the baseline under `tests/quality/baselines` on the pinned Chromium/runner platform:
+
+```bash
+WSIP_VISUAL_COMPARE=1 node node_modules/@playwright/test/cli.js test --config playwright.quality.config.ts --grep "visual" --update-snapshots
+```
+
+Commit the reviewed baselines with an explanation of the intentional visual changes. CI will compare subsequent builds using the same runner family. Before the baseline exists, CI explicitly identifies capture-only screenshot review and still gates its runtime assertions. Never update baselines solely to silence a failing test.
+
+## Browser performance
+
+Controlled manual imports of 100, 1,000 and 5,000 titles exercise actual paste/add, catalog search, transition to the wheel, and a concrete draw with a result. The script reports import event-to-next-paint and persistence times, repeated filter medians, wheel navigation and draw times, rendered wheel labels, DOM size, layout shifts and main-thread long tasks. Each report records browser, Node, runner OS, CPU, memory, viewport and exact fixture size.
+
+The 100-entry catalog is the typical interactive reference for the initial 100 ms median filter budget. Larger libraries record the same measurements, including any interaction above 100 ms. Investigate main-thread tasks over 50 ms and measured large-library delays using the actual report. The scope and hardware are important, so measurements on a hosted runner or a local Windows machine must be identified independently. Catalog rows are deliberately bounded to 40 and wheel labels to 8 for the three large-library fixtures. The initial layout-shift budget is 0.1. The diagnostic text entry has a separate 60-second timeout to measure the actual large input through the normal browser event path. It is reported separately from application import.
+
+### Local browser evidence, 2026-12-18
+
+Test worktree revision `33388b5` includes product revision `f3a1fc5` (Library polish at `6081548`). The 15 visual/state cases passed in all English and Spanish theme/viewport variants. The first combined run passed 17 of 18; the 5,000-title case exceeded a 15-second Playwright `fill` timeout before clicking Add. The separate instrumented performance run passed all three sizes. Both the first failure and retry are retained in the local run artifacts. The screenshots are capture candidates awaiting independent design approval.
+
+Windows, Intel Core Ultra 7 270K Plus (24 logical processors, approximately 68 GB memory), Chromium 145.0.7632.6, Node 22.23.3, 1440×900, single worker, local production preview. Measured values in milliseconds:
+
+| Entries | Browser fill ready | Input event to paint | Add event to paint | Add to persisted | Filter median | Wheel nav to paint | Result visible |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 95 | 22 | 28 | 312 | 25 | 24 | 303 |
+| 1,000 | 869 | 21 | 50 | 138 | 24 | 22 | 306 |
+| 5,000 | 26,286 | 76 | 142 | 236 | 28 | 22 | 367 |
+
+The 5,000-title case recorded long tasks of 26,203 ms and 122 ms. The 1,000-title case recorded 814 ms, and the 100-title case recorded none. Every run rendered eight wheel labels and non-input layout shift 0.00026. The same synthetic text inserted by `locator.fill` into a bare HTML textarea without the application took 587 ms for 1,000 titles and 21,516 ms for 5,000. This identifies a substantial automation/browser text insertion cost. The fill numbers should be interpreted as browser automation timings; real system-clipboard paste latency remains unknown. The 142 ms Add interaction and subsequent 122 ms task at 5,000 entries remain application performance observations.
+
+A subsequent complete run passed the three performance cases and the twelve theme/language/viewport journeys. It exposed a misplaced test locator for the global error notice (the application renders it outside the mobile Settings sheet). Correcting the locator left the error assertion intact, and the three empty/loading/error journeys passed on their focused rerun. The final 5,000-entry measurement was 29,042 ms browser fill, 143 ms Add event to paint, 21 ms median filter and 383 ms to visible result.
+
+## Native reference
+
+Native performance requires the matching Rust toolchain and real engine tests at the same three fixture sizes. The native Dioxus interface needs separate captured Windows/Linux/macOS review evidence and clean user-path runs. Browser screenshots cannot establish native parity, layout, signing or install behavior. Record the native measured engine output and the platform limitations in the verification log alongside the matching source revision.
+
+The existing Desktop build matrix runs the timing test with `--nocapture` after its normal Rust behavior gate and uploads a dedicated `native-performance-{platform}-{run}` artifact containing source revision, runner/toolchain details and the benchmark output. This uses the existing platform build and keeps executable/checksum artifact paths stable.
+
+The native engine test `engine::tests::synthetic_large_pool_timings` at revision `5e40009b1237abb9629934b897d389ec44a5314f` was run with `cargo test --locked synthetic_large_pool_timings -- --nocapture`, Rust 1.93.1, an Intel Core Ultra 7 270K Plus (24 logical processors), Windows NT 10.0.26300.0, debug test build. It uses the real pool builder, category filter and derive path.
+
+| Synthetic entries | Eligible after filtering | Build (ms) | Category filter (ms) | Derive (ms) |
+|---:|---:|---:|---:|---:|
+| 100 | 50 | 0.600 | 1.303 | 0.196 |
+| 1,000 | 500 | 3.912 | 3.997 | 0.944 |
+| 5,000 | 2,500 | 17.582 | 17.524 | 4.585 |
+
+The measured revision indexes category aliases and bounds native catalog pages. These single-machine debug timings describe engine computation. Native WebView layout, input latency and animation were outside this test.

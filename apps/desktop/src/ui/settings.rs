@@ -55,6 +55,8 @@ pub(crate) fn render_settings_sidebar(
     steam_controls: crate::steam_import::SteamImportControls,
     status: Signal<String>,
     steamdb_note: Signal<String>,
+    source_health: Signal<Vec<crate::source_health::SourceHealth>>,
+    library_task: bool,
     _ui_lang: Signal<UiLang>,
     weighted_mode_label: &'static str,
     adaptive_recommendations_label: &'static str,
@@ -112,9 +114,9 @@ pub(crate) fn render_settings_sidebar(
     };
     rsx! {
         aside { class: "sidebar",
+            if !library_task {
             section { class: "panel",
                 h2 { "{tr(lang, \"Settings Workspace\", \"Espacio de ajustes\")}" }
-                p { class: "muted", "{tr(lang, \"Move between sources, rules, and library tools without scanning one long stack.\", \"Muevete entre fuentes, reglas y herramientas de biblioteca sin recorrer una pila larga.\")}" }
                 div { class: "settings-section-switcher",
                     button {
                         class: if active_settings_section() == "sources" { "ghost settings-section-trigger is-active" } else { "ghost settings-section-trigger" },
@@ -132,6 +134,7 @@ pub(crate) fn render_settings_sidebar(
                         {tr(lang, "Library", "Biblioteca")}
                     }
                 }
+            }
             }
             if active_settings_section() == "rules" {
                 section { class: "panel",
@@ -436,16 +439,24 @@ pub(crate) fn render_settings_sidebar(
                                 let mut itchio_games = itchio_games;
                                 let mut status = status;
                                 let mut steamdb_note = steamdb_note;
+                                let mut source_health=source_health;
                                 spawn(async move {
                                     status.set(tr(lang, "Loading online sources...", "Cargando fuentes online...").to_string());
                                     match fetch_online_sources().await {
                                         Ok(data) => {
-                                            steamcharts_games.set(data.steamcharts);
-                                            steamdb_games.set(data.steamdb);
-                                            twitch_games.set(data.twitchmetrics);
-                                            itchio_games.set(data.itchio);
-                                            steamdb_note.set(data.steamdb_note);
-                                            status.set(tr(lang, "Loaded online sources.", "Fuentes online cargadas.").to_string());
+                                            use crate::provenance::SourceId;
+                                            let old=source_health();
+                                            let incoming=&data.health;
+                                            let replace=|id|crate::source_health::replace_observation(old.iter().find(|item|item.id==id),incoming.iter().find(|item|item.id==id));
+                                            if replace(SourceId::Steamcharts){steamcharts_games.set(data.steamcharts);}
+                                            if replace(SourceId::Steamdb){steamdb_games.set(data.steamdb);steamdb_note.set(data.steamdb_note);}
+                                            if replace(SourceId::Twitchmetrics){twitch_games.set(data.twitchmetrics);}
+                                            if replace(SourceId::Itchio){itchio_games.set(data.itchio);}
+                                            let merged=crate::source_health::merged_health(&old,incoming);
+                                            let bundled=merged.iter().any(|item|item.status==crate::source_health::HealthStatus::Bundled);
+                                            let retained=merged.iter().any(|item|item.status==crate::source_health::HealthStatus::Retained);
+                                            source_health.set(merged);
+                                            status.set(if retained{tr(lang,"Some earlier observations were retained.","Se conservaron algunas observaciones anteriores.")}else if bundled{tr(lang,"Shared feed unavailable; bundled snapshot loaded.","Fuente compartida no disponible; instantánea incluida cargada.")}else{tr(lang,"Loaded online sources.","Fuentes online cargadas.")}.to_string());
                                         }
                                         Err(err) => {
                                             status.set(format!(
@@ -484,7 +495,7 @@ pub(crate) fn render_settings_sidebar(
                             {format!("{}: {}", tr(lang, "Steam Import", "Importacion Steam"), on_off_label(lang, include_steam_import()))}
                         }
                     }
-                    p { class: "muted", "{tr(lang, \"SteamCharts\", \"SteamCharts\")}: {steamcharts_games().len()} | {tr(lang, \"SteamDB\", \"SteamDB\")}: {steamdb_games().len()} | {tr(lang, \"TwitchMetrics\", \"TwitchMetrics\")}: {twitch_games().len()} | itch.io: {itchio_games().len()} | {tr(lang, \"Steam Import\", \"Importacion Steam\")}: {steam_import_games().len()}" }
+                    {crate::source_health::render_health(lang,&source_health())}
                     if !steamdb_note().is_empty() {
                         p { class: "muted", "{steamdb_note}" }
                     }

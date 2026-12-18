@@ -20,6 +20,7 @@ mod profiles;
 mod provenance;
 mod scan;
 mod shortlist;
+mod source_health;
 mod steam_import;
 mod ui;
 use contracts::TopGamesPayloadContract;
@@ -49,6 +50,7 @@ struct OnlineData {
     #[allow(dead_code)]
     itchio: Vec<GameItem>,
     steamdb_note: String,
+    health: Vec<source_health::SourceHealth>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -290,6 +292,7 @@ struct DesktopDataState {
     steam_controls: steam_import::SteamImportControls,
     status: Signal<String>,
     steamdb_note: Signal<String>,
+    source_health: Signal<Vec<source_health::SourceHealth>>,
     scan: scan::ScanState,
     profiles: profiles::ProfileState,
     category_overrides: Signal<std::collections::BTreeMap<String, categories::GameAttributes>>,
@@ -460,8 +463,9 @@ fn App() -> Element {
         steam_id: use_signal(String::new),
         steam_import_status: use_signal(String::new),
         steam_controls,
-        status: use_signal(|| tr(UiLang::En, "Idle", "En espera").to_string()),
+        status: use_signal(|| tr(initial_settings.ui_lang, "Idle", "En espera").to_string()),
         steamdb_note: use_signal(String::new),
+        source_health: use_signal(Vec::new),
         scan,
         profiles: profile_state,
         category_overrides: use_signal(|| initial_state.category_overrides.clone()),
@@ -878,6 +882,8 @@ fn App() -> Element {
                         data.steam_controls,
                         data.status,
                         data.steamdb_note,
+                        data.source_health,
+                        (layout.active_task)()=="library",
                         data.ui_lang,
                         ui_copy.weighted_mode_label,
                         ui_copy.adaptive_recommendations_label,
@@ -1250,6 +1256,12 @@ fn online_data_from_contract(payload: TopGamesPayloadContract) -> OnlineData {
     let db = payload.sources.steamdb;
     let twitch = payload.sources.twitchmetrics;
     let itch = payload.sources.itchio;
+    let health = vec![
+        source_health::SourceHealth::from_contract(provenance::SourceId::Steamcharts, &charts),
+        source_health::SourceHealth::from_contract(provenance::SourceId::Steamdb, &db),
+        source_health::SourceHealth::from_contract(provenance::SourceId::Twitchmetrics, &twitch),
+        source_health::SourceHealth::from_contract(provenance::SourceId::Itchio, &itch),
+    ];
     let steamdb_note = db
         .note
         .unwrap_or_else(|| "Shared top-games contract feed.".to_string());
@@ -1260,6 +1272,7 @@ fn online_data_from_contract(payload: TopGamesPayloadContract) -> OnlineData {
         twitchmetrics: map_contract_games(twitch.games, &twitch.fetched_at),
         itchio: map_contract_games(itch.games, &itch.fetched_at),
         steamdb_note,
+        health,
     }
 }
 

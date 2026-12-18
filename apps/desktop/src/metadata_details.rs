@@ -184,17 +184,20 @@ fn feature_label(lang: UiLang, value: &str) -> Option<&'static str> {
 pub(crate) struct MetadataEditor {
     cover: Signal<String>,
     message: Signal<String>,
+    artwork_visible: Signal<bool>,
 }
 impl MetadataEditor {
     pub(crate) fn reset(mut self) {
         self.cover.set(String::new());
         self.message.set(String::new());
+        self.artwork_visible.set(false);
     }
 }
 pub(crate) fn use_metadata_editor() -> MetadataEditor {
     MetadataEditor {
         cover: use_signal(String::new),
         message: use_signal(String::new),
+        artwork_visible: use_signal(|| false),
     }
 }
 pub(crate) fn render_details(
@@ -230,10 +233,16 @@ pub(crate) fn render_details(
             h3 { {tr(lang,"Game details","Detalles del juego")} }
             p {class:"muted","{category_summary(lang,game,Some(&attrs))}"}
             if let Some((source,url))=cover{
-                div{class:"artwork-preview",
-                    p{class:"artwork-fallback",{tr(lang,"Cover unavailable","Portada no disponible")}}
-                    img {key:"{url}",src:"{url}",alt:format!("{} {}",tr(lang,"Cover for","Portada de"),game.name),loading:"lazy",onerror:move |_|{document::eval("document.querySelector('.artwork-preview img')?.setAttribute('hidden','');");}}
-                    small {"{source}"}
+                if (editor.artwork_visible)(){
+                    button{class:"ghost",onclick:move |_|editor.artwork_visible.set(false),{tr(lang,"Hide remote cover","Ocultar portada remota")}}
+                    div{class:"artwork-preview",
+                        p{class:"artwork-fallback",{tr(lang,"Cover unavailable","Portada no disponible")}}
+                        img {key:"{url}",src:"{url}",alt:format!("{} {}",tr(lang,"Cover for","Portada de"),game.name),loading:"lazy",onerror:move |_|{document::eval("document.querySelector('.artwork-preview img')?.setAttribute('hidden','');");}}
+                        small {"{source}"}
+                    }
+                }else{
+                    p{class:"muted",{tr(lang,"Cover available from a provider or your override. Loading sends a request to its remote host.","Hay portada del proveedor o personalizada. Cargarla envía una solicitud a su servidor.")}}
+                    button{class:"ghost",onclick:move |_|editor.artwork_visible.set(true),{tr(lang,"Load remote cover","Cargar portada remota")}}
                 }
             }else{p{class:"muted",{tr(lang,"No cover observed","Portada desconocida")}}}
             if game.metadata_observations.is_empty(){p{class:"muted",{tr(lang,"Provider metadata unknown. Add your own observations below.","Datos del proveedor desconocidos. Añade tus observaciones debajo.")}}}
@@ -259,10 +268,10 @@ pub(crate) fn render_details(
             div{class:"button-row",
                 button{class:"ghost",onclick:move |_|{
                     if let Some(url)=crate::safe_game_page(&(editor.cover)()){
-                        let mut all=attributes.write();let item=all.entry(id.clone()).or_default();item.cover=Some(url);item.updated_at=Some(crate::current_timestamp());editor.cover.set(String::new());editor.message.set(tr(lang,"Cover override saved.","Portada personalizada guardada.").into());
+                        let mut all=attributes.write();let item=all.entry(id.clone()).or_default();item.cover=Some(url);item.updated_at=Some(crate::current_timestamp());editor.artwork_visible.set(false);editor.cover.set(String::new());editor.message.set(tr(lang,"Cover override saved.","Portada personalizada guardada.").into());
                     }else{editor.message.set(tr(lang,"Enter a valid HTTPS URL without credentials.","Introduce una URL HTTPS válida sin credenciales.").into());}
                 },{tr(lang,"Apply cover override","Aplicar portada personalizada")}}
-                if user_cover.is_some(){button{class:"ghost",onclick:move |_|{if let Some(value)=attributes.write().get_mut(&clear_id){value.cover=None;value.updated_at=Some(crate::current_timestamp());}},{tr(lang,"Restore provider cover","Restaurar portada del proveedor")}}}
+                if user_cover.is_some(){button{class:"ghost",onclick:move |_|{if let Some(value)=attributes.write().get_mut(&clear_id){value.cover=None;value.updated_at=Some(crate::current_timestamp());editor.artwork_visible.set(false);}},{tr(lang,"Restore provider cover","Restaurar portada del proveedor")}}}
             }
             p{role:"status","{message}"}
         }

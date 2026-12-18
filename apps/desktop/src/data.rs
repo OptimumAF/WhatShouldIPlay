@@ -13,26 +13,53 @@ use crate::{
 };
 
 async fn fetch_shared_top_games(client: &Client) -> Result<TopGamesPayloadContract> {
-    client
+    const MAX_FEED_BYTES: usize = 5 * 1024 * 1024;
+    let mut response = client
         .get(SHARED_TOP_GAMES_URL)
         .send()
         .await
         .context("shared top-games request failed")?
         .error_for_status()
-        .context("shared top-games status was not successful")?
-        .json::<TopGamesPayloadContract>()
+        .context("shared top-games response unsuccessful")?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
+        .context("shared top-games body read failed")?
+    {
+        if bytes.len() + chunk.len() > MAX_FEED_BYTES {
+            return Err(anyhow!("shared top-games exceeds size limit"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice::<TopGamesPayloadContract>(&bytes)
         .context("shared top-games json parse failed")
+}
+
+fn bundled_online_data() -> Result<OnlineData> {
+    let payload = serde_json::from_str::<TopGamesPayloadContract>(include_str!(
+        "../../../public/data/top-games.json"
+    ))
+    .context("bundled top-games invalid")?;
+    let mut data = crate::online_data_from_contract(payload);
+    for source in &mut data.health {
+        source.status = crate::source_health::HealthStatus::Bundled;
+    }
+    Ok(data)
 }
 
 pub(crate) async fn fetch_online_sources() -> Result<OnlineData> {
     let client = Client::builder()
         .user_agent(USER_AGENT)
+        .timeout(Duration::from_secs(20))
         .build()
         .context("failed to build fetch client")?;
 
     if let Ok(payload) = fetch_shared_top_games(&client).await {
         return Ok(crate::online_data_from_contract(payload));
+    }
+    if let Ok(bundled) = bundled_online_data() {
+        return Ok(bundled);
     }
 
     let steamcharts_html = client
@@ -74,12 +101,19 @@ pub(crate) async fn fetch_online_sources() -> Result<OnlineData> {
         }
     };
 
+    use crate::{provenance::SourceId, source_health::SourceHealth};
+    let health = vec![
+        SourceHealth::direct(SourceId::Steamcharts, steamcharts.len(), None),
+        SourceHealth::direct(SourceId::Steamdb, steamdb.len(), Some(steamdb_note.clone())),
+        SourceHealth::direct(SourceId::Twitchmetrics, twitchmetrics.len(), None),
+    ];
     Ok(OnlineData {
         steamcharts,
         steamdb,
         twitchmetrics,
         itchio: Vec::new(),
         steamdb_note,
+        health,
     })
 }
 
@@ -462,6 +496,26 @@ mod identity_tests {
     use super::{map_steam_owned_games, steam_app_id_from_href, SteamOwnedGamesResponse};
     use crate::{engine::build_weighted_pool, provenance::SourceId};
 
+    #[test]
+    fn bundled_feed_requires_no_request_and_labels_cached_records() {
+        let data = super::bundled_online_data().unwrap();
+        assert_eq!(data.health.len(), 4);
+        assert!(data.health.iter().all(|source| source.status
+            == crate::source_health::HealthStatus::Bundled
+            && source.count > 0
+            && source.fetched_at.is_some()));
+        let mut previous = data.health[0].clone();
+        previous.fetched_at = Some("2099-01-01T00:00:00Z".into());
+        assert!(!crate::source_health::replace_observation(
+            Some(&previous),
+            Some(&data.health[0])
+        ));
+        let merged = crate::source_health::merged_health(&[previous], &data.health);
+        assert_eq!(
+            merged[0].status,
+            crate::source_health::HealthStatus::Retained
+        );
+    }
     #[test]
     fn steam_import_keeps_equal_titles_with_distinct_app_ids() {
         let response: SteamOwnedGamesResponse = serde_json::from_str(

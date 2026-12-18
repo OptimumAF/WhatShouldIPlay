@@ -8,9 +8,9 @@ mod data;
 mod engine;
 mod manual_store;
 mod provenance;
+mod scan;
 mod ui;
 use contracts::TopGamesPayloadContract;
-use data::refresh_scanned_games;
 use engine::{build_weighted_pool, derive_wheel_data, exclude_statused_games, SpinOperation};
 use ui::settings::render_settings_sidebar;
 use ui::{
@@ -111,6 +111,7 @@ struct DesktopLocalState {
 #[serde(deny_unknown_fields, default)]
 struct LocalSettings {
     ui_lang: UiLang,
+    approved_scan_roots: String,
     include_steamcharts: bool,
     include_steamdb: bool,
     include_twitch: bool,
@@ -134,6 +135,7 @@ impl Default for LocalSettings {
     fn default() -> Self {
         Self {
             ui_lang: UiLang::En,
+            approved_scan_roots: String::new(),
             include_steamcharts: true,
             include_steamdb: true,
             include_twitch: true,
@@ -233,6 +235,7 @@ struct DesktopDataState {
     steam_import_status: Signal<String>,
     status: Signal<String>,
     steamdb_note: Signal<String>,
+    scan: scan::ScanState,
 }
 
 #[derive(Clone, Copy)]
@@ -352,6 +355,7 @@ fn App() -> Element {
     let initial_completed_ids = initial_state.completed_ids.clone();
     let initial_history = initial_state.history.clone();
     let initial_settings = &initial_state.settings;
+    let scan = scan::use_scan_state(initial_settings.approved_scan_roots.clone());
     let data = DesktopDataState {
         ui_lang: use_signal(|| initial_settings.ui_lang),
         steamcharts_games: use_signal(Vec::<GameItem>::new),
@@ -378,6 +382,7 @@ fn App() -> Element {
         steam_import_status: use_signal(String::new),
         status: use_signal(|| tr(UiLang::En, "Idle", "En espera").to_string()),
         steamdb_note: use_signal(String::new),
+        scan,
     };
 
     let settings = DesktopSettingsState {
@@ -442,13 +447,6 @@ fn App() -> Element {
                 "Desktop state could not be saved ({error}). Edits remain available in this session."
             ))),
         }
-    });
-
-    use_future({
-        let scanned_games = data.scanned_games;
-        let status = data.status;
-        let ui_lang = data.ui_lang;
-        move || refresh_scanned_games(scanned_games, status, ui_lang)
     });
 
     let full_pool = build_weighted_pool(
@@ -593,6 +591,7 @@ fn App() -> Element {
                         data.twitch_games,
                         data.steam_import_games,
                         data.scanned_games,
+                        data.scan,
                         data.manual_games,
                         data.manual_text,
                         data.manual_edit_id,
@@ -663,9 +662,6 @@ fn App() -> Element {
                         spin.show_winner_popup,
                         layout.show_sidebar,
                         layout.active_settings_section,
-                        data.scanned_games,
-                        data.status,
-                        data.ui_lang,
                         ui_copy.spin_button_label,
                         ui_copy.you_should_play_label,
                     )}
@@ -694,6 +690,7 @@ fn capture_local_state(
             .collect(),
         settings: LocalSettings {
             ui_lang: (data.ui_lang)(),
+            approved_scan_roots: (data.scan.roots)(),
             include_steamcharts: (settings.include_steamcharts)(),
             include_steamdb: (settings.include_steamdb)(),
             include_twitch: (settings.include_twitch)(),

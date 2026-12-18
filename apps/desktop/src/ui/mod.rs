@@ -5,7 +5,6 @@ use tokio::time::{sleep, Duration};
 pub(crate) mod settings;
 
 use crate::{
-    data::refresh_scanned_games,
     engine::{pick_weighted_index, spin_target_rotation, take_spin_result, SpinOperation},
     format_odds, localize_source_chain, parse_ui_lang,
     provenance::{
@@ -17,7 +16,12 @@ use crate::{
 
 fn evidence_label(lang: UiLang, evidence: ScanEvidence) -> String {
     let kind = match evidence.kind {
-        ScanEvidenceKind::Manifest => tr(lang, "manifest", "manifiesto"),
+        ScanEvidenceKind::Manifest => tr(lang, "manifest and directory", "manifiesto y carpeta"),
+        ScanEvidenceKind::ManifestMissingInstall => tr(
+            lang,
+            "manifest; install unverified",
+            "manifiesto; instalación sin comprobar",
+        ),
         ScanEvidenceKind::DirectoryName => tr(lang, "directory name", "nombre de carpeta"),
         #[cfg(feature = "deep-shortcut-scan")]
         ScanEvidenceKind::ShortcutName => tr(lang, "shortcut name", "nombre de acceso directo"),
@@ -166,7 +170,7 @@ mod availability_tests {
         }];
         let spin = SpinOperation::new(1, &pool, &[1.0], 0, &[], "", "");
         assert!(winner_availability(UiLang::En, "Echo Harbor", Some(&spin))
-            .contains("Steam manifest (unverified)"));
+            .contains("Steam manifest and directory (unverified)"));
         assert_eq!(
             winner_availability(UiLang::En, "Other Game", Some(&spin)),
             "Ownership unknown · Installation unknown"
@@ -240,9 +244,6 @@ pub(crate) fn render_wheel_panel(
     show_winner_popup: Signal<bool>,
     mut show_sidebar: Signal<bool>,
     mut active_settings_section: Signal<String>,
-    scanned_games: Signal<Vec<crate::provenance::ScanCandidate>>,
-    status: Signal<String>,
-    ui_lang: Signal<UiLang>,
     spin_button_label: &'static str,
     you_should_play_label: &'static str,
 ) -> Element {
@@ -304,10 +305,9 @@ pub(crate) fn render_wheel_panel(
                             onclick: move |_| {
                                 show_sidebar.set(true);
                                 active_settings_section.set("library".to_string());
-                                spawn(refresh_scanned_games(scanned_games, status, ui_lang));
                             },
                             strong { "{tr(lang, \"Scan local libraries\", \"Escanear bibliotecas locales\")}" }
-                            span { "{tr(lang, \"Run another local scan now for Steam, Epic, GOG, Ubisoft, and Xbox paths.\", \"Ejecuta otro escaneo local ahora para rutas de Steam, Epic, GOG, Ubisoft y Xbox.\")}" }
+                            span { "{tr(lang, \"Review approved folders and scan local libraries.\", \"Revisa las carpetas aprobadas y escanea bibliotecas locales.\")}" }
                         }
                     }
                 }

@@ -549,6 +549,7 @@ mod tests {
         assert_eq!(state.played_ids, ["manual:synthetic"]);
         state.settings = LocalSettings {
             ui_lang: UiLang::Es,
+            approved_scan_roots: String::new(),
             include_steamcharts: false,
             include_steamdb: false,
             include_twitch: false,

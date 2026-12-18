@@ -27,6 +27,7 @@ pub(crate) enum LauncherId {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ScanEvidenceKind {
     Manifest,
+    ManifestMissingInstall,
     DirectoryName,
     #[cfg(feature = "deep-shortcut-scan")]
     ShortcutName,
@@ -40,6 +41,7 @@ pub(crate) struct ScanEvidence {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ScanCandidate {
+    pub(crate) stable_id: Option<String>,
     pub(crate) name: String,
     pub(crate) evidence: Vec<ScanEvidence>,
 }

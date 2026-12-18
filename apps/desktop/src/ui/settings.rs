@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use crate::{
-    data::{fetch_online_sources, fetch_steam_owned_games, refresh_scanned_games},
+    data::{fetch_online_sources, fetch_steam_owned_games},
     manual_store::{
         append_manual_records, manual_record_label, rename_manual_record, set_manual_status,
         ManualStatus,
@@ -35,6 +35,7 @@ pub(crate) fn render_settings_sidebar(
     twitch_games: Signal<Vec<GameItem>>,
     mut steam_import_games: Signal<Vec<GameItem>>,
     scanned_games: Signal<Vec<crate::provenance::ScanCandidate>>,
+    scan: crate::scan::ScanState,
     mut manual_games: Signal<Vec<ManualGameRecord>>,
     mut manual_text: Signal<String>,
     mut manual_edit_id: Signal<String>,
@@ -49,7 +50,7 @@ pub(crate) fn render_settings_sidebar(
     mut steam_import_status: Signal<String>,
     status: Signal<String>,
     steamdb_note: Signal<String>,
-    ui_lang: Signal<UiLang>,
+    _ui_lang: Signal<UiLang>,
     weighted_mode_label: &'static str,
     adaptive_recommendations_label: &'static str,
     reduced_spin_animation_label: &'static str,
@@ -550,13 +551,6 @@ pub(crate) fn render_settings_sidebar(
                         }
                         button {
                             class: "ghost",
-                            onclick: move |_| {
-                                spawn(refresh_scanned_games(scanned_games, status, ui_lang));
-                            },
-                            {tr(lang, "Scan Game Libraries", "Escanear bibliotecas de juegos")}
-                        }
-                        button {
-                            class: "ghost",
                             onclick: move |_| include_scanned.set(!include_scanned()),
                             {format!("{}: {}", tr(lang, "Local candidates", "Posibles juegos locales"), on_off_label(lang, include_scanned()))}
                         }
@@ -650,10 +644,10 @@ pub(crate) fn render_settings_sidebar(
                             }
                         }
                     }
+                    {crate::scan::render_scan_controls(lang, scan, scanned_games)}
                     if let Some(error) = manual_storage_error() {
                         p { role: "alert", "{error}" }
                     }
-                    p { class: "muted", "{tr(lang, \"Desktop scan checks Steam manifests, Epic launcher manifests, and common install folders for GOG/Ubisoft/Xbox. Shortcut crawling is disabled by default.\", \"El escaneo desktop revisa manifiestos de Steam, Epic y carpetas comunes de GOG/Ubisoft/Xbox. El rastreo de accesos directos esta desactivado por defecto.\")}" }
                     p { class: "muted", "{tr(lang, \"Scan results are local candidates, not verified installations or proof of ownership.\", \"Los resultados del escaneo son posibles juegos locales, no instalaciones verificadas ni prueba de propiedad.\")}" }
                 }
             }

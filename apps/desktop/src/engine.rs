@@ -383,7 +383,7 @@ pub(crate) fn build_weighted_pool_with_itchio(
             insert(
                 &game.name,
                 SourceId::Scan,
-                None,
+                game.stable_id.clone(),
                 scanned_weight,
                 None,
                 None,
@@ -727,6 +727,7 @@ mod tests {
             kind: ScanEvidenceKind::DirectoryName,
         };
         let scanned = ScanCandidate {
+            stable_id: None,
             name: "Echo Harbor".into(),
             evidence: vec![evidence],
         };

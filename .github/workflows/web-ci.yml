@@ -55,6 +55,13 @@ jobs:
       - name: Playwright E2E (Chromium)
         run: npm run test:e2e:ci
 
+      - name: Verify background delivery in an isolated Chromium session
+        env:
+          WSIP_BACKGROUND_TEST: "1"
+        run: |
+          dbus-run-session -- xvfb-run -a node node_modules/@playwright/test/cli.js test \
+            --project=chromium --headed notification-permissions.spec.ts -g "opted-in background"
+
       - name: Lighthouse Accessibility Gate
         run: npx -y @lhci/cli@0.15.1 autorun --config=./lighthouserc.json
 

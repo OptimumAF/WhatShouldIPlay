@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { CategoryFilters } from "../../components/CategoryFilters";
-import { CATALOG_PAGE_SIZE, canLinkIdentity, defaultCatalogFilters, filterCatalog, type CatalogViewFilters } from "../../lib/catalog";
+import { CATALOG_PAGE_SIZE, canLinkIdentity, catalogGameStatus, catalogStatusIndex, defaultCatalogFilters, filterCatalog, type CatalogViewFilters } from "../../lib/catalog";
 import { categoriesOf, evaluateCategories, genreDefinitions, playModeDefinitions, sanitizeCategorySelection, type CategorySelection } from "../../lib/categories";
-import { canonicalIdentity, canonicalSelectionAttributes, safeArtworkUrl, type SelectionAttributeMap, type SelectionAttributes } from "../../lib/selection";
+import { canonicalIdentity, safeArtworkUrl, type SelectionAttributeMap, type SelectionAttributes } from "../../lib/selection";
+import { nextSnoozeCheck } from "../../lib/journal";
 import { sourceLabels, type GameStatusRecord, type PoolGame, type SourceToggleKey } from "../../lib/appConfig";
 import { createManualRecord, type ManualGameRecord } from "../../lib/manualIdentity";
 import type { Collection, JournalEvent } from "../../lib/appSchemas";
@@ -84,10 +85,27 @@ export const CatalogPanel = ({
   const pasteRef = useRef<HTMLTextAreaElement>(null);
   const drawerRef = useRef<HTMLDialogElement>(null);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
-  const matches = useMemo(() => filterCatalog(catalog, filters, attributes, { playedRecords, completedRecords, playedGames, completedGames, collections }),
-    [catalog, filters, attributes, playedRecords, completedRecords, playedGames, completedGames, collections]);
-  const withoutCategories = useMemo(() => filterCatalog(catalog, { ...filters, genres: [], playModes: [] }, attributes, { playedRecords, completedRecords, playedGames, completedGames, collections }),
-    [catalog, filters, attributes, playedRecords, completedRecords, playedGames, completedGames, collections]);
+  const [statusNow, setStatusNow] = useState(Date.now);
+  useEffect(() => { setStatusNow(Date.now()); }, [attributes]);
+  useEffect(() => {
+    const delay = nextSnoozeCheck(Object.values(attributes), Date.now());
+    if (delay === undefined) return;
+    const sync = () => setStatusNow(Date.now());
+    const timer = window.setTimeout(sync, delay);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [attributes, statusNow]);
+  const catalogStatus = useMemo(() => ({playedRecords, completedRecords, playedGames, completedGames, collections, now: statusNow}),
+    [playedRecords, completedRecords, playedGames, completedGames, collections, statusNow]);
+  const statusIndex = useMemo(() => catalogStatusIndex(attributes, catalogStatus), [attributes, catalogStatus]);
+  const matches = useMemo(() => filterCatalog(catalog, filters, attributes, catalogStatus, statusIndex), [catalog, filters, attributes, catalogStatus, statusIndex]);
+  const withoutCategories = useMemo(() => filterCatalog(catalog, { ...filters, genres: [], playModes: [] }, attributes, catalogStatus, statusIndex),
+    [catalog, filters, attributes, catalogStatus, statusIndex]);
   const unknownCount = withoutCategories.filter((game) => {
     const result = evaluateCategories(game, filters, attributes[game.id]);
     return (!result.genreMatches && result.genreUnknown) || (!result.modeMatches && result.modeUnknown);
@@ -203,8 +221,6 @@ export const CatalogPanel = ({
     }
     return titles;
   }, [catalog]);
-  const resolvedPlayed = new Set(playedRecords.map((record) => canonicalIdentity(record.id, attributes)));
-  const resolvedCompleted = new Set(completedRecords.map((record) => canonicalIdentity(record.id, attributes)));
   const markStatus = (games: readonly PoolGame[], kind: "played" | "completed" | "clear") => {
     const {next, legacyRetained} = changeCatalogStatus(editState, games, catalog, kind, new Date().toISOString());
     const changed = applyEdit(next, false);
@@ -343,13 +359,10 @@ export const CatalogPanel = ({
           const canonical = canonicalIdentity(game.id, attributes);
           const categories = categoriesOf(game, attr);
           const duplicates = duplicateTitles.get(nameKey(game.name)) ?? [];
-          const completed = resolvedCompleted.has(canonical) || completedGames?.some((name) => nameKey(name) === nameKey(game.name));
-          const played = resolvedPlayed.has(canonical) || playedGames?.some((name) => nameKey(name) === nameKey(game.name));
-          const resting = attr.snoozeUntil && Date.parse(attr.snoozeUntil) > Date.now();
-          const stage = completed ? "completed" : resting ? "resting" : attr.status === "playing" || attr.status === "started" ? "playing" : played ? "played" : attr.status === "saved" ? "saved" : "unplayed";
+          const {stage,favorite} = catalogGameStatus(game, canonical, statusIndex, statusNow);
           const statusLabels = {
             completed: l("Completed", "Completado"), resting: l("Resting", "En pausa"), playing: l("Playing", "Jugando"),
-            played: l("Played", "Jugado"), saved: l("Saved", "Guardado"), unplayed: l("Unplayed", "No jugado"),
+            played: l("Played", "Jugado"), saved: l("Saved", "Guardado"), abandoned: l("Not tonight", "Esta noche no"), unplayed: l("Unplayed", "No jugado"),
           };
           const genreLabels = genreDefinitions.filter((entry) => categories.genres.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label);
           const modeLabels = playModeDefinitions.filter((entry) => categories.playModes.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label);
@@ -370,7 +383,7 @@ export const CatalogPanel = ({
             </div>
             <div className="catalog-evidence">
               <div className="catalog-availability"><span>{ownership}</span><small>{installation}</small></div>
-              <div className="catalog-status"><span data-status={stage}>{statusLabels[stage]}{attr.favorite ? " ★" : ""}</span></div>
+              <div className="catalog-status"><span data-status={stage}>{statusLabels[stage]}{favorite ? " ★" : ""}</span></div>
               <div className="catalog-session">{attr.sessionMinutes ? <>{attr.sessionMinutes} min <small>{l("Your estimate", "Tu estimación")}</small></> : <>{l("Unknown", "Desconocida")}</>}</div>
             </div>
             <div className="catalog-actions">
@@ -412,7 +425,7 @@ export const CatalogPanel = ({
             onChange={(event) => updateAttribute(detail.id, { installed: event.target.value === "unknown" ? undefined : event.target.value === "true" })}>
             <option value="unknown">{l("Unknown", "Desconocida")}</option><option value="true">{l("Installed", "Instalado")}</option><option value="false">{l("Not installed", "No instalado")}</option>
           </select></label>
-          <label className="category-option"><input type="checkbox" checked={canonicalSelectionAttributes(attributes)[canonicalIdentity(detail.id, attributes)]?.favorite === true} onChange={(event) => onFavorite ? onFavorite({ id: detail.id, name: detail.name }, event.target.checked) : updateAttribute(detail.id, { favorite: event.target.checked })} />{l("Favorite", "Favorito")}</label>
+          <label className="category-option"><input type="checkbox" checked={statusIndex.canonicalAttributes[canonicalIdentity(detail.id, attributes)]?.favorite === true} onChange={(event) => onFavorite ? onFavorite({ id: detail.id, name: detail.name }, event.target.checked) : updateAttribute(detail.id, { favorite: event.target.checked })} />{l("Favorite", "Favorito")}</label>
           <label>{l("Session estimate in minutes", "Duración estimada de sesión en minutos")} <input type="number" min={1} value={detailAttributes.sessionMinutes ?? ""}
             onChange={(event) => updateAttribute(detail.id, { sessionMinutes: Number(event.target.value) > 0 ? Number(event.target.value) : undefined })} /></label>
           <label>{l("Maximum simultaneous players", "Máximo de jugadores simultáneos")} <input type="number" min={1} value={detailAttributes.players ?? ""}

@@ -29,7 +29,7 @@ const exclusions = {
   playedRecords: [{ id: "manual:a", name: "Twin" }], completedRecords: [{ id: "manual:b", name: "Twin" }],
 };
 
-async function seed(page: Page, empty = false) {
+async function seed(page: Page, empty = false, attributeValues: Record<string, unknown> = attributes) {
   const feed = {
     schemaVersion: 1, generatedAt: at,
     sources: Object.fromEntries(["steamcharts", "steamdb", "twitchmetrics", "itchio"].map(id =>
@@ -44,7 +44,7 @@ async function seed(page: Page, empty = false) {
   }, { workspaceKey, seedValues: {
     "pickagame.settings.v1": { activePreset: "custom", weightedMode: false, enabledSources: { manual: true, steamImport: false, steamcharts: false, steamdb: false, twitchmetrics: false, itchio: false } },
     [recordsKey]: empty ? [] : records,
-    [attributesKey]: empty ? {} : attributes,
+    [attributesKey]: empty ? {} : attributeValues,
     [collectionsKey]: empty ? [{ id: "empty", name: "Empty shelf", gameIds: [] }] : collections,
     [exclusionsKey]: empty ? { excludePlayed: false, excludeCompleted: false, playedRecords: [], completedRecords: [] } : exclusions,
     [journalKey]: empty ? [] : [receipt],
@@ -139,6 +139,33 @@ test("canonical bulk status journal is idempotent, raw shelf memberships are exa
   await expect.poll(async () => (await values(page))[collectionsKey]).toEqual([...collections.slice(0, 2), { ...collections[2], gameIds: ["manual:a", "manual:b", "manual:c"] }]);
   await drawer(page).getByRole("button", { name: "Remove from collection", exact: true }).click();
   await expect.poll(async () => (await values(page))[collectionsKey]).toEqual([...collections.slice(0, 2), { ...collections[2], gameIds: ["manual:a", "manual:b"] }]);
+});
+
+test("linked rows and status filters share canonical favorite/outcome precedence and live snooze expiry", async ({ page }) => {
+  await page.clock.install({ time: new Date(at) });
+  await seed(page, false, { ...attributes, "manual:b": { ...attributes["manual:b"], snoozeUntil: "2026-12-18T20:01:00.000Z" } });
+  for (const id of ["manual:a", "manual:b"]) {
+    await expect(row(page, id).locator("[data-status]")).toHaveText("Completed ★");
+  }
+  const filters = page.locator(".catalog-more-filters");
+  await filters.locator("summary").click();
+  const status = filters.getByRole("combobox", { name: "Status", exact: true });
+  await status.selectOption("favorite");
+  await expect(page.locator(".catalog-row")).toHaveCount(2);
+  await status.selectOption("resting");
+  await expect(page.locator(".catalog-row")).toHaveCount(0);
+  await status.selectOption("all");
+  await select(page, "manual:b");
+  await bulk(page).getByRole("button", { name: "Clear recorded status", exact: true }).click();
+  await expect.poll(async () => ((await values(page))[exclusionsKey] as { completedRecords: unknown[] }).completedRecords).toEqual([]);
+  await status.selectOption("resting");
+  await expect(page.locator(".catalog-row")).toHaveCount(2);
+  await expect(row(page, "manual:a").locator("[data-status]")).toHaveText("Resting ★");
+  await page.clock.fastForward(61_000);
+  await expect(page.locator(".catalog-row")).toHaveCount(0);
+  await status.selectOption("playing");
+  await expect(page.locator(".catalog-row")).toHaveCount(2);
+  await expect(row(page, "manual:a").locator("[data-status]")).toHaveText("Playing ★");
 });
 
 for (const operation of ["remove", "mark", "collection", "undo", "quick-add", "preview"] as const) {

@@ -5,6 +5,7 @@ import type { AdvancedFilters } from "../lib/appConfig";
 import { resetSessionFilters, type SessionSettings } from "../lib/session";
 
 interface SessionControlsProps {
+  collections: readonly import("../lib/appSchemas").Collection[];
   value: AdvancedFilters;
   onChange: (next: AdvancedFilters) => void;
   eligibleCount?: number;
@@ -12,7 +13,7 @@ interface SessionControlsProps {
   availableTags?: readonly string[];
   weightedMode?: boolean;
 }
-export const SessionControls = ({ value, onChange, eligibleCount, previewCount, availableTags = [], weightedMode = true }: SessionControlsProps) => {
+export const SessionControls = ({ collections, value, onChange, eligibleCount, previewCount, availableTags = [], weightedMode = true }: SessionControlsProps) => {
   const { i18n } = useTranslation();
   const l = (english: string, spanish: string) => i18n.resolvedLanguage?.startsWith("es") ? spanish : english;
   const listId = useId();
@@ -44,6 +45,14 @@ export const SessionControls = ({ value, onChange, eligibleCount, previewCount, 
           <input list={listId} placeholder={l("Any", "Cualquiera")} value={draft.preferenceTag ?? ""} onChange={(event) => update({ preferenceTag: event.target.value || undefined })} />
           <datalist id={listId}>{availableTags.map((tag) => <option key={tag} value={tag} />)}</datalist>
         </label>
+        {(collections.length > 0 || draft.collectionId) && <label>{l("Saved collection", "Colección guardada")}
+          <select value={draft.collectionId ?? ""} onChange={event => update({collectionId: event.target.value || undefined})}>
+            <option value="">{l("Any", "Cualquiera")}</option>
+            {draft.collectionId && !collections.some(c => c.id === draft.collectionId) &&
+              <option value={draft.collectionId}>{l("Unavailable", "No disponible")}</option>}
+            {collections.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+          </select>
+        </label>}
         <label>{l("Library scope", "Lista de juegos")}
           <select value={draft.selectionScope ?? "any"} onChange={(event) => update({ selectionScope: event.target.value as SessionSettings["selectionScope"] })}>
             <option value="any">{l("Any", "Cualquiera")}</option><option value="collection">{l("My collection", "Mi colección")}</option><option value="discover">{l("Discover", "Descubrir")}</option>

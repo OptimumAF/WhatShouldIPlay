@@ -63,3 +63,13 @@ test("snooze compares actual timestamps across offset changes", () => {
   const after = deriveSelection({ ...input, attributes: attr, now: "2026-01-01T17:00:00Z" });
   assert.ok(after.activePool.some((game) => game.id === "manual:solo"));
 });
+
+test("named collections retain missing IDs and do not broaden a stale profile", () => {
+  const filters = { ...defaultFilters, collectionId: "shelf" };
+  assert.equal(deriveSelection({ ...input, filters }).activePool.length, 0);
+  const collections = [{id: "shelf", name: "Friday", gameIds: ["manual:coop", "manual:missing"]}];
+  const picked = deriveSelection({ ...input, filters, collections });
+  assert.deepEqual(picked.activePool.map(game => game.id), ["manual:coop"]);
+  assert.deepEqual(collections[0].gameIds, ["manual:coop", "manual:missing"]);
+  assert.equal(resetSessionFilters(filters).collectionId, undefined);
+});

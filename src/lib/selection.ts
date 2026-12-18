@@ -178,7 +178,7 @@ export const canonicalIdentity = (id: string, attributes: SelectionAttributeMap)
   return current;
 };
 
-type FilterReason = "scope" | "party" | "contentType" | "genre" | "playMode" | "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
+type FilterReason = "collection" | "scope" | "party" | "contentType" | "genre" | "playMode" | "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
 export type FilterReasonCounts = Record<FilterReason, number>;
 
 interface SelectionInput {
@@ -195,6 +195,7 @@ interface SelectionInput {
   excludeCompleted: boolean;
   spinHistory: readonly SpinHistoryItem[];
   cooldownSpins: number;
+  collections?: readonly import("./appSchemas").Collection[];
   attributes?: SelectionAttributeMap;
   now?: string;
 }
@@ -202,7 +203,7 @@ interface SelectionInput {
 export const deriveSelection = ({
   pool, catalog = pool, filters, weightedMode, adaptiveRecommendations, playedGames, completedGames,
   playedRecords, completedRecords, excludePlayed, excludeCompleted, spinHistory, cooldownSpins,
-  attributes = {}, now = "",
+  collections = [], attributes = {}, now = "",
 }: SelectionInput) => {
   const selectionMode = selectionModeFor(weightedMode, adaptiveRecommendations);
   const resolveId = (id: string) => canonicalIdentity(id, attributes);
@@ -215,7 +216,9 @@ export const deriveSelection = ({
     const linked = (catalogById.get(game.id) ?? []).map((entry) => attributes[entry.id] ?? {});
     return Object.assign({}, ...linked, attributes[game.id] ?? {}) as SelectionAttributes;
   };
-  const counts: FilterReasonCounts = { scope: 0, party: 0, contentType: 0, genre: 0, playMode: 0, availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
+  const members = filters.collectionId
+    ? new Set(collections.find(item => item.id === filters.collectionId)?.gameIds.map(resolveId) ?? []) : null;
+  const counts: FilterReasonCounts = { collection: 0, scope: 0, party: 0, contentType: 0, genre: 0, playMode: 0, availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
   let unknownExcludedCount = 0;
   let categoryUnknownExcludedCount = 0;
   const invalidFilterRange = Boolean(filters.releaseFrom && filters.releaseTo && filters.releaseFrom > filters.releaseTo) ||
@@ -235,6 +238,7 @@ export const deriveSelection = ({
       if (unknown) unknownExcludedCount++;
       return false;
     };
+    if (members && !members.has(game.id)) return reject("collection");
     const allows = (value: boolean | undefined) => value === true || (value === undefined && filters.includeUnknowns === true);
     const allowsSession = (value: boolean | undefined) => value === true || (value === undefined && filters.includeUnknownSession === true);
     const platforms = [...new Set([...(game.platforms ?? []), ...(attr.platforms ?? [])])];

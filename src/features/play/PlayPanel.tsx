@@ -78,7 +78,7 @@ export function PlayPanel({
   const { t, i18n } = useTranslation();
   const es = i18n.language.startsWith("es");
   const l = (en: string, translated: string) => es ? translated : en;
-  const { attributes, availableTags, previewCount, commitChoice, activePool, adaptivePoolWeights, adaptiveRecommendations, decisionTrace, wheelIndex, instantPick, categoryUnknownExcludedCount } = useRoom();
+  const { workspace, attributes, availableTags, previewCount, commitChoice, activePool, adaptivePoolWeights, adaptiveRecommendations, decisionTrace, wheelIndex, instantPick, categoryUnknownExcludedCount } = useRoom();
   const [expanded, setExpanded] = useState(false);
   const [limit, setLimit] = useState(40);
   const [query, setQuery] = useState("");
@@ -100,9 +100,12 @@ export function PlayPanel({
       <div className="evening-controls">
         <CategoryFilters value={recovery.filters} onChange={next => recovery.change(next)}
           unknownCount={categoryUnknownExcludedCount} idPrefix="tonight"/>
+        {recovery.filters.collectionId && <button className="ghost" type="button" onClick={() => recovery.change({ collectionId: undefined })}>
+          {l("Remove collection", "Quitar colección")} · {workspace.collections.find(item => item.id === recovery.filters.collectionId)?.name ?? l("Unavailable", "No disponible")} ×
+        </button>}
         <details className="session-prompt"><summary>{l("Time, mood & players", "Tiempo, ánimo y jugadores")}
           {recovery.filters.sessionMinutes ? " · " + recovery.filters.sessionMinutes + " min" : ""}</summary>
-          <SessionControls value={recovery.filters} onChange={recovery.change} weightedMode={weightedMode}
+          <SessionControls key={workspace.activeProfileId} collections={workspace.collections} value={recovery.filters} onChange={recovery.change} weightedMode={weightedMode}
             availableTags={availableTags} eligibleCount={activePoolCount} previewCount={previewCount} />
         </details>
       {advancedFilterExhausted ? <p className="status">{t("advancedFilterExhausted")}</p> : null}

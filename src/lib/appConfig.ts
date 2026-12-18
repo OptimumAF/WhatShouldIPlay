@@ -127,6 +127,7 @@ export interface AdvancedFilters {
   playModes?: PlayModeId[];
   includeUnknownCategories?: boolean;
   gamesOnly?: boolean;
+  collectionId?: string;
   selectionScope?: "any" | "collection" | "discover";
   sessionParty?: "any" | "solo" | "group";
   includeUnknownSession?: boolean;
@@ -412,6 +413,7 @@ export const sanitizeFilters = (input: AdvancedFilters | null | undefined): Adva
     includeUnknowns: input.includeUnknowns === true,
     ...sanitizeCategorySelection(input),
     gamesOnly: input.gamesOnly === true,
+    collectionId: input.collectionId?.trim() || undefined,
     selectionScope: input.selectionScope === "collection" || input.selectionScope === "discover" ? input.selectionScope : "any",
     sessionParty: input.sessionParty === "solo" || input.sessionParty === "group" ? input.sessionParty : "any",
     includeUnknownSession: input.includeUnknownSession ?? input.includeUnknowns === true,

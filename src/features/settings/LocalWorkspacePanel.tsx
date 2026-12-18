@@ -19,6 +19,7 @@ export interface LocalWorkspacePanelProps {
   setActiveProfileId: (id: string) => void;
   currentSettings: () => StoredSettings;
   applySettings: (settings: StoredSettings) => void;
+  useCollection: (id: string) => void;
   collections: Collection[];
   setCollections: Dispatch<SetStateAction<Collection[]>>;
   journal: JournalEvent[];
@@ -39,7 +40,7 @@ const download = (filename: string, data: unknown) => {
 export const LocalWorkspacePanel = ({
   area, buildSnapshot, applySnapshot, pushRestorePoint, restorePoints,
   profiles, activeProfileId, setProfiles, setActiveProfileId, currentSettings, applySettings,
-  collections, setCollections, journal, setJournal, catalog, persistence,
+  useCollection, collections, setCollections, journal, setJournal, catalog, persistence,
 }: LocalWorkspacePanelProps) => {
   const { i18n, t } = useTranslation();
   const l = (english: string, spanish: string) => i18n.resolvedLanguage?.startsWith("es") ? spanish : english;
@@ -49,6 +50,7 @@ export const LocalWorkspacePanel = ({
   const [message, setMessage] = useState("");
   const [profileName, setProfileName] = useState("");
   const [collectionName, setCollectionName] = useState("");
+  const [removedCollection, setRemovedCollection] = useState<Collection | null>(null);
   const [selectedCollection, setSelectedCollection] = useState("");
   const [query, setQuery] = useState("");
   const [collectionPage, setCollectionPage] = useState(0);
@@ -113,7 +115,7 @@ export const LocalWorkspacePanel = ({
       return;
     }
     const id = crypto.randomUUID();
-    const settings = duplicate ? active?.settings ?? currentSettings() : currentSettings();
+    const settings = duplicate && active && !dirty ? active.settings : currentSettings();
     if (active && dirty) saveProfile(active.id);
     setProfiles((current) => [{ id, name, updatedAt: new Date().toISOString(), settings }, ...current]);
     setActiveProfileId(id);
@@ -130,7 +132,11 @@ export const LocalWorkspacePanel = ({
   };
   const createCollection = () => {
     const name = collectionName.trim();
-    if (!name) return;
+    if (!name || collections.length >= 1000 || collections.some(item => item.name.toLowerCase() === name.toLowerCase())) {
+      setMessage(l("Use a unique collection name. Up to 1,000 collections are supported.", "Elige un nombre único. Puedes guardar hasta 1000 colecciones."));
+      return;
+    }
+    setMessage("");
     const id = crypto.randomUUID();
     setCollections((current) => [...current, { id, name, gameIds: [] }]);
     setSelectedCollection(id);
@@ -234,7 +240,29 @@ export const LocalWorkspacePanel = ({
           <option value="">{l("Choose a collection", "Seleccionar una colección")}</option>
           {collections.map((item) => <option value={item.id} key={item.id}>{item.name} ({numberLabel(item.gameIds.length)})</option>)}
         </select></label>
+        {removedCollection && <button type="button" className="ghost" onClick={() => {
+          if (collections.length >= 1000 || collections.some(item => item.id === removedCollection.id || item.name.toLowerCase() === removedCollection.name.toLowerCase())) {
+            setMessage(l("Make room for the original collection and name first.", "Primero deja espacio para el nombre y la colección original."));
+            return;
+          }
+          setCollections(current => [...current, removedCollection]); setSelectedCollection(removedCollection.id); setRemovedCollection(null);
+        }}>{l("Undo collection removal", "Deshacer eliminación de colección")}</button>}
         {collection && <>
+          <div className="button-row">
+            <button type="button" onClick={() => useCollection(collection.id)}>{l("Use collection for Tonight", "Usar colección esta noche")}</button>
+            <button type="button" className="ghost" onClick={() => {
+              const name = collectionName.trim();
+              if (!name || collections.some(item => item.id !== collection.id && item.name.toLowerCase() === name.toLowerCase())) {
+                setMessage(l("Enter a unique collection name above.", "Escribe un nombre único arriba.")); return;
+              }
+              setCollections(current => current.map(item => item.id === collection.id ? {...item, name} : item));
+              setCollectionName(""); setMessage("");
+            }}>{l("Rename collection", "Renombrar colección")}</button>
+            <button type="button" className="ghost" onClick={() => {
+              setRemovedCollection(collection); setCollections(current => current.filter(item => item.id !== collection.id));
+              setSelectedCollection("");
+            }}>{l("Remove collection", "Eliminar colección")}</button>
+          </div>
           <label>{l("Find games", "Buscar juegos")} <input id="collection-search" type="search" value={query} onChange={(event) => {
             setQuery(event.target.value);
             setCollectionPage(0);

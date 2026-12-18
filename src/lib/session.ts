@@ -1,8 +1,8 @@
 import type { AdvancedFilters } from "./appConfig";
 
-export type SessionSettings = Pick<AdvancedFilters, "sessionMinutes" | "sessionParty" | "minPlayers" | "preferenceTag" | "selectionScope" | "availability" | "includeUnknownSession" | "gamesOnly">;
+export type SessionSettings = Pick<AdvancedFilters, "collectionId" | "sessionMinutes" | "sessionParty" | "minPlayers" | "preferenceTag" | "selectionScope" | "availability" | "includeUnknownSession" | "gamesOnly">;
 const sessionDefaults: SessionSettings = {
-  sessionMinutes: undefined, sessionParty: "any", minPlayers: undefined, preferenceTag: undefined,
+  collectionId: undefined, sessionMinutes: undefined, sessionParty: "any", minPlayers: undefined, preferenceTag: undefined,
   selectionScope: "any", availability: "any", includeUnknownSession: false, gamesOnly: false,
 };
 

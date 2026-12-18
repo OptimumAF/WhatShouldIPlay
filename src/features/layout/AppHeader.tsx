@@ -46,7 +46,6 @@ export function AppHeader({
               const previous = workspace.currentSettings();
               const active = workspace.profiles.find(profile => profile.id === workspace.activeProfileId);
               if (active && JSON.stringify(previous) !== JSON.stringify(active.settings)) {
-                if (!window.confirm(es ? "¿Guardar los cambios en el perfil actual antes de cambiar?" : "Save changes to the current profile before switching?")) return;
                 workspace.setProfiles(current => current.map(profile => profile.id === active.id
                   ? {...profile, settings: previous, updatedAt: new Date().toISOString()} : profile));
               }

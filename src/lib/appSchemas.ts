@@ -112,6 +112,7 @@ export const cloudSettingsSchema = z.object({
       playModes: z.array(z.string()).transform(normalizePlayModes).optional(),
       includeUnknownCategories: z.boolean().optional(),
       gamesOnly: z.boolean().optional(),
+      collectionId: pathFreeString.optional(),
       selectionScope: z.enum(["any", "collection", "discover"]).optional(),
       sessionParty: z.enum(["any", "solo", "group"]).optional(),
       includeUnknownSession: z.boolean().optional(),

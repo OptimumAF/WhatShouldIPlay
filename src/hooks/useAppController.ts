@@ -146,7 +146,7 @@ export const useAppController = () => {
     statusExhausted,
     cooldownSaturated,
   } = useGamePoolData({
-    attributes,
+    attributes, collections,
     topGames,
     manualRecords,
     steamImportGames,
@@ -731,6 +731,11 @@ export const useAppController = () => {
         buildSnapshot: buildCloudSnapshot, applySnapshot: applyCloudSnapshot, pushRestorePoint: pushCloudRestorePoint,
         restorePoints: cloudRestorePoints, profiles: accountProfiles, activeProfileId: activeAccountProfileId,
         setProfiles: setAccountProfiles, setActiveProfileId: setActiveAccountProfileId, currentSettings: currentSettingsSnapshot,
+        useCollection: (id: string) => {
+          setFilters(current => ({ ...current, collectionId: id }));
+          markCustom();
+          handleHeaderTabChange("play");
+        },
         applySettings: applyStoredSettings, collections, setCollections, journal, setJournal, catalog, persistence,
       },
       previewCount: (draft: AdvancedFilters) => previewSelection(draft).activePool.length, availableTags,

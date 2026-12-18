@@ -23,6 +23,7 @@ export function PoolRecovery(props: PoolRecoveryProps) {
   const es = i18n.language.startsWith("es");
   const { filters, change, basePoolCount, statusExcludedCount, cooldownExcludedCount } = props;
   const reasons: Record<keyof FilterReasonCounts, [string, Partial<AdvancedFilters>]> = {
+    collection: [es ? "Colección" : "Collection", { collectionId: undefined }],
     scope: [es ? "Lista" : "Library scope", { selectionScope: "any" }],
     party: [es ? "Grupo" : "Party", { sessionParty: "any", minPlayers: undefined }],
     contentType: [es ? "Solo juegos" : "Games only", { gamesOnly: false }],

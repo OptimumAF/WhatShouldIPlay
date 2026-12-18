@@ -177,7 +177,14 @@ try {
     for (const [field, value] of Object.entries(original.history[0])) {
       assert.deepEqual(saved.history[0][field], value, field);
     }
+    await expect(receipt.locator(".source-chip")).toHaveAttribute("data-source", "manual");
+    await expect(receipt.locator(".source-chip")).toHaveText("Manual");
+    await expect(receipt).toContainText("Ownership unknown");
     await shot(phase + "-receipt", receipt);
+    await nav("Journal").click();
+    const row = page.locator(".history-list li").filter({hasText:"North Fixture"});
+    await expect(row.getByText("Manual", {exact:true})).toBeVisible();
+    await expect(row).toContainText("33.3%");
     await nav("Library").click();
     for (const {name} of original.manual_records) await expect(page.getByText(name, {exact:true}).first()).toBeVisible();
     check("Historical v3 writer to v4 settings save preserves records, receipt and statuses");

@@ -126,6 +126,21 @@ struct SpinHistoryItem {
     choice_method: Option<String>,
 }
 
+impl SpinHistoryItem {
+    // Imported and historical entries can have stale, translated or arbitrary
+    // labels. Keep that snapshot intact and prefer the receipt's exact IDs.
+    fn source_chain(&self) -> String {
+        if self.source_ids.is_empty() {
+            return self.sources.clone();
+        }
+        self.source_ids
+            .iter()
+            .map(|id| id.display_label())
+            .collect::<Vec<_>>()
+            .join(" + ")
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DesktopLocalState {
@@ -518,7 +533,7 @@ fn App() -> Element {
         winner_sources: use_signal(|| {
             initial_history
                 .first()
-                .map(|item| item.sources.clone())
+                .map(SpinHistoryItem::source_chain)
                 .unwrap_or_default()
         }),
         winner_odds: use_signal(|| {
@@ -1118,7 +1133,7 @@ fn restore_local_state(
         value
             .history
             .first()
-            .map(|entry| entry.sources.clone())
+            .map(SpinHistoryItem::source_chain)
             .unwrap_or_default(),
     );
     spin.winner_odds.set(
@@ -1371,6 +1386,29 @@ fn online_data_from_contract(payload: TopGamesPayloadContract) -> OnlineData {
 mod metadata_adapter_tests {
     use super::{build_weighted_pool, online_data_from_contract, TopGamesPayloadContract};
     use crate::provenance::SourceId;
+
+    #[test]
+    fn receipt_labels_follow_known_ids_without_rewriting_the_snapshot() {
+        let mut receipt = super::SpinHistoryItem {
+            sources: "Manual".into(),
+            source_ids: vec![SourceId::SteamImport, SourceId::Steamcharts],
+            ..Default::default()
+        };
+        let before = receipt.clone();
+        assert_eq!(receipt.source_chain(), "Steam Import + SteamCharts");
+        assert_eq!(
+            super::localize_source_chain(super::UiLang::Es, &receipt.source_chain()),
+            "Importación de Steam + SteamCharts"
+        );
+        assert_eq!(receipt, before);
+        receipt.source_ids.clear();
+        assert_eq!(receipt.source_chain(), "Manual");
+        receipt.sources = "Unrecognized".into();
+        assert_eq!(
+            super::localize_source_chain(super::UiLang::En, &receipt.source_chain()),
+            "Unknown source"
+        );
+    }
 
     #[test]
     fn result_links_accept_https_without_embedded_credentials_only() {

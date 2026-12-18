@@ -707,7 +707,7 @@ pub(crate) fn render_spin_history_panel(
                         li {
                             div {
                                 strong { "{entry.display_name}" }
-                                small { "{localize_source_chain(lang, &entry.sources)}" }
+                                small { "{localize_source_chain(lang, &entry.source_chain())}" }
                                 small { "{availability_summary(lang, &entry.source_ids, &[])}" }
                             }
                             span { "{format_odds(lang,entry.odds)}" }
@@ -865,7 +865,7 @@ fn finalize_spin_result(
 
     spinning.set(false);
     winner.set(selected.display_name.clone());
-    winner_sources.set(selected.sources.clone());
+    winner_sources.set(selected.source_chain());
     winner_odds.set(selected.odds);
 
     if let Some(id) = selected.id.as_deref() {

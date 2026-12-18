@@ -97,6 +97,13 @@ for (const imported of [false, true]) {
     const expected = imported
       ? "In imported Steam library; installation has not been checked."
       : "Trend listing only; ownership and installation have not been checked.";
-    await expect(page.locator(".winner.winner-rich p.muted")).toHaveText(expected, { timeout: 10_000 });
+    const result = page.locator(".winner.winner-rich");
+    await expect(result.locator("p.muted")).toHaveText(expected, { timeout: 10_000 });
+    for (const step of ["initial", "restored"]) {
+      if (step === "restored") await page.reload();
+      await expect(result.locator('[data-source="steamcharts"]')).toHaveCount(1);
+      await expect(result.locator('[data-source="steamImport"]')).toHaveCount(imported ? 1 : 0);
+      await expect(result.locator("p.muted")).toHaveText(expected);
+    }
   });
 }

@@ -59,6 +59,8 @@ jobs:
         env:
           WSIP_BACKGROUND_TEST: "1"
         run: |
+          export WSIP_TEST_CHROME="$(command -v google-chrome)"
+          google-chrome --version
           dbus-run-session -- xvfb-run -a node node_modules/@playwright/test/cli.js test \
             --project=chromium --headed notification-permissions.spec.ts -g "opted-in background"
 

@@ -1,42 +1,21 @@
 # WhatShouldIPlay
 
 [![Deploy Web App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/deploy-pages.yml/badge.svg?branch=master)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/deploy-pages.yml)
-[![Build Desktop App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/build-desktop.yml/badge.svg?branch=master)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/build-desktop.yml)
-[![Web CI](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/web-ci.yml/badge.svg?branch=master)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/web-ci.yml)
+[![Build Desktop App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/build-desktop.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/build-desktop.yml)
+[![Web CI](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/web-ci.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/web-ci.yml)
 
-WhatShouldIPlay is an open source game-picker platform with:
+Choose a game for the evening you have. Paste a few titles, select **Use my list**, then **Pick my game**. You can also import a file or try a temporary sample shelf. No account or API key is needed.
 
-- A GitHub Pages web app for spinning a wheel from a periodically generated top-game feed and user-entered games
-- A Rust + Dioxus desktop app with local game scanning and a corresponding spin experience
-- Automated data refresh and deployment workflows
+This README describes the `main` integration branch. The [public site](https://optimumaf.github.io/WhatShouldIPlay/) follows the separate Pages release path on `master`. See [roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) for the current checklist, [client support](docs/feature-parity.md) for tested capabilities and [verification evidence](docs/verification-log.md) for results and limits.
 
-Live site:
+## The Game Room
 
-- https://optimumaf.github.io/WhatShouldIPlay/
+- **Tonight** narrows the pool by genre, play mode and available time. Try an equal-odds or weighted pick, skip the animation or compare a shortlist. The wheel reveals the decision. The displayed odds describe the draw.
+- **Library** searches manual titles, imported Steam games and discovered titles. Track your own estimates and availability. A trend rank, game name or folder match alone cannot establish ownership or installation.
+- **Journal** separates picks from intent, feedback and play progress. Mark a game played or completed intentionally. Reopen the last result after a reload.
+- **Settings** manages sources, rules, appearance and [backups](docs/portable-backups.md). Profiles hold preferences and share the device library. Switching and deleting profiles leave the library in place.
 
-## Features
-
-- Multi-source pool support:
-  - SteamCharts
-  - SteamDB (with Steam charts API fallback)
-  - TwitchMetrics
-  - itch.io top rated
-  - Manual game entry
-  - Desktop-only local scan (Steam manifests + Epic manifests + common Epic/GOG/Ubisoft/Xbox install folders)
-- Mode presets (`Balanced Mix`, `Quick Pick`, `No Repeats`, `Owned Focus`)
-- Weighted wheel odds with per-source weighting controls
-- Spin history + configurable cooldown to reduce immediate repeats
-- Advanced filters (platform, tags, estimated length, release window, price)
-- Steam account import using Steam Web API key + SteamID64
-- Source-mix random wheel spin with animated result
-- Winner popup celebration overlay with odds + source details in both web and desktop apps
-- Optional web cloud sync across browsers via a user-provided secret GitHub Gist (unlisted, not private); desktop sync is not implemented
-- Progressive Web App support (installable web app + offline shell cache)
-- Optional web notifications for trend updates and spin reminders
-- Multi-language web UI support (English and Spanish)
-- Scheduled data refresh and deterministic static hosting
-
-Implementation and verification status for each capability, including desktop gaps, is in the [capability/parity audit](docs/feature-parity.md). The [development plan](docs/DEVELOPMENT_PLAN.md) tracks remaining work.
+The browser supports local Steam files. Desktop can also scan approved roots and review possible installs. Steam account access depends on a key and profile visibility. Use the file path for account-free testing. Browser sync is optional. Local groups use one screen and public vetoes. Preview the public data before sharing any choice.
 
 ## Technology
 
@@ -63,7 +42,7 @@ Implementation and verification status for each capability, including desktop ga
 
 - Node.js 22.23.3 (see `.nvmrc`; Vite 7 requires at least Node 22.12 on this line)
 - npm 10.9.9 (bundled with the pinned Node release)
-- Rust toolchain (for desktop app only)
+- Rust 1.93.1 and [native build requirements](apps/desktop/README.md) for the desktop app
 
 ### Web App
 
@@ -92,11 +71,7 @@ cd apps/desktop
 cargo run --locked --features deep-shortcut-scan
 ```
 
-Configure Windows code-signing secrets for CI (requires a `.pfx` code-signing cert):
-
-```powershell
-.\scripts\set-windows-signing-secrets.ps1 -CertPath "C:\path\codesign.pfx" -CertPassword "your-password"
-```
+For package checks and signing prerequisites, read the [release guide](docs/RELEASING.md).
 
 Release build:
 
@@ -122,10 +97,11 @@ cargo build --locked --release
 
 - `refresh-data.yml`: Scheduled source data refresh every 6 hours
 - `deploy-pages.yml`: Web build and Pages deploy on `master`
-- `build-desktop.yml`: Windows/macOS/Linux desktop artifact builds on push/PR to `master`
+- `build-desktop.yml`: Windows/macOS/Linux checks and artifacts for `main` and `master`
 - `package-desktop.yml`: Manually dispatched, checksummed and attested desktop candidate packaging
 - `release-desktop-signed.yml`: Explicit publication of a reviewed candidate at its exact version tag, with signed Windows verification
-- `web-ci.yml`: Web quality checks on push/PR
+- `web-ci.yml`: Browser checks, Axe and Lighthouse on push/PR
+- `quality-ci.yml` runs the [visual and performance suite](docs/visual-quality.md) on both branches
 
 ## Data Source Caveats
 
@@ -139,9 +115,9 @@ Earlier versions could include a Steam API key in Gist sync snapshots and retain
 
 ## Optional Gist sync privacy
 
-The web app creates or updates `whatshouldiplay-sync.json` through `api.github.com` only when you choose a sync action. The snapshot includes settings, named profiles, manual and Steam-imported games and metadata, SteamID64, exclusions, notification preferences, and spin history. Credential fields are omitted. The GitHub token authenticates the API request and remains in page memory only; the Steam API key is also session-only. Reloading requires reentry. Gist ID and non-secret imported game data remain in local browser storage until changed or disconnected.
+The web app creates or updates `whatshouldiplay-sync.json` through `api.github.com` only when you choose a sync action. Review the exact JSON before uploading. It can include settings, profiles, library records, collections, overrides, SteamID64, exclusions, notification preferences, history and journal activity. Credential fields are omitted. The GitHub token authenticates the API request and remains in page memory only; the Steam API key is also session-only. Reloading requires reentry. Gist ID and non-secret imported game data remain in local browser storage until changed or disconnected.
 
-A secret Gist is unlisted, **not private**: anyone with its URL can read it. The app does not encrypt snapshots before upload. Disconnect clears the local token, Gist ID, and sync reference without deleting local games or remote Gist content. See [GitHub's Gist visibility guidance](https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists).
+Anyone with the URL of an unlisted Gist can read it. Review [conflict handling and remote retention](docs/cloud-sync.md) before enabling sync. The app does not encrypt snapshots before upload. Disconnect clears the local token, Gist ID, and sync reference without deleting local games or remote Gist content. See [GitHub's Gist visibility guidance](https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists).
 
 ## Open Source Standards
 

@@ -2,51 +2,53 @@
 
 ## Web
 
-Web deploy is automatic on push to `master` via `deploy-pages.yml`.
+The Pages workflow builds the committed dataset. Review the data-refresh pull request separately before integration. Public deployment requires the owner's release authorization.
 
-## Desktop
+## Desktop candidate
 
-Desktop artifacts are produced for Windows, macOS, and Linux on push and pull
-request to `master` by `build-desktop.yml`.
+Build Desktop App runs locked tests and produces CI executables and checksums on integration branches. These are CI artifacts. The authoritative distributable route is the manually dispatched **Package Desktop Installers** workflow (`package-desktop.yml`).
 
-Each push to `master` also generates:
+1. Update the desktop Cargo version and lockfile as needed. Add a versioned heading such as `## [0.1.1]` with actual release notes to `CHANGELOG.md`.
+2. Dispatch the package workflow at the exact intended commit. Leave Windows signing off for an unsigned rehearsal. Turn it on only when signing is authorized and the Windows certificate secrets are configured.
+3. Download the three named candidate workflow artifacts. Each contains the final package, a per-package SHA-256 checksum and an attested JSON manifest giving commit, version, platform, architecture, format and signing/notarization status.
 
-- `SHA256SUMS.txt` for artifact integrity checks.
-- A GitHub artifact attestation (SLSA provenance) for the `.exe` and checksum file.
+| Platform | Format | Status |
+|---|---|---|
+| Windows | Portable .exe | Authenticode validity is checked when signing is requested. The package is a portable executable. |
+| Linux | .deb | Native package, signing not applicable to this workflow. |
+| macOS | .app.zip | Application bundle for transport, signing and notarization remain unverified. |
 
-Native installer packaging is produced by `package-desktop.yml` on version tags
-(`v*`) and manual runs:
+Each filename includes version, platform, architecture and format. The candidate workflow never creates a GitHub Release. Workflow artifacts follow the repository's configured access and retention settings.
 
-- Windows: portable `.exe`
-- Linux: `.deb`
-- macOS: `.app.zip` (app bundle zipped for transport)
+Verify the downloaded bytes with:
 
-On version tags, `package-desktop.yml` now also publishes those packaged artifacts
-directly to the corresponding GitHub Release.
-
-Signed Windows release publishing is handled by `release-desktop-signed.yml`
-on version tags (`v*`). It requires:
-
-- `WINDOWS_CERT_BASE64` secret
-- `WINDOWS_CERT_PASSWORD` secret
-
-The workflow will fail early if these secrets are missing to avoid unsigned
-production releases.
-
-For tagged releases:
-
-1. Update `CHANGELOG.md`.
-2. Create and push a version tag:
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
+```powershell
+./scripts/verify-desktop-candidate.ps1 -CandidateDirectory <download-directory> -ExpectedVersion 0.1.1 -ExpectedCommit <40-character-commit>
 ```
 
-3. Wait for the release workflows to publish the packaged desktop assets.
-
-4. Verify artifact integrity and provenance before distribution:
+Verify the attestation of each package, checksum and JSON manifest against the packaging workflow:
 
 ```bash
-gh attestation verify <artifact-path-or-uri> --repo OptimumAF/WhatShouldIPlay
+gh attestation verify <artifact-path> --repo OptimumAF/WhatShouldIPlay --signer-workflow OptimumAF/WhatShouldIPlay/.github/workflows/package-desktop.yml
 ```
+
+## Candidate platform rehearsal
+
+Use independently controlled clean test profiles or machines. Record the package filename/hash, source commit, OS/version and architecture, and the exact result for each supported platform.
+
+- Fresh install or portable launch, including first-open prompts, application identity, icon, menu integration, and the manual game and spin flow.
+- Upgrade from the previous supported version with a saved manual library, enabled sources, settings, exclusions and history. Confirm the saved state remains usable after restart.
+- Verify offline startup and trend-data failure handling, and inspect the native package for unexpected files.
+- Rehearse uninstall or portable-file removal while preserving application data unless the tester separately elects to remove it. Restore the earlier version using a protected copy of the test profile and record rollback behavior.
+- On Windows, check the published candidate's signature and checksum. On macOS, record Gatekeeper and notarization findings using the actual build. On Linux, confirm package installation and dependency handling.
+- Leave unsupported or unavailable platform checks open. The candidate is not release-ready until the included scope and platform limitations are explicitly reviewed.
+
+## Publish a reviewed candidate
+
+Tagging and package workflow completion do not publish a release. Once the candidate, its platform rehearsal and signing status have been reviewed, create the version tag at the candidate commit with the owner's authorization.
+
+Dispatch **Publish Reviewed Desktop Candidate** (`release-desktop-signed.yml`) from the default branch. Enter the existing version tag and successful candidate run ID, and explicitly approve publication. Windows candidates require verified Authenticode signing. A macOS candidate whose signing/notarization is still unverified requires explicit acceptance and disclosure. The workflow checks the exact run, tagged source, Cargo version, versioned changelog, final checksums and workflow attestations. It creates a draft, checks the complete expected asset set, re-downloads and verifies every uploaded byte against the reviewed candidate, and publishes it. If the draft/upload fails, inspect the existing draft before any retry.
+
+The former **Release Desktop EXE** workflow has been retired as a publisher. Its remaining historical entry point directs operators to the candidate route, preventing overlapping tag and signing jobs from publishing ambiguous assets.
+
+No clean-machine install, upgrade, signing, notarization, attestation verification, or publication is implied by a successful static or synthetic packaging rehearsal.

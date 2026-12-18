@@ -1,108 +1,131 @@
-name: Release Signed Desktop (Windows)
+name: Publish Reviewed Desktop Candidate
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Version tag to sign and publish (for example: v1.2.5)"
+        description: "Existing tag matching the reviewed candidate commit and Cargo version"
         required: true
         type: string
+      candidate_run_id:
+        description: "Successful Package Desktop Installers run ID"
+        required: true
+        type: string
+      reviewed:
+        description: "I authorize publication after verifying clean install, upgrade, hashes and platform limits"
+        type: boolean
+        default: false
+      accept_unverified_macos:
+        description: "I accept and will disclose that macOS signing/notarization is not verified"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
-  attestations: write
-  id-token: write
+  actions: read
+  attestations: read
+
+concurrency:
+  group: desktop-release-${{ inputs.tag }}
+  cancel-in-progress: false
 
 jobs:
   release-signed-windows:
-    runs-on: windows-latest
-    env:
-      WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
-      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
+      - name: Verify publication authorization and candidate run
+        id: candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          REVIEWED: ${{ inputs.reviewed }}
+        run: |
+          if ($env:REVIEWED -ne 'true') { throw "Explicit release authorization and candidate review are required." }
+          if ($env:TAG -cnotmatch '^v\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$') { throw "Expected a semantic-version tag." }
+          if ($env:CANDIDATE_RUN_ID -cnotmatch '^\d+$') { throw "Invalid candidate run ID." }
+          $repo = gh api "repos/$env:GITHUB_REPOSITORY" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $env:GITHUB_REF -ne "refs/heads/$($repo.default_branch)") { throw "Dispatch publication from the protected default branch." }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or ($run.path -split '@')[0] -ne '.github/workflows/package-desktop.yml' -or $run.event -ne 'workflow_dispatch' -or $run.conclusion -ne 'success') {
+            throw "Run must be a successful manually dispatched package candidate."
+          }
+          "commit=$($run.head_sha)" >> $env:GITHUB_OUTPUT
+
+      - name: Checkout publication tooling and tags
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: refs/tags/${{ github.event.inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Validate tag format
+      - name: Confirm tag, candidate commit and versioned notes
         shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+          CANDIDATE_COMMIT: ${{ steps.candidate.outputs.commit }}
         run: |
-          $tag = "${{ github.event.inputs.tag }}"
-          if (-not $tag.StartsWith("v")) {
-            throw "Tag must start with 'v'. Received: $tag"
-          }
+          $tagCommit = git rev-parse "refs/tags/$($env:TAG)^{commit}"
+          if ($LASTEXITCODE -ne 0 -or $tagCommit -cne $env:CANDIDATE_COMMIT) { throw "Tag does not point at the reviewed candidate commit." }
+          $version = $env:TAG.Substring(1)
+          $changelog = (git show "$($tagCommit):CHANGELOG.md") -join [Environment]::NewLine
+          if ($LASTEXITCODE -ne 0) { throw "Unable to read tagged changelog." }
+          $heading = '(?m)^##\s+\[' + [Regex]::Escape($version) + '\][^\r\n]*\r?\n'
+          $match = [Regex]::Match($changelog, $heading)
+          if (-not $match.Success) { throw "Tag must contain a matching versioned changelog entry." }
+          $notes = ($changelog.Substring($match.Index + $match.Length) -split '(?m)^##\s+', 2)[0].Trim()
+          if (-not $notes) { throw "Versioned release notes are empty." }
+          $notes | Set-Content -LiteralPath release-notes.md -Encoding utf8
 
-      - name: Validate signing secrets
-        shell: pwsh
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PASSWORD)) {
-            Write-Error "Production code-signing secrets are required for signed release tags."
-            exit 1
-          }
-
-      - name: Install Rust
-        run: rustup show
-
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+      - name: Download exact reviewed candidate artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          workspaces: apps/desktop
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run_id }}
+          pattern: desktop-candidate-*
+          path: reviewed-candidate
 
-      - name: Build release binary
-        run: cargo build --release --locked
-        working-directory: apps/desktop
-
-      - name: Sign executable
+      - name: Verify final bytes and publish explicitly authorized release
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CANDIDATE_COMMIT: ${{ steps.candidate.outputs.commit }}
+          ACCEPT_UNVERIFIED_MACOS: ${{ inputs.accept_unverified_macos }}
         run: |
-          $exe = Get-ChildItem apps/desktop/target/release/*.exe | Select-Object -First 1
-          if (-not $exe) { throw "No executable found to sign." }
-          $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source
-          if (-not $signtool) {
-            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
-              Sort-Object FullName -Descending |
-              Select-Object -First 1 -ExpandProperty FullName
+          $version = $env:TAG.Substring(1)
+          $verified = @(./scripts/verify-desktop-candidate.ps1 -CandidateDirectory reviewed-candidate -ExpectedVersion $version -ExpectedCommit $env:CANDIDATE_COMMIT -RequireSignedWindows)
+          if ($env:ACCEPT_UNVERIFIED_MACOS -ne 'true' -and ($verified | Where-Object { $_.platform -eq 'macos' -and $_.notarization -eq 'not-verified' })) {
+            throw "macOS signing/notarization remains unverified. Explicit platform acceptance is required."
           }
-          if (-not $signtool) { throw "signtool.exe not found on runner." }
-          $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
-          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
-          $timestampAuthorities = @(
-            "http://timestamp.digicert.com",
-            "http://timestamp.sectigo.com"
-          )
-          $signed = $false
-          foreach ($timestamp in $timestampAuthorities) {
-            & $signtool sign /fd SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD /tr $timestamp /td SHA256 $exe.FullName
-            if ($LASTEXITCODE -eq 0) {
-              $signed = $true
-              break
+          $assets = @()
+          Add-Content -LiteralPath release-notes.md -Value "`n## Candidate packages`n"
+          foreach ($entry in $verified) {
+            foreach ($asset in @($entry.package, $entry.checksum, $entry.manifest)) {
+              gh attestation verify $asset --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/package-desktop.yml" --deny-self-hosted-runners
+              if ($LASTEXITCODE -ne 0) { throw "Candidate attestation verification failed: $asset" }
+              $assets += $asset
             }
-            Write-Warning "Signing attempt failed with timestamp server '$timestamp' (exit $LASTEXITCODE)."
+            $name = Split-Path -Leaf $entry.package
+            Add-Content -LiteralPath release-notes.md -Value "- $name ($($entry.signing), notarization $($entry.notarization))"
           }
-          if (-not $signed) { throw "Failed to sign executable with available timestamp servers." }
-
-      - name: Generate checksums
-        shell: pwsh
-        run: |
-          $out = "apps/desktop/target/release/SHA256SUMS.txt"
-          $lines = Get-ChildItem apps/desktop/target/release/*.exe | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash *$($_.Name)"
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw "A release already exists for this tag; inspect it before any retry." }
+          $releaseFlags = @()
+          if ($env:TAG.Contains('-')) { $releaseFlags += '--prerelease' }
+          gh release create $env:TAG @assets --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title $env:TAG --notes-file release-notes.md @releaseFlags
+          if ($LASTEXITCODE -ne 0) { throw "Draft release creation or upload failed." }
+          $release = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json assets,isDraft | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $release.isDraft -or $release.assets.Count -ne $assets.Count) { throw "Draft assets could not be verified." }
+          $expected = @($assets | ForEach-Object { Split-Path -Leaf $_ })
+          if (Compare-Object $expected @($release.assets.name)) { throw "Draft asset names differ from the verified candidate." }
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir verified-upload --pattern '*'
+          if ($LASTEXITCODE -ne 0) { throw "Could not re-download the draft assets for integrity verification." }
+          foreach ($asset in $assets) {
+            $uploaded = Join-Path verified-upload (Split-Path -Leaf $asset)
+            if ((Get-FileHash -LiteralPath $uploaded -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash) {
+              throw "Uploaded draft asset differs from the reviewed candidate: $uploaded"
+            }
           }
-          $lines | Set-Content -Path $out -Encoding ascii
-
-      - name: Attest signed release artifacts
-        uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4
-        with:
-          subject-path: |
-            apps/desktop/target/release/*.exe
-            apps/desktop/target/release/SHA256SUMS.txt
-
-      - name: Publish signed release artifacts
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          tag_name: ${{ github.event.inputs.tag }}
-          files: |
-            apps/desktop/target/release/*.exe
-            apps/desktop/target/release/SHA256SUMS.txt
+          gh release edit $env:TAG --repo $env:GITHUB_REPOSITORY --draft=false
+          if ($LASTEXITCODE -ne 0) { throw "Publication failed; inspect the verified draft before retrying." }

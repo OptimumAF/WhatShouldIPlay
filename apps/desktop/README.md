@@ -34,12 +34,13 @@ cargo build --release
 
 ## Native Packaging (CI)
 
-Version tags (`v*`) and manual workflow runs execute `.github/workflows/package-desktop.yml`
-to produce native desktop packages:
+Manually dispatch `.github/workflows/package-desktop.yml` to prepare candidate packages:
 
 - Windows portable `.exe`
 - Linux `.deb`
 - macOS `.app.zip`
+
+Each candidate includes its exact source revision, version, SHA-256 checksum and signing status. See [the release runbook](../../docs/RELEASING.md) for platform rehearsal and the manually authorized publication path.
 
 ## Optional: Enable CI Code Signing
 

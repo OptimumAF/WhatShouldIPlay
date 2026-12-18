@@ -2,12 +2,14 @@ name: Package Desktop Installers
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
+    inputs:
+      sign_windows:
+        description: "Sign the Windows candidate using configured production certificate"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
   attestations: write
   id-token: write
 
@@ -20,15 +22,12 @@ jobs:
           - os: windows-latest
             platform: windows
             bundle_format: portable
-            artifact_glob: "apps/desktop/target/release/*.exe"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux
             bundle_format: deb
-            artifact_glob: "apps/desktop/target/release/bundle/deb/*.deb"
           - os: macos-latest
             platform: macos
             bundle_format: osx
-            artifact_glob: "apps/desktop/target/release/bundle/osx/*.app"
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -38,7 +37,7 @@ jobs:
         run: rustup show
 
       - name: Install Linux desktop dependencies
-        if: ${{ matrix.platform == 'linux' }}
+        if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
@@ -48,102 +47,101 @@ jobs:
         with:
           workspaces: apps/desktop
 
+      - name: Verify locked candidate
+        run: cargo test --locked --all-features
+        working-directory: apps/desktop
+
       - name: Install cargo-bundle
+        if: matrix.platform != 'windows'
         run: cargo install cargo-bundle --version 0.12.0 --locked
 
-      - name: Build locked desktop binary (Linux/macOS)
-        if: ${{ matrix.platform != 'windows' }}
+      - name: Build locked release executable
         run: cargo build --release --locked
         working-directory: apps/desktop
 
       - name: Build installer package (Linux/macOS)
-        if: ${{ matrix.platform != 'windows' }}
+        if: matrix.platform != 'windows'
         run: cargo bundle --release --format ${{ matrix.bundle_format }}
         working-directory: apps/desktop
 
-      - name: Build Windows package (portable exe)
-        if: ${{ matrix.platform == 'windows' }}
-        run: cargo build --release --locked
-        working-directory: apps/desktop
+      - name: Verify packaging kept the locked dependencies
+        run: git diff --exit-code -- apps/desktop/Cargo.lock
 
       - name: Zip macOS app bundle
-        if: ${{ matrix.platform == 'macos' }}
+        if: matrix.platform == 'macos'
         shell: bash
         run: |
-          app_path=$(find apps/desktop/target/release/bundle/osx -maxdepth 1 -type d -name "*.app" | head -n1)
-          if [ -z "$app_path" ]; then
-            echo "::error::No macOS .app bundle found in apps/desktop/target/release/bundle/osx"
+          shopt -s nullglob
+          bundles=(apps/desktop/target/release/bundle/osx/*.app)
+          if [ "${#bundles[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one macOS app bundle."
             exit 1
           fi
-          zip_path="${app_path}.zip"
-          ditto -c -k --sequesterRsrc --keepParent "$app_path" "$zip_path"
+          ditto -c -k --sequesterRsrc --keepParent "${bundles[0]}" "${bundles[0]}.zip"
 
-      - name: Generate checksums
+      - name: Sign Windows candidate when explicitly requested
+        if: matrix.platform == 'windows' && inputs.sign_windows
+        env:
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         shell: pwsh
         run: |
-          $out = "apps/desktop/target/release/bundle/SHA256SUMS-${{ matrix.platform }}.txt"
-          $outDir = Split-Path -Parent $out
-          if (-not [string]::IsNullOrWhiteSpace($outDir)) {
-            New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PASSWORD)) {
+            throw "Windows signing requested but certificate configuration is missing."
           }
-          $glob = "${{ matrix.artifact_glob }}"
-          if ("${{ matrix.platform }}" -eq "macos") {
-            $glob = "apps/desktop/target/release/bundle/osx/*.app.zip"
+          $exe = Get-Item -LiteralPath apps/desktop/target/release/pick-a-game-desktop.exe
+          $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source
+          if (-not $signtool) {
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
           }
-          $files = Get-ChildItem $glob
-          if (-not $files) { throw "No packaged artifacts found for ${{ matrix.platform }}." }
-          $lines = $files | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash *$($_.Name)"
+          if (-not $signtool) { throw "SignTool is unavailable." }
+          $certificate = Join-Path $env:RUNNER_TEMP "wsip-$([Guid]::NewGuid()).pfx"
+          try {
+            [IO.File]::WriteAllBytes($certificate, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+            & $signtool sign /fd SHA256 /f $certificate /p $env:WINDOWS_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $exe.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Signing failed." }
+            if ((Get-AuthenticodeSignature -LiteralPath $exe.FullName).Status -ne 'Valid') { throw "Signature verification failed." }
+          } finally {
+            if (Test-Path -LiteralPath $certificate) { Remove-Item -LiteralPath $certificate -Force }
           }
-          $lines | Set-Content -Path $out -Encoding ascii
 
-      - name: Attest packaged artifacts (Windows/Linux)
-        if: ${{ matrix.platform != 'macos' }}
+      - name: Stage final distributable and provenance metadata
+        shell: pwsh
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          SIGN_WINDOWS: ${{ inputs.sign_windows }}
+        run: |
+          $cargo = cargo metadata --manifest-path apps/desktop/Cargo.toml --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw "Could not read locked Cargo metadata." }
+          $version = ($cargo.packages | Where-Object name -eq 'pick-a-game-desktop').version
+          $signing = 'not-applicable'
+          switch ($env:PLATFORM) {
+            windows {
+              $files = @(Get-Item -LiteralPath apps/desktop/target/release/pick-a-game-desktop.exe)
+              $signature = (Get-AuthenticodeSignature -LiteralPath $files[0].FullName).Status
+              $signing = if ($signature -eq 'Valid') { 'signed-authenticode' } else { 'unsigned' }
+              if ($env:SIGN_WINDOWS -eq 'true' -and $signing -ne 'signed-authenticode') { throw "Expected verified signed executable." }
+              if ($signature -notin @('Valid', 'NotSigned')) { throw "Executable contains an invalid signature: $signature" }
+            }
+            linux { $files = @(Get-ChildItem apps/desktop/target/release/bundle/deb/*.deb -File) }
+            macos {
+              $files = @(Get-ChildItem apps/desktop/target/release/bundle/osx/*.app.zip -File)
+              $signing = 'not-verified'
+            }
+          }
+          if ($files.Count -ne 1) { throw "Expected one final package, found $($files.Count)." }
+          $architecture = $env:RUNNER_ARCH.ToLowerInvariant()
+          ./scripts/prepare-desktop-candidate.ps1 -SourcePath $files[0].FullName -OutputDirectory candidate -Version $version -Commit $env:GITHUB_SHA -Platform $env:PLATFORM -Architecture $architecture -Signing $signing
+
+      - name: Attest final package, manifest and checksum
         uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4
         with:
-          subject-path: |
-            ${{ matrix.artifact_glob }}
-            apps/desktop/target/release/bundle/SHA256SUMS-${{ matrix.platform }}.txt
+          subject-path: candidate/*
 
-      - name: Attest packaged artifacts (macOS)
-        if: ${{ matrix.platform == 'macos' }}
-        uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4
-        with:
-          subject-path: |
-            apps/desktop/target/release/bundle/osx/*.app.zip
-            apps/desktop/target/release/bundle/SHA256SUMS-${{ matrix.platform }}.txt
-
-      - name: Upload packaged artifacts (Windows/Linux)
-        if: ${{ matrix.platform != 'macos' }}
+      - name: Upload reviewed-candidate artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: pick-a-game-desktop-package-${{ matrix.platform }}-${{ github.run_number }}
-          path: |
-            ${{ matrix.artifact_glob }}
-            apps/desktop/target/release/bundle/SHA256SUMS-${{ matrix.platform }}.txt
-
-      - name: Upload packaged artifacts (macOS)
-        if: ${{ matrix.platform == 'macos' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: pick-a-game-desktop-package-${{ matrix.platform }}-${{ github.run_number }}
-          path: |
-            apps/desktop/target/release/bundle/osx/*.app.zip
-            apps/desktop/target/release/bundle/SHA256SUMS-${{ matrix.platform }}.txt
-
-      - name: Publish packaged release assets (Windows/Linux)
-        if: ${{ startsWith(github.ref, 'refs/tags/') && matrix.platform != 'macos' }}
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          files: |
-            ${{ matrix.artifact_glob }}
-            apps/desktop/target/release/bundle/SHA256SUMS-${{ matrix.platform }}.txt
-
-      - name: Publish packaged release assets (macOS)
-        if: ${{ startsWith(github.ref, 'refs/tags/') && matrix.platform == 'macos' }}
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          files: |
-            apps/desktop/target/release/bundle/osx/*.app.zip
-            apps/desktop/target/release/bundle/SHA256SUMS-${{ matrix.platform }}.txt
+          name: desktop-candidate-${{ matrix.platform }}-${{ runner.arch }}-${{ github.run_id }}
+          path: candidate/*
+          if-no-files-found: error

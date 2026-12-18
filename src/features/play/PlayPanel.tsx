@@ -188,7 +188,7 @@ export function PlayPanel({
         <p>{l("The wheel reveals the pick. See the pool for actual odds.", "La ruleta revela la elección. Consulta las probabilidades en la lista.")}
         {games.length > 12 && l(" Eight numbers are shown at a time.", " Se muestran ocho números a la vez.")}</p>
       </div>
-      <ShortlistPanel pool={activePool} weights={adaptivePoolWeights} attributes={attributes}
+      <ShortlistPanel pool={activePool} catalog={workspace.catalog} weights={adaptivePoolWeights} attributes={attributes}
         onCommit={commitChoice} onPickForMe={onSpin} disabled={spinning} />
       <ContinueShelf />
       {winner && winnerMeta ? (<div className="last-result">

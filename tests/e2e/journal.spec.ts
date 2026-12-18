@@ -115,3 +115,59 @@ test("replacing history updates both the reopen target and public share before r
   await page.reload();
   await expect(receipt).toHaveCount(0);
 });
+
+test("snooze expiry and wall-clock rollback recover eligibility without reload", async ({ page }) => {
+  const before = Date.parse("2026-01-01T00:00:00Z");
+  const expiry = before + 10_000;
+  await page.clock.install({ time: new Date(before) });
+  await page.addInitScript(({expiry})=>{
+    if (sessionStorage.getItem("clock-fixture")) return;
+    sessionStorage.setItem("clock-fixture","true");
+    localStorage.setItem("pickagame.onboarding.v1","true");
+    localStorage.setItem("pickagame.manual-records.v1",JSON.stringify([{id:"manual:rest",name:"Rested title"}]));
+    localStorage.setItem("pickagame.attributes.v1",JSON.stringify({"manual:rest":{snoozeUntil:new Date(expiry).toISOString()}}));
+    localStorage.setItem("pickagame.settings.v1",JSON.stringify({activePreset:"custom",cooldownSpins:0,enabledSources:{manual:true,steamImport:false,steamcharts:false,steamdb:false,twitchmetrics:false,itchio:false}}));
+  },{expiry});
+  await page.goto("/");
+  const pick = page.getByRole("button",{name:"Pick my game",exact:true});
+  await expect(pick).toBeDisabled();
+  await expect(page.locator(".pool-recovery")).toContainText("Snoozed 1");
+  await page.clock.fastForward(11_000);
+  await expect(pick).toBeEnabled();
+  await page.clock.setSystemTime(new Date(before));
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await expect(pick).toBeDisabled();
+  await page.clock.setSystemTime(new Date(expiry));
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await expect(pick).toBeEnabled();
+});
+
+test("new explicit feedback and Library favorite count after learning reset without duplication", async ({ page }) => {
+  await page.addInitScript(()=>{
+    if (sessionStorage.getItem("renewal-fixture")) return;
+    sessionStorage.setItem("renewal-fixture","true");
+    localStorage.setItem("pickagame.onboarding.v1","true");
+    localStorage.setItem("pickagame.manual-records.v1",JSON.stringify([{id:"manual:renew",name:"Renewed title"}]));
+    localStorage.setItem("pickagame.attributes.v1",JSON.stringify({"manual:renew":{enjoyed:true}}));
+    localStorage.setItem("pickagame.journal.v1",JSON.stringify([{id:"old",gameId:"manual:renew",name:"Renewed title",kind:"feedback",enjoyed:true,at:"2026-01-01T00:00:00Z"}]));
+    localStorage.setItem("pickagame.settings.v1",JSON.stringify({activePreset:"custom",cooldownSpins:0,weightedMode:true,adaptiveRecommendations:true,enabledSources:{manual:true,steamImport:false,steamcharts:false,steamdb:false,twitchmetrics:false,itchio:false}}));
+  });
+  const events=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("pickagame.journal.v1")??"[]").map((event:{kind:string})=>event.kind));
+  await page.goto("/");
+  await page.getByRole("tab",{name:"Settings",exact:true}).click();
+  await page.getByRole("tab",{name:"Rules"}).click();
+  await page.getByRole("button",{name:"Reset learning"}).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab",{name:"Library",exact:true}).click();
+  await page.getByRole("button",{name:"Details for Renewed title"}).click();
+  await page.getByRole("checkbox",{name:"Favorite",exact:true}).check();
+  await expect.poll(events).toEqual(["favorite","feedback"]);
+  await page.getByRole("button",{name:"Close details"}).click();
+  await page.getByRole("tab",{name:"Tonight",exact:true}).click();
+  await page.getByRole("button",{name:"Instant pick",exact:true}).click();
+  await page.getByText("Progress & feedback").click();
+  const enjoyed=page.getByRole("button",{name:"Enjoyed it",exact:true});
+  await enjoyed.click();
+  await enjoyed.click();
+  await expect.poll(events).toEqual(["feedback","chosen","favorite","feedback"]);
+});

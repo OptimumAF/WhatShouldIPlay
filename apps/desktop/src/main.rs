@@ -552,6 +552,11 @@ fn App() -> Element {
     let backup = portable::use_backup_state();
     let couch_mode = couch::use_couch_mode();
     let shortlist_state = shortlist::use_shortlist_state();
+    let mut session_draft = use_signal(|| None::<filters::SessionDraft>);
+    use_effect(move || {
+        let _ = (data.profiles.active)();
+        session_draft.set(None);
+    });
     let group_session = use_signal(|| None::<group::Group>);
     let manual_controls = library_edit::use_manual_controls();
     let link_target = use_signal(String::new);
@@ -606,6 +611,14 @@ fn App() -> Element {
     let current_filters = (settings.filters)();
     let catalog = if matches!((layout.active_task)().as_str(), "library" | "journal")
         || group_session.read().is_some()
+        || session_draft.read().is_some()
+        || (shortlist_state.showing)()
+        || (settings.adaptive_recommendations)()
+        || !(data.played_ids)().is_empty()
+        || !(data.completed_ids)().is_empty()
+        || raw_overrides
+            .values()
+            .any(|value| value.favorite == Some(true) || value.enjoyed == Some(true))
         || current_filters != filters::LocalFilters::default()
     {
         build_weighted_pool_with_itchio(
@@ -636,15 +649,19 @@ fn App() -> Element {
         Vec::new()
     };
     let observed_catalog = identity::canonical_observations(&catalog, &raw_overrides);
-    let catalog_by_id: std::collections::HashMap<_, _> = observed_catalog
-        .iter()
-        .map(|entry| (entry.id.as_str(), entry))
-        .collect();
     let mut now = use_signal(time::OffsetDateTime::now_utc);
     use_future(move || async move {
         loop {
-            tokio::time::sleep(tokio::time::Duration::from_secs(30)).await;
-            now.set(time::OffsetDateTime::now_utc());
+            tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+            let current = time::OffsetDateTime::now_utc();
+            let previous = *now.peek();
+            // Tick only when a snooze crosses an absolute-time boundary,
+            // including a clock rollback. Large idle catalogs need no repaint.
+            if (data.category_overrides)().values().any(|value| {
+                journal::snoozed(Some(value), previous) != journal::snoozed(Some(value), current)
+            }) {
+                now.set(current);
+            }
         }
     });
     let current_time = now();
@@ -655,40 +672,17 @@ fn App() -> Element {
         current_filters.collection_id.as_deref(),
         &raw_overrides,
     );
-    let filter_pool: Vec<_> = full_pool
-        .iter()
-        .filter(|game| {
-            tonight_members
-                .as_ref()
-                .is_none_or(|members| members.contains(&game.id))
-                && !journal::snoozed(overrides.get(&game.id), current_time)
-                && current_filters.matches(
-                    game,
-                    catalog_by_id.get(game.id.as_str()).copied(),
-                    overrides.get(&game.id),
-                )
-        })
-        .cloned()
-        .map(|mut game| {
-            game.weight *= current_filters.preference_multiplier(&game, overrides.get(&game.id));
-            game
-        })
-        .collect();
-    let snoozed_count = full_pool
-        .iter()
-        .filter(|game| journal::snoozed(overrides.get(&game.id), current_time))
-        .count();
-    let filter_excluded = full_pool.len() - filter_pool.len() - snoozed_count;
-    let filter_unknown = full_pool
-        .iter()
-        .filter(|game| {
-            let observed = catalog_by_id.get(game.id.as_str()).copied().unwrap_or(game);
-            categories::Categories::for_game(observed, overrides.get(&game.id)).unknown_for(
-                &current_filters.selected_genres(),
-                &current_filters.selected_modes(),
-            )
-        })
-        .count();
+    let staged = filters::stage_pool(
+        &full_pool,
+        &observed_catalog,
+        &current_filters,
+        &overrides,
+        tonight_members.as_ref(),
+        current_time,
+    );
+    let filter_excluded = staged.excluded();
+    let snoozed_count = staged.snoozed;
+    let filter_unknown = staged.category_unknown;
     let browsing = (layout.library_filters)();
     let browsing_members: Option<std::collections::HashSet<String>> =
         browsing.collection_id.as_ref().map(|id| {
@@ -734,17 +728,49 @@ fn App() -> Element {
     let (learning_played, learning_completed) =
         journal::learning_signals(data.journal, &raw_overrides, &raw_played, &raw_completed);
     let derived_wheel = derive_selection_data_with_learning(
-        &filter_pool,
+        &staged.eligible,
         &history,
         (settings.cooldown_spins)(),
         (settings.weighted_mode)(),
         (settings.adaptive_recommendations)(),
         &played,
         &completed,
-        &full_pool,
+        if observed_catalog.is_empty() {
+            &full_pool
+        } else {
+            &observed_catalog
+        },
         &identity::canonical_ids(&learning_played, &raw_overrides),
         &identity::canonical_ids(&learning_completed, &raw_overrides),
     );
+    let session_preview_count = session_draft()
+        .and_then(|draft| draft.preview(&current_filters))
+        .map(|preview| {
+            let members = identity::collection_members(
+                &collection_items,
+                preview.collection_id.as_deref(),
+                &raw_overrides,
+            );
+            let stage = filters::stage_pool(
+                &full_pool,
+                &observed_catalog,
+                &preview,
+                &overrides,
+                members.as_ref(),
+                current_time,
+            );
+            engine::derive_selection_data(
+                &stage.eligible,
+                &history,
+                (settings.cooldown_spins)(),
+                false,
+                false,
+                &played,
+                &completed,
+            )
+            .spin_pool
+            .len()
+        });
     let weight_labels = make_weight_labels(
         (settings.steamcharts_weight)(),
         (settings.steamdb_weight)(),
@@ -835,7 +861,7 @@ fn App() -> Element {
             div { class: "workspace task-workspace",
                 if (layout.active_task)() == "library" {
                     {collections::render_tools(lang,data.collections,layout.library_filters,settings.filters)}
-                    {filters::render_filters(lang, layout.library_filters,&collection_items, catalog.len()-browsed_catalog.len(), library_unknown,true)}
+                    {filters::render_filters(lang, layout.library_filters,&collection_items, catalog.len()-browsed_catalog.len(), library_unknown,true,None,None,browsed_catalog.len(),None)}
                     button { class:"ghost", onclick:move |_| {
                         let mut destination=settings.filters;
                         destination.set((layout.library_filters)());
@@ -927,14 +953,16 @@ fn App() -> Element {
                     div { class: "content-stack tonight-workspace",
                     details {class:"tonight-filters",
                         summary { {format!("{} · {} {}",tr(lang,"Filters and session","Filtros y sesión"),filter_excluded,tr(lang,"excluded","excluidos"))} }
-                        {filters::render_filters(lang, settings.filters,&collection_items, filter_excluded, filter_unknown,false)}
+                        {filters::render_filters(lang, settings.filters,&collection_items, filter_excluded, filter_unknown,false,Some(session_draft),session_preview_count,derived_wheel.spin_pool.len(),Some(&staged.reasons))}
                     }
                     if snoozed_count>0 { p {class:"muted",{format!("{} {}",snoozed_count,tr(lang,"games snoozed until their chosen time.","juegos pospuestos hasta la fecha elegida."))}} }
                     {render_wheel_panel(
                         lang,
                         derived_wheel.spin_pool.clone(),
                         derived_wheel.cooldown_exhausted,
-                        derived_wheel.base_count,
+                        derived_wheel.base_count + filter_excluded + snoozed_count,
+                        filter_excluded,
+                        snoozed_count,
                         derived_wheel.status_excluded_count,
                         derived_wheel.cooldown_excluded_count,
                         settings.cooldown_spins,
@@ -964,6 +992,7 @@ fn App() -> Element {
                         data.manual_games,
                         spin.result_dismissed,
                         shortlist_state,
+                        &observed_catalog,
                         layout.active_task,
                         layout.active_settings_section,
                         ui_copy.spin_button_label,

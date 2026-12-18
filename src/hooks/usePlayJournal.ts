@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { appendEvent, changeRecord, eventFor, transitionOutcome, type GameOutcome, type Outcome, type OutcomeDetails } from "../lib/journal";
-import { canonicalIdentity, type SelectionAttributeMap } from "../lib/selection";
+import { canonicalIdentity, canonicalSelectionAttributes, type SelectionAttributeMap } from "../lib/selection";
 import type { GameStatusRecord } from "../lib/appConfig";
 import type { JournalEvent } from "../lib/appSchemas";
 
@@ -13,11 +13,12 @@ interface JournalInput {
   completedRecords: GameStatusRecord[];
   setCompletedRecords: Update<GameStatusRecord[]>;
   journal: JournalEvent[];
+  learningResetAt?: string;
   setJournal: Update<JournalEvent[]>;
 }
 
 export function usePlayJournal({
-  attributes, setAttributes, playedRecords, setPlayedRecords, completedRecords, setCompletedRecords, journal, setJournal,
+  attributes, setAttributes, playedRecords, setPlayedRecords, completedRecords, setCompletedRecords, journal, setJournal, learningResetAt,
 }: JournalInput) {
   const [last, setLast] = useState<{event: JournalEvent; before: GameOutcome; after: GameOutcome} | null>(null);
   const current = (id: string): GameOutcome => ({
@@ -39,7 +40,13 @@ export function usePlayJournal({
     const id = canonicalIdentity(game.id, attributes);
     const event = eventFor({ ...game, id }, kind, new Date().toISOString(), details);
     const before = current(id);
-    const after = transitionOutcome(before, event, details.until);
+    const cutoff = Date.parse(learningResetAt ?? "");
+    const renewed = kind === "feedback" && details.enjoyed === true && Number.isFinite(cutoff) &&
+      !journal.some(item => item.kind === "feedback" && item.enjoyed === true &&
+        canonicalIdentity(item.gameId, attributes) === id && Date.parse(item.at) > cutoff);
+    const effectiveFavorite = canonicalSelectionAttributes(attributes)[id]?.favorite;
+    const favorite = kind === "favorite" ? details.favorite ?? !effectiveFavorite : undefined;
+    const after = transitionOutcome(before, event, details.until, renewed, favorite);
     if (!after) return;
     apply(id, after);
     setJournal(events => appendEvent(events, event));

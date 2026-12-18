@@ -7,6 +7,7 @@ import type { GameEntry, TopGamesPayload } from "../types";
 import { topGameSourceIds } from "../contracts/topGamesContract";
 import type { ManualGameRecord } from "../lib/manualIdentity";
 import { buildSelectionPool, deriveSelection, type SelectionAttributeMap } from "../lib/selection";
+import { nextSnoozeCheck } from "../lib/journal";
 
 interface UseGamePoolDataInput {
   topGames: TopGamesPayload | undefined;
@@ -56,12 +57,18 @@ export const useGamePoolData = ({
     [allEntries, enabledSources, sourceWeights, attributes]);
   const [now, setNow] = useState(() => new Date().toISOString());
   useEffect(() => {
-    const expires = Object.values(attributes ?? {}).map((attribute) => Date.parse(attribute.snoozeUntil ?? ""))
-      .filter((at) => Number.isFinite(at) && at > Date.now());
-    if (!expires.length) return;
-    const next = Math.min(...expires);
-    const timer = window.setTimeout(() => setNow(new Date().toISOString()), Math.max(1, Math.min(next - Date.now() + 1, 60_000)));
-    return () => window.clearTimeout(timer);
+    const values = Object.values(attributes ?? {});
+    const sync = () => setNow(new Date().toISOString());
+    const delay = nextSnoozeCheck(values, Date.now());
+    if (delay === undefined) return;
+    const timer = window.setTimeout(sync, delay);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [attributes, now]);
   const previewSelection = useCallback((filters: AdvancedFilters) => deriveSelection({ pool: basePool, catalog, attributes, now: new Date().toISOString(), ...rules, filters }), [basePool, catalog, attributes, rules.journal, rules.learningResetAt, rules.collections, rules.adaptiveRecommendations, rules.weightedMode, rules.playedGames, rules.completedGames, rules.playedRecords, rules.completedRecords, rules.spinHistory, rules.excludePlayed, rules.excludeCompleted, rules.cooldownSpins]);
   const selection = useMemo(() => previewSelection(rules.filters), [previewSelection, rules.filters, now]);

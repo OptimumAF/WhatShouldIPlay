@@ -99,7 +99,7 @@ export const useAppController = () => {
     pushToast,
   } = useFeedbackCenter();
 
-  const outcomes = usePlayJournal({attributes, setAttributes, journal, setJournal, playedRecords, setPlayedRecords, completedRecords, setCompletedRecords});
+  const outcomes = usePlayJournal({attributes, setAttributes, journal, setJournal, learningResetAt, playedRecords, setPlayedRecords, completedRecords, setCompletedRecords});
   const [past, setPast] = useState<SpinHistoryItem | null>(null);
   const {
     rotation,
@@ -773,6 +773,7 @@ export const useAppController = () => {
       catalogProps: {
         catalog, manualRecords, setManualRecords, attributes, setAttributes, collections, setCollections,
         playedRecords, setPlayedRecords, completedRecords, setCompletedRecords, playedGames, completedGames, persistence,
+        onFavorite: (game, favorite) => outcomes.record(game, "favorite", { favorite }),
         onTransferFilters: next => {
           setFilters(current => ({...current, ...next}));
           markCustom();

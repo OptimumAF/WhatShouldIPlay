@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultFilters, defaultEnabledSources, defaultSourceWeights } from "../../src/lib/appConfig";
-import { buildSelectionPool, deriveSelection } from "../../src/lib/selection";
+import { defaultFilters, defaultEnabledSources, defaultSourceWeights, sanitizeFilters, type AdvancedFilters, type SpinHistoryItem } from "../../src/lib/appConfig";
+import { buildSelectionPool, canonicalSelectionAttributes, deriveSelection, type SelectionAttributeMap } from "../../src/lib/selection";
 import { sampleShortlist, shortlistSignature } from "../../src/lib/shortlist";
 import { resetSessionFilters } from "../../src/lib/session";
+import fixture from "../fixtures/session-decision-v1.json";
+import type { GameEntry } from "../../src/types";
 
 const pool = buildSelectionPool([
   { name: "Solo", source: "manual", id: "manual:solo", tags: ["Single-player", "Relaxed"] },
@@ -91,4 +93,29 @@ test("a snooze expires at the exact absolute instant", () => {
   const attrs = {"manual:solo":{snoozeUntil:"2026-12-01T06:00:00+03:00"}};
   assert.equal(deriveSelection({...input,attributes:attrs,now:"2026-12-01T02:59:59.999Z"}).snoozedCount,1);
   assert.equal(deriveSelection({...input,attributes:attrs,now:"2026-12-01T03:00:00Z"}).snoozedCount,0);
+});
+
+
+test("shared web and native session eligibility fixture reconciles all stages", () => {
+  const attributes = Object.fromEntries(fixture.games.map(game => [game.id, game.attributes])) as SelectionAttributeMap;
+  const pool = buildSelectionPool(fixture.games as GameEntry[], defaultEnabledSources, defaultSourceWeights);
+  for (const entry of fixture.cases) {
+    const history=(entry.cooldown??[]).map(id=>({ id, name: id, sources:["manual"], odds:1, spunAt:fixture.now })) as SpinHistoryItem[];
+    const result=deriveSelection({...input,pool,attributes,filters:{...defaultFilters,...entry.filters} as AdvancedFilters,
+      spinHistory:history,cooldownSpins:history.length,playedRecords:(entry.played??[]).map(id=>({id,name:id})),now:entry.now??fixture.now});
+    assert.deepEqual(result.activePool.map(game=>game.id),entry.expected,entry.name);
+    assert.deepEqual([result.filterExcludedCount,result.snoozedCount,result.statusExcludedCount-result.snoozedCount,result.cooldownExcludedCount],entry.excluded,entry.name);
+    assert.equal(Object.values(result.filterReasonCounts).reduce((a,b)=>a+b,0),result.filterExcludedCount,entry.name);
+    assert.equal(result.activePool.length+result.filterExcludedCount+result.statusExcludedCount+result.cooldownExcludedCount,result.basePoolCount);
+    assert.deepEqual(sampleShortlist(result.activePool,result.adaptivePoolWeights,()=>0).every(choice=>entry.expected.includes(choice.game.id)),true);
+  }
+});
+
+test("linked authored data survives provider absence and an explicit target denial wins",()=>{
+  const attributes={"manual:alias":{linkedTo:"steam:4",players:4,owned:true,favorite:true}, "steam:4":{owned:false,favorite:false}};
+  assert.deepEqual(canonicalSelectionAttributes(attributes)["steam:4"],{players:4,owned:false,favorite:false});
+  const strict=deriveSelection({...input,attributes,filters:{...defaultFilters,availability:"owned"},catalog:pool});
+  assert.equal(strict.activePool.length,0);
+  assert.equal(strict.unknownExcludedCount,3);
+  assert.equal(sanitizeFilters({...defaultFilters,includeUnknowns:true,includeUnknownSession:undefined}).includeUnknownSession,false);
 });

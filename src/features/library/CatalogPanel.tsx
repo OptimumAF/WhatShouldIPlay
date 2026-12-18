@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CategoryFilters } from "../../components/CategoryFilters";
 import { CATALOG_PAGE_SIZE, canLinkIdentity, defaultCatalogFilters, filterCatalog, type CatalogViewFilters } from "../../lib/catalog";
 import { categoriesOf, evaluateCategories, genreDefinitions, playModeDefinitions, sanitizeCategorySelection, type CategorySelection } from "../../lib/categories";
-import { canonicalIdentity, safeArtworkUrl, type SelectionAttributeMap, type SelectionAttributes } from "../../lib/selection";
+import { canonicalIdentity, canonicalSelectionAttributes, safeArtworkUrl, type SelectionAttributeMap, type SelectionAttributes } from "../../lib/selection";
 import { sourceLabels, type GameStatusRecord, type PoolGame, type SourceToggleKey } from "../../lib/appConfig";
 import { createManualRecord, type ManualGameRecord } from "../../lib/manualIdentity";
 import type { Collection } from "../../lib/appSchemas";
@@ -27,6 +27,7 @@ export interface CatalogPanelProps {
   completedGames?: string[];
   onTransferFilters: (filters: CategorySelection) => void;
   persistence?: WorkspacePersistence;
+  onFavorite?: (game: GameStatusRecord, favorite: boolean) => void;
 }
 
 const BROWSE_KEY = "pickagame.catalog-view.v1";
@@ -63,7 +64,7 @@ const restoreRecords = (current: ManualGameRecord[], records: { record: ManualGa
 export const CatalogPanel = ({
   catalog, manualRecords, setManualRecords, attributes, setAttributes, collections, setCollections,
   playedRecords, setPlayedRecords, completedRecords, setCompletedRecords, playedGames, completedGames,
-  onTransferFilters, persistence,
+  onTransferFilters, persistence, onFavorite,
 }: CatalogPanelProps) => {
   const { i18n } = useTranslation();
   const spanish = i18n.resolvedLanguage?.startsWith("es");
@@ -345,7 +346,7 @@ export const CatalogPanel = ({
             onChange={(event) => updateAttribute(detail.id, { installed: event.target.value === "unknown" ? undefined : event.target.value === "true" })}>
             <option value="unknown">{l("Unknown", "Desconocida")}</option><option value="true">{l("Installed", "Instalado")}</option><option value="false">{l("Not installed", "No instalado")}</option>
           </select></label>
-          <label className="category-option"><input type="checkbox" checked={detailAttributes.favorite === true} onChange={(event) => updateAttribute(detail.id, { favorite: event.target.checked })} />{l("Favorite", "Favorito")}</label>
+          <label className="category-option"><input type="checkbox" checked={canonicalSelectionAttributes(attributes)[canonicalIdentity(detail.id, attributes)]?.favorite === true} onChange={(event) => onFavorite ? onFavorite({ id: detail.id, name: detail.name }, event.target.checked) : updateAttribute(detail.id, { favorite: event.target.checked })} />{l("Favorite", "Favorito")}</label>
           <label>{l("Session estimate in minutes", "Duración estimada de sesión en minutos")} <input type="number" min={1} value={detailAttributes.sessionMinutes ?? ""}
             onChange={(event) => updateAttribute(detail.id, { sessionMinutes: Number(event.target.value) > 0 ? Number(event.target.value) : undefined })} /></label>
           <label>{l("Maximum simultaneous players", "Máximo de jugadores simultáneos")} <input type="number" min={1} value={detailAttributes.players ?? ""}

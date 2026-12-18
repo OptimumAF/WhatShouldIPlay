@@ -6,6 +6,7 @@ import {
 import type { GameEntry } from "../types";
 import { categoriesOf, evaluateCategories, type CategoryMetadata, type GenreId, type PlayModeId } from "./categories";
 import { gameIdentity } from "./gameIdentity";
+import { isSnoozed } from "./journal";
 import { observeGameSources } from "./gameObservations";
 import { calculateEffectiveWeights, selectionModeFor, sourceContribution } from "./selectionWeights";
 
@@ -121,12 +122,9 @@ export const buildSelectionPool = (
         const incompatibleCurrency = current.sourceObservations.some((observation) =>
           observation.price && observation.price.currency !== "USD") ||
           Boolean(entry.price && entry.price.currency !== "USD");
-        current.priceUsd = incompatibleCurrency
-          ? undefined
-          : current.priceUsd ?? priceUsd;
-        if (typeof current.isFree !== "boolean") {
-          current.isFree = entry.isFree;
-        }
+        const prices = [current.priceUsd, priceUsd].filter((price): price is number => typeof price === "number" && Number.isFinite(price) && price >= 0);
+        current.priceUsd = incompatibleCurrency || !prices.length ? undefined : Math.max(...prices);
+        if (current.isFree !== false) current.isFree = entry.isFree === false ? false : current.isFree ?? entry.isFree;
         current.estimatedLength ||= entry.estimatedLength;
         current.lengthEstimate ||= entry.lengthEstimate;
         current.metadataObservedAt ||= entry.metadataObservedAt;
@@ -178,8 +176,41 @@ export const canonicalIdentity = (id: string, attributes: SelectionAttributeMap)
   return current;
 };
 
+// Explicit links carry authored evidence through a disabled or temporarily
+// absent source. Deterministic alias order gives the target's own values precedence.
+export const canonicalSelectionAttributes = (attributes: SelectionAttributeMap): SelectionAttributeMap => {
+  const resolved: SelectionAttributeMap = {};
+  const ids = Object.keys(attributes).sort(compareIdentity);
+  const apply = (id: string, target: string) => {
+    const patch = Object.fromEntries(Object.entries(attributes[id]).filter(([key, value]) => key !== "linkedTo" && value !== undefined));
+    resolved[target] = { ...resolved[target], ...patch };
+  };
+  for (const id of ids) {
+    const target = canonicalIdentity(id, attributes);
+    if (target !== id) apply(id, target);
+  }
+  for (const id of ids) if (canonicalIdentity(id, attributes) === id) apply(id, id);
+  return resolved;
+};
+
+export const validDateOnly = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value;
+};
+
 type FilterReason = "collection" | "scope" | "party" | "contentType" | "genre" | "playMode" | "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
 export type FilterReasonCounts = Record<FilterReason, number>;
+
+export const invalidRangeReason = (filters: AdvancedFilters): FilterReason | undefined => {
+  if ((filters.releaseFrom && !validDateOnly(filters.releaseFrom)) || (filters.releaseTo && !validDateOnly(filters.releaseTo)) ||
+      (filters.releaseFrom && filters.releaseTo && filters.releaseFrom > filters.releaseTo)) return "releaseDate";
+  if (!Number.isFinite(filters.maxPriceUsd) || filters.maxPriceUsd < 0 || filters.maxPriceUsd > 120) return "price";
+  if (filters.sessionMinutes !== undefined && (!Number.isSafeInteger(filters.sessionMinutes) || filters.sessionMinutes < 1 || filters.sessionMinutes > 10080)) return "sessionMinutes";
+  if (filters.minPlayers !== undefined && (!Number.isSafeInteger(filters.minPlayers) || filters.minPlayers < 1 ||
+      filters.minPlayers > 64 || (filters.sessionParty === "solo" && filters.minPlayers > 1) || (filters.sessionParty === "group" && filters.minPlayers < 2))) return "players";
+  return undefined;
+};
 
 interface SelectionInput {
   pool: readonly PoolGame[];
@@ -212,21 +243,19 @@ export const deriveSelection = ({
   const catalogById = new Map<string, PoolGame[]>();
   for (const game of catalog) {
     const id = resolveId(game.id);
-    catalogById.set(id, [...(catalogById.get(id) ?? []), game]);
+    const entries = catalogById.get(id);
+    if (entries) entries.push(game); else catalogById.set(id, [game]);
   }
-  const attributed = (game: PoolGame) => {
-    const linked = (catalogById.get(game.id) ?? []).map((entry) => attributes[entry.id] ?? {});
-    return Object.assign({}, ...linked, attributes[game.id] ?? {}) as SelectionAttributes;
-  };
+  const canonicalAttributes = canonicalSelectionAttributes(attributes);
+  const attributed = (game: PoolGame) => canonicalAttributes[game.id] ?? {};
   const members = filters.collectionId
     ? new Set(collections.find(item => item.id === filters.collectionId)?.gameIds.map(resolveId) ?? []) : null;
   const counts: FilterReasonCounts = { collection: 0, scope: 0, party: 0, contentType: 0, genre: 0, playMode: 0, availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
   let unknownExcludedCount = 0;
   let categoryUnknownExcludedCount = 0;
-  const invalidFilterRange = Boolean(filters.releaseFrom && filters.releaseTo && filters.releaseFrom > filters.releaseTo) ||
-    !Number.isFinite(filters.maxPriceUsd) || filters.maxPriceUsd < 0 ||
-    (filters.sessionMinutes !== undefined && (!Number.isFinite(filters.sessionMinutes) || filters.sessionMinutes < 0)) ||
-    (filters.minPlayers !== undefined && (!Number.isFinite(filters.minPlayers) || filters.minPlayers < 1));
+  const invalidReason = invalidRangeReason(filters);
+  const invalidFilterRange = invalidReason !== undefined;
+  if (invalidReason) counts[invalidReason] = pool.length;
   const availableTags = [...new Set(pool.flatMap((game) => [...(game.tags ?? []), ...(attributed(game).tags ?? [])]))]
     .filter((tag) => tag.trim().length > 0 && !/^(?:category:|#category|\d+$)/i.test(tag)).sort((a, b) => a.localeCompare(b));
   const filterTagUnavailable = filters.tag !== "any" && !availableTags.some((tag) => tag.toLowerCase() === filters.tag.toLowerCase());
@@ -245,7 +274,7 @@ export const deriveSelection = ({
     const allowsSession = (value: boolean | undefined) => value === true || (value === undefined && filters.includeUnknownSession === true);
     const platforms = [...new Set([...(game.platforms ?? []), ...(attr.platforms ?? [])])];
     const tags = [...new Set([...(game.tags ?? []), ...(attr.tags ?? [])])];
-    const observedOwned = catalogById.get(game.id)?.some((candidate) => candidate.observations.ownership.status === "observed");
+    const observedOwned = catalogById.get(game.id)?.some((candidate) => candidate.observations.ownership.status === "observed") ? true : undefined;
     const owned = attr.owned ?? observedOwned;
     const inCollection = owned === true || attr.installed === true || catalogById.get(game.id)?.some((entry) => entry.sources.includes("manual") || entry.sources.includes("steamImport"));
     if (filters.selectionScope === "collection" && !inCollection) return reject("scope");
@@ -262,18 +291,22 @@ export const deriveSelection = ({
     }
     if (filters.tag !== "any" && !allows(tags.length ? tags.some((tag) => tag.toLowerCase() === filters.tag.toLowerCase()) : undefined))
       return reject("tag", tags.length === 0);
-    if (filters.length !== "any" && !allows(game.estimatedLength == null ? undefined : game.estimatedLength === filters.length))
-      return reject("length", game.estimatedLength == null);
+    if (filters.length !== "any") {
+      const lengths = game.sourceObservations.map(item => item.lengthEstimate?.value ?? item.estimatedLength).filter(Boolean);
+      if (!lengths.length && (game.lengthEstimate?.value ?? game.estimatedLength)) lengths.push(game.lengthEstimate?.value ?? game.estimatedLength);
+      if (!allows(lengths.length ? lengths.some(length => length === filters.length) : undefined)) return reject("length", !lengths.length);
+    }
     if (filters.releaseFrom || filters.releaseTo) {
-      const date = game.releaseDate;
-      if (!allows(date ? (!filters.releaseFrom || date >= filters.releaseFrom) && (!filters.releaseTo || date <= filters.releaseTo) : undefined))
-        return reject("releaseDate", !date);
+      const dates = game.sourceObservations.flatMap(item => item.releaseDate && validDateOnly(item.releaseDate) ? [item.releaseDate] : []);
+      if (!dates.length && game.releaseDate && validDateOnly(game.releaseDate)) dates.push(game.releaseDate);
+      if (!allows(dates.length ? dates.some(date => (!filters.releaseFrom || date >= filters.releaseFrom) && (!filters.releaseTo || date <= filters.releaseTo)) : undefined))
+        return reject("releaseDate", !dates.length);
     }
     if (filters.freeOnly) {
       if (!allows(game.isFree)) return reject("price", game.isFree === undefined);
     } else if (filters.maxPriceUsd !== defaultFilters.maxPriceUsd && game.isFree !== true) {
       const price = game.priceUsd;
-      if (!allows(price !== undefined && Number.isFinite(price) ? price <= filters.maxPriceUsd : undefined))
+      if (!allows(price !== undefined && Number.isFinite(price) && price >= 0 ? price <= filters.maxPriceUsd : undefined))
         return reject("price", price === undefined || !Number.isFinite(price));
     }
     if (filters.sessionMinutes !== undefined && filters.sessionMinutes > 0) {
@@ -305,7 +338,7 @@ export const deriveSelection = ({
   let snoozedCount = 0;
   const statusPool = advancedPool.filter((game) => {
     const snoozed = attributed(game).snoozeUntil;
-    if (snoozed && Date.parse(snoozed) > Date.parse(now)) { snoozedCount++; return false; }
+    if (isSnoozed(snoozed, now)) { snoozedCount++; return false; }
     return !blockedIds.has(game.id) && !blockedNames.has(game.name.toLowerCase());
   });
   const cooldownIds = new Set(spinHistory.slice(0, cooldownSpins).flatMap((entry) => entry.id ? [resolveId(entry.id)] : []));
@@ -328,14 +361,14 @@ export const deriveSelection = ({
   };
   const cutoff = Date.parse(learningResetAt ?? "");
   const recent = Number.isFinite(cutoff)
-    ? new Set(journal.filter(event => Date.parse(event.at) > cutoff)
+    ? new Set(journal.filter(event => Date.parse(event.at) > cutoff && (event.kind !== "feedback" || event.enjoyed === true))
         .map(event => event.kind + ":" + resolveId(event.gameId))) : null;
   const learns = (kind: string, id: string) => !recent || recent.has(kind + ":" + resolveId(id));
   applySignal(playedRecords.filter(item => learns("played", item.id)), recent ? [] : playedGames, 1.4);
   applySignal(completedRecords.filter(item => learns("completed", item.id)), recent ? [] : completedGames, 2.2);
-  for (const id of Object.keys(attributes)) {
-    if ((attributes[id].enjoyed === true && learns("feedback", id)) ||
-        (attributes[id].favorite === true && learns("favorite", id))) {
+  for (const id of Object.keys(canonicalAttributes)) {
+    if ((canonicalAttributes[id].enjoyed === true && learns("feedback", id)) ||
+        (canonicalAttributes[id].favorite === true && learns("favorite", id))) {
       const canonical = resolveId(id);
       scoredIds.set(canonical, Math.max(scoredIds.get(canonical) ?? 0, 2.2));
     }

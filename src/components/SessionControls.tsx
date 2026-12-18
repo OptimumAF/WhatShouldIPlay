@@ -2,6 +2,7 @@ import "./categoryFilters.css";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AdvancedFilters } from "../lib/appConfig";
+import { invalidRangeReason } from "../lib/selection";
 import { resetSessionFilters, type SessionSettings } from "../lib/session";
 
 interface SessionControlsProps {
@@ -21,14 +22,16 @@ export const SessionControls = ({ collections, value, onChange, eligibleCount, p
   const draft = { ...value, ...patch };
   const dirty = Object.keys(patch).some((key) => value[key as keyof SessionSettings] !== draft[key as keyof SessionSettings]);
   const preview = dirty ? previewCount?.(draft) : eligibleCount;
+  const invalid = invalidRangeReason(draft);
+  const invalidSession = invalid === "sessionMinutes" || invalid === "players";
   const update = (next: Partial<SessionSettings>) => setPatch((current) => ({ ...current, ...next }));
   return (
     <section className="session-controls" aria-label={l("Session choices", "Opciones de sesión")}>
       <h3>{l("This session", "Esta sesión")}</h3>
       <div className="catalog-controls">
         <label>{l("Time budget (minutes)", "Tiempo disponible (minutos)")}
-          <input type="number" min={1} max={1440} placeholder={l("Any", "Cualquiera")} value={draft.sessionMinutes ?? ""}
-            onChange={(event) => update({ sessionMinutes: Number(event.target.value) > 0 ? Math.min(1440, Number(event.target.value)) : undefined })} />
+          <input type="number" min={1} max={10080} placeholder={l("Any", "Cualquiera")} value={draft.sessionMinutes ?? ""}
+            onChange={(event) => update({ sessionMinutes: event.target.value === "" ? undefined : Number(event.target.value) })} />
         </label>
         <label>{l("Solo / group", "Solo / grupo")}
           <select value={draft.sessionParty ?? "any"} onChange={(event) => {
@@ -39,7 +42,7 @@ export const SessionControls = ({ collections, value, onChange, eligibleCount, p
           </select>
         </label>
         {draft.sessionParty === "group" && <label>{l("Number of players", "Número de jugadores")}
-          <input type="number" min={2} max={999} value={draft.minPlayers ?? 2} onChange={(event) => update({ minPlayers: Math.max(2, Math.min(999, Math.floor(Number(event.target.value) || 2))) })} />
+          <input type="number" min={2} max={64} value={draft.minPlayers ?? 2} onChange={(event) => update({ minPlayers: event.target.value === "" ? undefined : Number(event.target.value) })} />
         </label>}
         <label>{l("Mood / energy tag (optional)", "Etiqueta de ánimo / energía (opcional)")}
           <input list={listId} placeholder={l("Any", "Cualquiera")} value={draft.preferenceTag ?? ""} onChange={(event) => update({ preferenceTag: event.target.value || undefined })} />
@@ -68,9 +71,10 @@ export const SessionControls = ({ collections, value, onChange, eligibleCount, p
       </div>
       <p>{l("Time and player estimates come from your game details. Unknown estimates require the explicit option above. Owned and installed constraints require evidence.", "Las estimaciones de duración y jugadores provienen de tus detalles del juego. Los datos desconocidos requieren la opción anterior. Propiedad e instalación necesitan confirmación.")}</p>
       <p>{weightedMode ? l("Mood / energy is a preference that raises the weight of matching tags by 25%.", "Ánimo / energía es una preferencia que aumenta un 25% el peso de etiquetas coincidentes.") : l("Equal mode ignores mood weighting.", "El modo igualitario ignora la ponderación de ánimo.")}</p>
+      {invalidSession && <p role="alert">{l("Use a whole-number time budget from 1 to 10080 minutes and player count from 1 to 64.", "Usa minutos enteros de 1 a 10080 y un número de jugadores de 1 a 64.")}</p>}
       {preview !== undefined && <p role="status">{dirty ? l(`Preview: ${preview} eligible games`, `Vista previa: ${preview} juegos elegibles`) : l(`${preview} eligible games`, `${preview} juegos elegibles`)}</p>}
       <div className="button-row">
-        <button type="button" disabled={!dirty} onClick={() => { onChange({ ...draft, preferenceTag: draft.preferenceTag?.trim() || undefined }); setPatch({}); }}>{l("Apply session choices", "Aplicar opciones de sesión")}</button>
+        <button type="button" disabled={!dirty || invalidSession} onClick={() => { onChange({ ...draft, preferenceTag: draft.preferenceTag?.trim() || undefined }); setPatch({}); }}>{l("Apply session choices", "Aplicar opciones de sesión")}</button>
         {dirty && <button type="button" className="ghost" onClick={() => setPatch({})}>{l("Cancel changes", "Cancelar cambios")}</button>}
         <button type="button" className="ghost" onClick={() => { onChange(resetSessionFilters(value)); setPatch({}); }}>{l("Reset session choices", "Restablecer opciones de sesión")}</button>
       </div>

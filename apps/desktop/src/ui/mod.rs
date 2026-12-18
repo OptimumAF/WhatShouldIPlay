@@ -405,6 +405,8 @@ pub(crate) fn render_wheel_panel(
     spin_pool: Vec<WeightedPoolGame>,
     cooldown_exhausted: bool,
     base_count: usize,
+    filter_excluded_count: usize,
+    snoozed_count: usize,
     status_excluded_count: usize,
     cooldown_excluded_count: usize,
     mut cooldown_spins: Signal<usize>,
@@ -434,6 +436,7 @@ pub(crate) fn render_wheel_panel(
     manual_records: Signal<Vec<crate::ManualGameRecord>>,
     mut result_dismissed: Signal<bool>,
     shortlist: crate::shortlist::ShortlistState,
+    catalog: &[WeightedPoolGame],
     mut active_task: Signal<String>,
     mut active_settings_section: Signal<String>,
     spin_button_label: &'static str,
@@ -543,13 +546,13 @@ pub(crate) fn render_wheel_panel(
             if cooldown_exhausted {
                 p { class: "muted", "{tr(lang, \"The recent-game cooldown excludes every remaining game.\", \"El enfriamiento excluye todos los juegos restantes.\")}" }
             }
-            p { class: "muted", {format!("{} {} · {} {} · {} {}", base_count, tr(lang, "in selected sources", "en fuentes seleccionadas"), status_excluded_count, tr(lang, "excluded by status", "excluidos por estado"), cooldown_excluded_count, tr(lang, "recent", "recientes"))} }
+            p { class: "muted", {format!("{} {} · {} {} · {} {} · {} {} · {} {}", base_count, tr(lang, "in selected sources", "en fuentes seleccionadas"),filter_excluded_count,tr(lang,"excluded by filters","excluidos por filtros"),snoozed_count,tr(lang,"snoozed","pospuestos"), status_excluded_count, tr(lang, "excluded by status", "excluidos por estado"), cooldown_excluded_count, tr(lang, "recent","recientes"))} }
             if cooldown_exhausted {
                 button { class: "ghost", onclick: move |_| cooldown_spins.set(0), {tr(lang, "Remove cooldown", "Quitar enfriamiento")} }
             }
             {crate::shortlist::render_switch(lang,shortlist,spinning())}
             if (shortlist.showing)(){
-                {crate::shortlist::render_shortlist(lang,shortlist,&shortlist_pool,&shortlist_weights,attributes,spinning,move |index|begin_shortlist(true,Some(index)))}
+                {crate::shortlist::render_shortlist(lang,shortlist,&shortlist_pool,&shortlist_weights,catalog,attributes,spinning,move |index|begin_shortlist(true,Some(index)))}
             }
             if !(shortlist.showing)(){
             div { class: "button-row",
@@ -564,7 +567,10 @@ pub(crate) fn render_wheel_panel(
                 },{tr(lang,"Skip reveal","Saltar animación")}} }
             }
             }
-            if empty {
+            if empty && base_count>0 {
+                p{role:"status",{tr(lang,"No eligible games under your current rules. Review the exclusions, status, snooze and cooldown above before changing a constraint.","No hay juegos elegibles con tus reglas actuales. Revisa las exclusiones, estados, aplazamientos y pausa antes de cambiar una restricción.")}}
+            }
+            if empty && base_count==0 {
                 section { class: "import-empty-state",
                     div { class: "import-empty-state-copy",
                         p { class: "kicker", "{tr(lang, \"Quick Start\", \"Inicio rapido\")}" }

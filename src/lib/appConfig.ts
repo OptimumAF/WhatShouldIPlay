@@ -420,7 +420,7 @@ export const sanitizeFilters = (input: AdvancedFilters | null | undefined): Adva
     collectionId: input.collectionId?.trim() || undefined,
     selectionScope: input.selectionScope === "collection" || input.selectionScope === "discover" ? input.selectionScope : "any",
     sessionParty: input.sessionParty === "solo" || input.sessionParty === "group" ? input.sessionParty : "any",
-    includeUnknownSession: input.includeUnknownSession ?? input.includeUnknowns === true,
+    includeUnknownSession: input.includeUnknownSession === true,
     availability: input.availability === "owned" || input.availability === "installed" ? input.availability : "any",
     sessionMinutes: Number.isFinite(input.sessionMinutes) && input.sessionMinutes! > 0 ? input.sessionMinutes : undefined,
     minPlayers: Number.isFinite(input.minPlayers) && input.minPlayers! > 0 ? Math.round(input.minPlayers!) : undefined,

@@ -53,6 +53,7 @@ pub(crate) fn render_shortlist(
     mut state: ShortlistState,
     pool: &[WeightedPoolGame],
     weights: &[f64],
+    catalog: &[WeightedPoolGame],
     attributes: Signal<BTreeMap<String, GameAttributes>>,
     spinning: Signal<bool>,
     choose: impl Fn(usize) + Clone + 'static,
@@ -69,7 +70,14 @@ pub(crate) fn render_shortlist(
             .collect()
     });
     let weights = weights.to_vec();
-    let attrs = attributes();
+    let attrs = crate::identity::canonical_attributes(&attributes());
+    let total: f64 = weights.iter().sum();
+    let odds = weights
+        .iter()
+        .map(|value| if total > 0.0 { value / total } else { 0.0 })
+        .collect::<Vec<_>>();
+    let current_ids = ids.clone();
+    let current_weights = weights.clone();
     let empty = pool.is_empty();
     rsx! {
         section {class:"shortlist",
@@ -82,21 +90,30 @@ pub(crate) fn render_shortlist(
                     state.snapshot.set(Some(ShortlistSnapshot{ids:ids.clone(),weights:weights.clone(),choices,attempts:attempts+1}));
                 }, {if attempts==0{tr(lang,"Generate shortlist","Generar lista corta")}else{tr(lang,"Refresh shortlist","Actualizar lista corta")}}}
                 p {class:"muted",{format!("{attempts}/4 {}",tr(lang,"generations for these rules","generaciones para estas reglas"))}}
+                if attempts>=4{p{role:"status",{tr(lang,"Shortlist refreshes exhausted until the eligible pool changes.","Actualizaciones agotadas hasta que cambie la lista elegible.")}}}
                 div {class:"shortlist-grid",
                     for (index,game) in candidates {
                         {
                             let action=choose.clone();
                             let metadata=attrs.get(&game.id);
+                            let observed=catalog.iter().find(|item|item.id==game.id).unwrap_or(&game);
+                            let owned=metadata.and_then(|value|value.owned);
+                            let installed=metadata.and_then(|value|value.installed);
+                            let ownership=match owned{Some(true)=>tr(lang,"Owned · confirmed","Propio · confirmado"),Some(false)=>tr(lang,"Not owned","No propio"),None if observed.source_ids.contains(&crate::provenance::SourceId::SteamImport)=>tr(lang,"Owned · Steam import","Propio · Steam"),None=>tr(lang,"Ownership unknown","Propiedad desconocida")};
+                            let installation=match installed{Some(true)=>tr(lang,"Installed · confirmed","Instalado · confirmado"),Some(false)=>tr(lang,"Not installed","No instalado"),None if observed.scan_evidence.iter().any(|evidence|evidence.kind==crate::provenance::ScanEvidenceKind::Manifest)=>tr(lang,"Manifest and directory observed","Manifiesto y carpeta observados"),None=>tr(lang,"Installation unknown","Instalación desconocida")};
+                            let choice_ids=current_ids.clone();let choice_weights=current_weights.clone();
+                            let label=format!("{} {}",tr(lang,"Choose","Elegir"),game.display_name);
+                            let chance=odds.get(index).copied().unwrap_or(0.0)*100.0;
                             let time=metadata.and_then(|value|value.session_minutes).map(|value|format!("{value} min ({})",tr(lang,"your estimate","tu estimación"))).unwrap_or_else(||tr(lang,"Session time unknown","Tiempo de sesión desconocido").into());
                             let players=metadata.and_then(|value|value.players).map(|value|format!("{value} ({})",tr(lang,"your estimate","tu estimación"))).unwrap_or_else(||tr(lang,"Players unknown","Jugadores desconocidos").into());
                             rsx!{
                                 article {class:"shortlist-card",key:"{game.id}",
                                     h3 {"{game.display_name}"}
                                     p {class:"muted","{game.sources.join(\" + \")}"}
-                                    p {class:"muted",{crate::ui::availability_summary(lang,&game.source_ids,&game.scan_evidence)}}
+                                    p {class:"muted","{ownership} · {installation}"}
                                     p {class:"muted","{time} · {players}"}
-                                    p {class:"muted",{tr(lang,"Meets your active eligibility constraints.","Cumple tus restricciones activas.")}}
-                                    button {disabled:spinning(),onclick:move |_|{if (state.snapshot)().is_some_and(|snapshot|snapshot.choices.contains(&index)){state.snapshot.set(None);action(index);}},{tr(lang,"Choose this game","Elegir este juego")}}
+                                    p {class:"muted",{format!("{} · {} {:.1}%",tr(lang,"Meets your active eligibility constraints","Cumple tus restricciones activas"),tr(lang,"Wheel odds","Probabilidad en ruleta"),chance)}}
+                                    button {"aria-label":"{label}",disabled:spinning(),onclick:move |_|{if spinning(){return;}if let Some(mut snapshot)=(state.snapshot)().filter(|entry|entry.ids==choice_ids&&entry.weights==choice_weights&&entry.choices.contains(&index)){snapshot.choices.clear();state.snapshot.set(Some(snapshot));action(index);}},{tr(lang,"Choose this game","Elegir este juego")}}
                                 }
                             }
                         }

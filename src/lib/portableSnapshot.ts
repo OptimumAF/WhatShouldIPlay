@@ -1,3 +1,4 @@
+import { compareTimestampsNewestFirst } from "./journal";
 import { cloudSyncSnapshotSchema, type CloudSyncSnapshot } from "./appSchemas";
 import { attachLegacyManualHistoryIds, sanitizeManualRecords, uniqueManualIdForName, type ManualGameRecord } from "./manualIdentity";
 
@@ -103,7 +104,7 @@ export const mergePortableBackups = (local: CloudSyncSnapshot, incoming: CloudSy
     ...incoming, ...local, version: 2,
     manualRecords,
     manualGames: manualRecords.map((entry) => entry.name),
-    spinHistory: [...history.values()].sort((a, b) => b.spunAt.localeCompare(a.spunAt)).slice(0, 50),
+    spinHistory: [...history.values()].sort((a, b) => compareTimestampsNewestFirst(a.spunAt,b.spunAt)).slice(0, 50),
     steamImport: { steamId: local.steamImport?.steamId || incoming.steamImport?.steamId, steamImportGames: [...steamGames.values()] },
     exclusions: exclusions && {
       ...exclusions,
@@ -115,7 +116,7 @@ export const mergePortableBackups = (local: CloudSyncSnapshot, incoming: CloudSy
     profiles: { activeProfileId: local.profiles?.activeProfileId ?? incoming.profiles?.activeProfileId, items: byId(local.profiles?.items ?? [], incoming.profiles?.items ?? []) },
     attributes: { ...incoming.attributes, ...local.attributes },
     collections: byId(local.collections ?? [], incoming.collections ?? []),
-    journal: byId(local.journal ?? [], incoming.journal ?? []).sort((a, b) => b.at.localeCompare(a.at)),
+    journal: byId(local.journal ?? [], incoming.journal ?? []).sort((a, b) => compareTimestampsNewestFirst(a.at,b.at)),
   });
 };
 

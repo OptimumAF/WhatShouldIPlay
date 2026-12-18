@@ -2,10 +2,10 @@ use crate::{categories::GameAttributes, current_timestamp, tr, UiLang};
 use dioxus::prelude::*;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum JournalKind {
     Chosen,
@@ -62,6 +62,7 @@ pub(crate) struct JournalState {
     pub(crate) learning_reset_at: Signal<Option<String>>,
     query: Signal<String>,
     reason: Signal<String>,
+    snooze_date: Signal<String>,
     undo: Signal<Option<UndoAction>>,
     removed_event: Signal<Option<JournalEvent>>,
 }
@@ -71,6 +72,7 @@ pub(crate) fn use_journal_state(events: Vec<JournalEvent>, reset: Option<String>
         learning_reset_at: use_signal(|| reset),
         query: use_signal(String::new),
         reason: use_signal(String::new),
+        snooze_date: use_signal(String::new),
         undo: use_signal(|| None),
         removed_event: use_signal(|| None),
     }
@@ -90,7 +92,15 @@ pub(crate) fn append_event(
     ) && events
         .iter()
         .find(|item| item.game_id == id)
-        .is_some_and(|item| item.kind == kind && item.reason == reason && item.enjoyed == enjoyed)
+        .is_some_and(|item| {
+            item.kind == kind
+                && item.reason == reason
+                && item.enjoyed == enjoyed
+                && !(journal.learning_reset_at)()
+                    .as_deref()
+                    .and_then(parse_timestamp)
+                    .is_some_and(|reset| parse_timestamp(&item.at).is_some_and(|at| at <= reset))
+        })
     {
         return None;
     }
@@ -118,6 +128,7 @@ fn apply_action(
     name: &str,
     kind: JournalKind,
     enjoyed: Option<bool>,
+    until: Option<String>,
 ) {
     let previous = attributes().get(id).cloned();
     let mut after = previous.clone().unwrap_or_default();
@@ -128,9 +139,24 @@ fn apply_action(
         JournalKind::Abandoned => after.status = Some("abandoned".into()),
         JournalKind::Saved => after.status = Some("saved".into()),
         JournalKind::Snoozed => {
-            after.snooze_until = (OffsetDateTime::now_utc() + Duration::days(1))
-                .format(&Rfc3339)
-                .ok()
+            let until = until.or_else(|| {
+                (OffsetDateTime::now_utc() + Duration::days(1))
+                    .format(&Rfc3339)
+                    .ok()
+            });
+            if !until
+                .as_deref()
+                .and_then(parse_timestamp)
+                .is_some_and(|at| at > OffsetDateTime::now_utc())
+            {
+                return;
+            }
+            if after.snooze_until.as_deref().and_then(parse_timestamp)
+                == until.as_deref().and_then(parse_timestamp)
+            {
+                return;
+            }
+            after.snooze_until = until;
         }
         JournalKind::Feedback => after.enjoyed = enjoyed,
         JournalKind::Favorite => after.favorite = Some(!after.favorite.unwrap_or(false)),
@@ -138,9 +164,23 @@ fn apply_action(
         _ => {}
     }
     // Repeating a selected action leaves the existing observation in place.
-    if previous.as_ref() == Some(&after) && kind != JournalKind::Abandoned {
+    let renewed_feedback = kind == JournalKind::Feedback
+        && enjoyed == Some(true)
+        && (journal.learning_reset_at)()
+            .as_deref()
+            .and_then(parse_timestamp)
+            .is_some_and(|reset| {
+                !(journal.events)().iter().any(|event| {
+                    event.game_id == id
+                        && event.kind == JournalKind::Feedback
+                        && event.enjoyed == Some(true)
+                        && parse_timestamp(&event.at).is_some_and(|at| at > reset)
+                })
+            });
+    if previous.as_ref() == Some(&after) && kind != JournalKind::Abandoned && !renewed_feedback {
         return;
     }
+    after.updated_at = Some(current_timestamp());
     if let Some(event_id) = append_event(
         journal,
         id,
@@ -168,52 +208,75 @@ pub(crate) fn snoozed(attributes: Option<&GameAttributes>, now: OffsetDateTime) 
         .is_some_and(|until| now < until)
 }
 
+fn parse_timestamp(value: &str) -> Option<OffsetDateTime> {
+    OffsetDateTime::parse(value, &Rfc3339).ok()
+}
+fn parse_utc_input(value: &str) -> Option<String> {
+    let format =
+        time::format_description::parse_borrowed::<2>("[year]-[month]-[day]T[hour]:[minute]")
+            .ok()?;
+    let date = time::PrimitiveDateTime::parse(value, &format)
+        .ok()?
+        .assume_utc();
+    (date > OffsetDateTime::now_utc())
+        .then(|| date.format(&Rfc3339).ok())
+        .flatten()
+}
 pub(crate) fn learning_signals(
     journal: JournalState,
     attributes: &BTreeMap<String, GameAttributes>,
     played: &[String],
     completed: &[String],
 ) -> (Vec<String>, Vec<String>) {
-    let reset = (journal.learning_reset_at)()
-        .and_then(|value| OffsetDateTime::parse(&value, &Rfc3339).ok());
-    let mut lower = if reset.is_none() {
-        played.to_vec()
-    } else {
-        Vec::new()
-    };
-    let mut higher = if reset.is_none() {
-        completed.to_vec()
-    } else {
-        Vec::new()
-    };
-    if reset.is_none() {
-        higher.extend(
-            attributes
-                .iter()
-                .filter(|(_, value)| value.enjoyed == Some(true) || value.favorite == Some(true))
-                .map(|(id, _)| id.clone()),
-        );
-    } else {
-        for event in (journal.events)().iter().filter(|event| {
-            OffsetDateTime::parse(&event.at, &Rfc3339)
-                .ok()
-                .is_some_and(|at| Some(at) > reset)
-        }) {
-            if event.kind == JournalKind::Played {
-                lower.push(event.game_id.clone());
-            }
-            if event.kind == JournalKind::Completed
-                || attributes.get(&event.game_id).is_some_and(|value| {
-                    (event.kind == JournalKind::Feedback && value.enjoyed == Some(true))
-                        || (event.kind == JournalKind::Favorite && value.favorite == Some(true))
-                })
-            {
-                higher.push(event.game_id.clone());
-            }
-        }
-    }
-    lower.sort();
-    lower.dedup();
+    derive_learning_signals(
+        &(journal.events)(),
+        (journal.learning_reset_at)().as_deref(),
+        attributes,
+        played,
+        completed,
+    )
+}
+fn derive_learning_signals(
+    events: &[JournalEvent],
+    cutoff: Option<&str>,
+    attributes: &BTreeMap<String, GameAttributes>,
+    played: &[String],
+    completed: &[String],
+) -> (Vec<String>, Vec<String>) {
+    let reset = cutoff.and_then(parse_timestamp);
+    let canonical = crate::identity::canonical_attributes(attributes);
+    let recent: HashSet<_> = events
+        .iter()
+        .filter(|event| {
+            reset.is_some_and(|cutoff| parse_timestamp(&event.at).is_some_and(|at| at > cutoff))
+                && (event.kind != JournalKind::Feedback || event.enjoyed == Some(true))
+        })
+        .map(|event| {
+            (
+                crate::identity::canonical_identity(&event.game_id, attributes),
+                event.kind,
+            )
+        })
+        .collect();
+    let learns =
+        |kind: JournalKind, id: &str| reset.is_none() || recent.contains(&(id.to_string(), kind));
+    let lower = crate::identity::canonical_ids(played, attributes)
+        .into_iter()
+        .filter(|id| learns(JournalKind::Played, id))
+        .collect::<Vec<_>>();
+    let mut higher = crate::identity::canonical_ids(completed, attributes)
+        .into_iter()
+        .filter(|id| learns(JournalKind::Completed, id))
+        .collect::<Vec<_>>();
+    higher.extend(
+        canonical
+            .iter()
+            .filter(|(id, value)| {
+                (value.enjoyed == Some(true) && learns(JournalKind::Feedback, id))
+                    || (value.favorite == Some(true) && learns(JournalKind::Favorite, id))
+            })
+            .map(|(id, _)| id.clone()),
+    );
     higher.sort();
     higher.dedup();
     (lower, higher)
@@ -257,21 +320,28 @@ pub(crate) fn render_result_actions(
     let reason = (journal.reason)();
     let mut reason_signal = journal.reason;
     let attrs = attributes().get(&id).cloned().unwrap_or_default();
+    let mut snooze_date = journal.snooze_date;
+    let date = snooze_date();
+    let custom_until = parse_utc_input(&date);
+    let snooze_id = id.clone();
+    let snooze_name = name.clone();
     rsx! {
         div {class:"button-row",
             for (kind,label) in actions {
                 {
                     let action_id=id.clone();let action_name=name.clone();
-                    rsx!{button{class:"ghost",onclick:move |_|apply_action(journal,attributes,&action_id,&action_name,kind,None),"{label}"}}
+                    rsx!{button{class:"ghost",onclick:move |_|apply_action(journal,attributes,&action_id,&action_name,kind,None,None),"{label}"}}
                 }
             }
         }
+        label {span{ {tr(lang,"Snooze until (UTC)","Posponer hasta (UTC)")} } input{r#type:"datetime-local",value:"{date}",oninput:move |event|snooze_date.set(event.value())}}
+        button{class:"ghost",disabled:custom_until.is_none(),onclick:move |_|{if let Some(until)=custom_until.clone(){apply_action(journal,attributes,&snooze_id,&snooze_name,JournalKind::Snoozed,None,Some(until));}},{tr(lang,"Set snooze date","Fijar fecha de aplazamiento")}}
         label {span { {tr(lang,"Optional Not tonight reason","Razón opcional para esta noche no")} } input {value:"{reason}",maxlength:"240",oninput:move |event|reason_signal.set(event.value())}}
         div {class:"button-row",
             for (enjoyed,label) in [(true,tr(lang,"I enjoyed it","Me gustó")),(false,tr(lang,"I did not enjoy it","No me gustó"))] {
                 {
                     let action_id=id.clone();let action_name=name.clone();
-                    rsx!{button{class:"ghost",onclick:move |_|apply_action(journal,attributes,&action_id,&action_name,JournalKind::Feedback,Some(enjoyed)),"{label}"}}
+                    rsx!{button{class:"ghost",onclick:move |_|apply_action(journal,attributes,&action_id,&action_name,JournalKind::Feedback,Some(enjoyed),None),"{label}"}}
                 }
             }
         }
@@ -286,12 +356,16 @@ fn render_undo(
     mut journal: JournalState,
     mut attributes: Signal<BTreeMap<String, GameAttributes>>,
 ) -> Element {
-    let available =
-        (journal.undo)().filter(|undo| attributes().get(&undo.game_id) == Some(&undo.after));
+    let available = (journal.undo)().filter(|undo| {
+        attributes().get(&undo.game_id) == Some(&undo.after)
+            && (journal.events)()
+                .iter()
+                .any(|event| event.id == undo.event_id)
+    });
     rsx! {
         if let Some(undo)=available {
             button {class:"ghost",onclick:move |_|{
-                if attributes().get(&undo.game_id)!=Some(&undo.after){return;}
+                if attributes().get(&undo.game_id)!=Some(&undo.after)||!(journal.events)().iter().any(|event|event.id==undo.event_id){return;}
                 if let Some(previous)=undo.previous.clone(){attributes.write().insert(undo.game_id.clone(),previous);}else{attributes.write().remove(&undo.game_id);}
                 journal.events.write().retain(|item|item.id!=undo.event_id);
                 journal.undo.set(None);
@@ -361,7 +435,7 @@ pub(crate) fn render_journal(
                     }
                 }
             }
-            if (journal.removed_event)().is_some(){button{class:"ghost",onclick:move |_|{if let Some(event)=(journal.removed_event)(){let mut events=(journal.events)();if !events.iter().any(|item|item.id==event.id){events.push(event);events.sort_by(|left,right|right.at.cmp(&left.at));events.truncate(1000);journal.events.set(events);}journal.removed_event.set(None);}},{tr(lang,"Undo entry removal","Deshacer eliminación de entrada")}}}
+            if (journal.removed_event)().is_some(){button{class:"ghost",onclick:move |_|{if let Some(event)=(journal.removed_event)(){let mut events=(journal.events)();if !events.iter().any(|item|item.id==event.id){events.push(event);events.sort_by(|left,right|parse_timestamp(&right.at).cmp(&parse_timestamp(&left.at)).then_with(||right.at.cmp(&left.at)));events.truncate(1000);journal.events.set(events);}journal.removed_event.set(None);}},{tr(lang,"Undo entry removal","Deshacer eliminación de entrada")}}}
             button {class:"ghost",onclick:move |_|journal.learning_reset_at.set(Some(current_timestamp())),{tr(lang,"Reset adaptive learning","Reiniciar aprendizaje adaptativo")}}
             if (journal.learning_reset_at)().is_some(){p{class:"muted",{tr(lang,"Learning now uses only new explicit feedback.","El aprendizaje solo usa nuevas valoraciones explícitas.")}}}
         }
@@ -380,5 +454,59 @@ mod tests {
         };
         assert!(snoozed(Some(&attr), until - Duration::seconds(1)));
         assert!(!snoozed(Some(&attr), until));
+    }
+    #[test]
+    fn learning_reset_requires_current_state_and_positive_new_feedback() {
+        let cutoff = "2026-12-01T03:00:00Z";
+        let event = |id: &str, kind: JournalKind, at: &str, enjoyed: Option<bool>| JournalEvent {
+            id: format!("event:{id}"),
+            game_id: id.into(),
+            name: id.into(),
+            kind,
+            at: at.into(),
+            reason: None,
+            enjoyed,
+        };
+        let attrs = BTreeMap::from([
+            (
+                String::from("liked"),
+                GameAttributes {
+                    enjoyed: Some(true),
+                    ..Default::default()
+                },
+            ),
+            (
+                String::from("old"),
+                GameAttributes {
+                    favorite: Some(true),
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let events = vec![
+            event(
+                "corrected",
+                JournalKind::Completed,
+                "2026-12-01T03:00:01Z",
+                None,
+            ),
+            event("kept", JournalKind::Played, "2026-12-01T03:00:01Z", None),
+            event(
+                "liked",
+                JournalKind::Feedback,
+                "2026-12-01T03:00:01Z",
+                Some(true),
+            ),
+            event(
+                "old",
+                JournalKind::Favorite,
+                "2026-12-01T03:59:00+01:00",
+                None,
+            ),
+        ];
+        let (lower, higher) =
+            derive_learning_signals(&events, Some(cutoff), &attrs, &["kept".into()], &[]);
+        assert_eq!(lower, vec!["kept"]);
+        assert_eq!(higher, vec!["liked"]);
     }
 }

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { compareTimestampsNewestFirst } from "../../lib/journal";
 import { useTranslation } from "react-i18next";
 import type { AccountProfilePreset, CloudRestorePoint, PoolGame, StoredSettings } from "../../lib/appConfig";
 import type { CloudSyncSnapshot, Collection, JournalEvent } from "../../lib/appSchemas";
@@ -328,7 +329,7 @@ export const LocalWorkspacePanel = ({
         <label>{l("Search events", "Buscar eventos")} <input type="search" value={journalQuery} onChange={(event) => setJournalQuery(event.target.value)} /></label>
         <button type="button" onClick={() => download("whatshouldiplay-journal.json", { version: 2, journal })}>{l("Export journal", "Exportar diario")}</button>
         {removedEvent && <button type="button" onClick={() => {
-          setJournal((current) => [removedEvent, ...current].sort((a, b) => b.at.localeCompare(a.at))); setRemovedEvent(null);
+          setJournal((current) => [removedEvent, ...current.filter(item => item.id !== removedEvent.id)].sort((a, b) => compareTimestampsNewestFirst(a.at,b.at)).slice(0,1000)); setRemovedEvent(null);
         }}>{l("Undo removed event", "Deshacer eliminación")}</button>}
         {journalRows.map(({ event, name, kindLabel }) => <div key={event.id} className="button-row">
           <span>{name} · {kindLabel} · {dateLabel(event.at)} {event.reason}</span>

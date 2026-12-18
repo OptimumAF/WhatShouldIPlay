@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "now": "2026-12-02T03:00:00Z",
+  "games": [
+    {
+      "id": "manual:solo",
+      "name": "Solo",
+      "source": "manual",
+      "tags": [
+        "Single-player"
+      ],
+      "attributes": {
+        "sessionMinutes": 30,
+        "players": 1,
+        "owned": true
+      }
+    },
+    {
+      "id": "manual:coop",
+      "name": "Coop",
+      "source": "manual",
+      "tags": [
+        "Online Co-op"
+      ],
+      "attributes": {
+        "sessionMinutes": 60,
+        "players": 4
+      }
+    },
+    {
+      "id": "manual:rest",
+      "name": "Rest",
+      "source": "manual",
+      "tags": [
+        "Single-player"
+      ],
+      "attributes": {
+        "sessionMinutes": 45,
+        "players": 1,
+        "owned": true,
+        "snoozeUntil": "2026-12-02T04:00:00+00:00"
+      }
+    },
+    {
+      "id": "steam:42",
+      "appId": 42,
+      "name": "Unknown trend",
+      "source": "steamdb",
+      "attributes": {}
+    }
+  ],
+  "cases": [
+    {
+      "name": "strict solo time",
+      "filters": {
+        "sessionParty": "solo",
+        "sessionMinutes": 45
+      },
+      "expected": [
+        "manual:solo"
+      ],
+      "excluded": [
+        2,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "strict group",
+      "filters": {
+        "sessionParty": "group",
+        "minPlayers": 3
+      },
+      "expected": [
+        "manual:coop"
+      ],
+      "excluded": [
+        3,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "group unknown explicit",
+      "filters": {
+        "sessionParty": "group",
+        "minPlayers": 3,
+        "includeUnknownSession": true
+      },
+      "expected": [
+        "manual:coop",
+        "steam:42"
+      ],
+      "excluded": [
+        2,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "strict owned ignores unknown mode",
+      "filters": {
+        "availability": "owned",
+        "includeUnknowns": true
+      },
+      "expected": [
+        "manual:solo"
+      ],
+      "excluded": [
+        2,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "contradictory dates",
+      "filters": {
+        "releaseFrom": "2026-12-31",
+        "releaseTo": "2026-01-01"
+      },
+      "expected": [],
+      "excluded": [
+        4,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "contradictory solo player count",
+      "filters": {
+        "sessionParty": "solo",
+        "minPlayers": 3
+      },
+      "expected": [],
+      "excluded": [
+        4,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "statuses and cooldown",
+      "filters": {},
+      "played": [
+        "manual:coop"
+      ],
+      "cooldown": [
+        "manual:solo"
+      ],
+      "expected": [
+        "steam:42"
+      ],
+      "excluded": [
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "snooze boundary",
+      "now": "2026-12-02T05:00:00+01:00",
+      "filters": {},
+      "expected": [
+        "manual:coop",
+        "manual:rest",
+        "manual:solo",
+        "steam:42"
+      ],
+      "excluded": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "missing tag retains unavailable predicate",
+      "filters": {
+        "tag": "Unknown genre tag"
+      },
+      "expected": [],
+      "excluded": [
+        4,
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

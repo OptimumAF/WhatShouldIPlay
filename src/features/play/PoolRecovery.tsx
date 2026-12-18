@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { defaultFilters, type AdvancedFilters } from "../../lib/appConfig";
-import type { FilterReasonCounts } from "../../lib/selection";
+import { invalidRangeReason, type FilterReasonCounts } from "../../lib/selection";
 
 export interface PoolRecoveryProps {
   basePoolCount: number;
@@ -40,12 +40,13 @@ export function PoolRecovery(props: PoolRecoveryProps) {
     players: [es ? "Jugadores" : "Players", { minPlayers: undefined, sessionParty: "any" }],
   };
   const excluded = Object.values(props.filterReasonCounts).reduce((sum, n) => sum + n, 0);
+  const invalid = invalidRangeReason(filters);
   return <div className="pool-recovery">
     {props.loading && <p role="status">{es ? "Buscando tendencias…" : "Checking trends…"}</p>}
     {props.unavailable && <p role="status">{es ? "Tendencias no disponibles." : "Trends unavailable."}{" "}
       <button className="ghost" onClick={props.retry}>{es ? "Reintentar" : "Retry"}</button></p>}
-    {props.invalidFilterRange && <p role="alert">{es ? "Intervalo inválido." : "Invalid range."}{" "}
-      <button className="ghost" onClick={() => change({releaseTo: ""})}>{es ? "Quitar fecha final" : "Remove end date"}</button></p>}
+    {props.invalidFilterRange && invalid && <p role="alert">{es ? "Intervalo inválido" : "Invalid range"} · {reasons[invalid][0]}.{" "}
+      <button className="ghost" onClick={() => change(reasons[invalid][1])}>{es ? "Quitar restricción inválida" : "Remove invalid constraint"}</button></p>}
     {props.filterTagUnavailable && <p>{es ? "Etiqueta no disponible" : "Unavailable tag"} · {filters.tag}
       <button className="ghost" onClick={() => change({tag:"any"})}>{es ? "Quitar etiqueta" : "Clear tag"}</button></p>}
     {excluded + statusExcludedCount + cooldownExcludedCount > 0 && <details open={excluded + statusExcludedCount + cooldownExcludedCount === basePoolCount}>

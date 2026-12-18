@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use crate::{
-    data::{fetch_online_sources, fetch_steam_owned_games},
+    data::fetch_online_sources,
     manual_store::{
         append_manual_records, manual_record_label, rename_manual_record, set_manual_status,
         ManualStatus,
@@ -36,7 +36,7 @@ pub(crate) fn render_settings_sidebar(
     steamdb_games: Signal<Vec<GameItem>>,
     twitch_games: Signal<Vec<GameItem>>,
     itchio_games: Signal<Vec<GameItem>>,
-    mut steam_import_games: Signal<Vec<GameItem>>,
+    steam_import_games: Signal<Vec<GameItem>>,
     scanned_games: Signal<Vec<crate::provenance::ScanCandidate>>,
     scan: crate::scan::ScanState,
     mut manual_games: Signal<Vec<ManualGameRecord>>,
@@ -48,9 +48,10 @@ pub(crate) fn render_settings_sidebar(
     completed_ids: Signal<Vec<String>>,
     mut manual_storage_error: Signal<Option<String>>,
     _manual_storage_blocked: Signal<bool>,
-    mut steam_api_key: Signal<String>,
-    mut steam_id: Signal<String>,
-    mut steam_import_status: Signal<String>,
+    steam_api_key: Signal<String>,
+    steam_id: Signal<String>,
+    steam_import_status: Signal<String>,
+    steam_controls: crate::steam_import::SteamImportControls,
     status: Signal<String>,
     steamdb_note: Signal<String>,
     _ui_lang: Signal<UiLang>,
@@ -477,81 +478,7 @@ pub(crate) fn render_settings_sidebar(
                     }
                 }
 
-                section { class: "panel",
-                    h2 { "{tr(lang, \"Steam Account Import\", \"Importar cuenta de Steam\")}" }
-                    p { class: "muted", "{tr(lang, \"Import your owned games with Steam Web API key + SteamID64 (public profile/library required).\", \"Importa tus juegos propios con clave Steam Web API + SteamID64 (perfil/biblioteca publica requerida).\")}" }
-                    div { class: "input-grid",
-                        input {
-                            r#type: "password",
-                            value: "{steam_api_key}",
-                            placeholder: "{tr(lang, \"Steam Web API Key\", \"Clave Steam Web API\")}",
-                            oninput: move |evt| steam_api_key.set(evt.value())
-                        }
-                        input {
-                            value: "{steam_id}",
-                            placeholder: "{tr(lang, \"SteamID64\", \"SteamID64\")}",
-                            oninput: move |evt| steam_id.set(evt.value())
-                        }
-                    }
-                    div { class: "button-row",
-                        button {
-                            onclick: move |_| {
-                                let api_key = steam_api_key().trim().to_string();
-                                let steam_id = steam_id().trim().to_string();
-                                if api_key.is_empty() || steam_id.is_empty() {
-                                    steam_import_status.set(
-                                        tr(lang, "Enter API key + SteamID64.", "Ingresa clave API + SteamID64.")
-                                            .to_string(),
-                                    );
-                                    return;
-                                }
-                                let mut steam_import_games = steam_import_games;
-                                let mut steam_import_status = steam_import_status;
-                                let mut status = status;
-                                spawn(async move {
-                                    status.set(
-                                        tr(lang, "Importing Steam library...", "Importando biblioteca de Steam...")
-                                            .to_string(),
-                                    );
-                                    match fetch_steam_owned_games(&api_key, &steam_id).await {
-                                        Ok(games) => {
-                                            let total = games.len();
-                                            steam_import_games.set(games);
-                                            steam_import_status.set(format!(
-                                                "{} {total} {}.",
-                                                tr(lang, "Imported", "Importados"),
-                                                tr(lang, "Steam games", "juegos de Steam")
-                                            ));
-                                            status.set(tr(lang, "Steam import complete.", "Importacion Steam completa.").to_string());
-                                        }
-                                        Err(_) => {
-                                            steam_import_status.set(format!(
-                                                "{}.",
-                                                tr(lang, "Steam import failed", "Fallo la importacion de Steam")
-                                            ));
-                                            status.set(
-                                                tr(lang, "Steam import failed.", "Fallo la importacion de Steam.")
-                                                    .to_string(),
-                                            );
-                                        }
-                                    }
-                                });
-                            },
-                            {tr(lang, "Import Steam Library", "Importar biblioteca de Steam")}
-                        }
-                        button {
-                            class: "ghost",
-                            onclick: move |_| {
-                                steam_import_games.set(Vec::new());
-                                steam_import_status.set(String::new());
-                            },
-                            {tr(lang, "Clear Import", "Limpiar importacion")}
-                        }
-                    }
-                    if !steam_import_status().is_empty() {
-                        p { class: "muted", "{steam_import_status}" }
-                    }
-                }
+                {crate::steam_import::render_import(lang,steam_controls,steam_import_games,steam_api_key,steam_id,steam_import_status)}
             }
             if active_settings_section() == "library" {
                 section { class: "panel",

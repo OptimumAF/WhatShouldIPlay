@@ -14,6 +14,7 @@ mod portable;
 mod profiles;
 mod provenance;
 mod scan;
+mod steam_import;
 mod ui;
 use contracts::TopGamesPayloadContract;
 #[cfg(test)]
@@ -213,6 +214,10 @@ impl SteamImportRecord {
             score: self.score,
             metadata: GameMetadata {
                 provider_id: Some(self.app_id.to_string()),
+                url: Some(format!(
+                    "https://store.steampowered.com/app/{}/",
+                    self.app_id
+                )),
                 ..Default::default()
             },
         }
@@ -261,6 +266,7 @@ struct DesktopDataState {
     steam_api_key: Signal<String>,
     steam_id: Signal<String>,
     steam_import_status: Signal<String>,
+    steam_controls: steam_import::SteamImportControls,
     status: Signal<String>,
     steamdb_note: Signal<String>,
     scan: scan::ScanState,
@@ -397,6 +403,7 @@ fn App() -> Element {
         initial_state.profiles.clone(),
         initial_state.active_profile_id.clone(),
     );
+    let steam_controls = steam_import::use_steam_import_controls();
     let data = DesktopDataState {
         ui_lang: use_signal(|| initial_settings.ui_lang),
         steamcharts_games: use_signal(Vec::<GameItem>::new),
@@ -422,6 +429,7 @@ fn App() -> Element {
         steam_api_key: use_signal(String::new),
         steam_id: use_signal(String::new),
         steam_import_status: use_signal(String::new),
+        steam_controls,
         status: use_signal(|| tr(UiLang::En, "Idle", "En espera").to_string()),
         steamdb_note: use_signal(String::new),
         scan,
@@ -766,6 +774,7 @@ fn App() -> Element {
                         data.steam_api_key,
                         data.steam_id,
                         data.steam_import_status,
+                        data.steam_controls,
                         data.status,
                         data.steamdb_note,
                         data.ui_lang,

@@ -358,11 +358,14 @@ async fn fetch_steam_app_name(client: &Client, app_id: u32) -> Result<String> {
     Ok(name)
 }
 
+#[cfg(test)]
+#[cfg(test)]
 #[derive(Debug, Deserialize)]
 struct SteamOwnedGamesResponse {
     response: SteamOwnedGamesInner,
 }
 
+#[cfg(test)]
 #[derive(Debug, Deserialize, Default)]
 struct SteamOwnedGamesInner {
     games: Option<Vec<SteamOwnedGame>>,
@@ -378,32 +381,51 @@ struct SteamOwnedGame {
 pub(crate) async fn fetch_steam_owned_games(
     api_key: &str,
     steam_id: &str,
-) -> Result<Vec<GameItem>> {
+) -> Result<crate::steam_import::SteamPreview> {
     let client = Client::builder()
         .user_agent(USER_AGENT)
+        .timeout(Duration::from_secs(20))
         .build()
-        .context("failed to build steam import client")?;
-
-    let url = format!(
-        "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key={api_key}&steamid={steam_id}&include_appinfo=1&include_played_free_games=1&format=json"
-    );
-
-    let response = client
+        .map_err(|_| anyhow!("Could not start the Steam request."))?;
+    // Keep the key and account ID in request parameters. Report bounded,
+    // credential-free error messages rather than URLs emitted by transport errors.
+    let mut url =
+        reqwest::Url::parse("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/")
+            .expect("fixed Steam endpoint");
+    url.query_pairs_mut().extend_pairs([
+        ("key", api_key),
+        ("steamid", steam_id),
+        ("include_appinfo", "1"),
+        ("include_played_free_games", "1"),
+        ("format", "json"),
+    ]);
+    let mut response = client
         .get(url)
         .send()
         .await
-        .context("steam owned-games request failed")?
-        .error_for_status()
-        .context("steam owned-games status was not successful")?
-        .json::<SteamOwnedGamesResponse>()
+        .map_err(|_| anyhow!("Steam network request failed or timed out."))?;
+    match response.status().as_u16() {
+        401 | 403 => return Err(anyhow!("Steam authentication or library access failed.")),
+        429 => return Err(anyhow!("Steam rate limited the request; retry later.")),
+        200 => {}
+        _ => return Err(anyhow!("Steam returned an unsuccessful response.")),
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .context("steam owned-games parse failed")?;
-
-    Ok(map_steam_owned_games(
-        response.response.games.unwrap_or_default(),
-    ))
+        .map_err(|_| anyhow!("Steam response interrupted."))?
+    {
+        if bytes.len() + chunk.len() > crate::steam_import::MAX_STEAM_BYTES {
+            return Err(anyhow!("Steam response exceeds 10 MiB."));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let text = String::from_utf8(bytes).map_err(|_| anyhow!("Steam returned invalid UTF-8."))?;
+    crate::steam_import::parse_steam_file(&text).map_err(|error| anyhow!(error))
 }
 
+#[cfg(test)]
 fn map_steam_owned_games(games: Vec<SteamOwnedGame>) -> Vec<GameItem> {
     let mut items = Vec::new();
     for (index, game) in games.into_iter().enumerate() {

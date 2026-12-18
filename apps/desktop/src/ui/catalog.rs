@@ -21,7 +21,20 @@ fn status_label(lang: UiLang, status: &str) -> &'static str {
 }
 fn return_focus(id: &str) {
     let encoded = serde_json::to_string(id).unwrap_or_else(|_| "\"\"".into());
-    document::eval(&format!("requestAnimationFrame(()=>{{const button=[...document.querySelectorAll('[data-native-details]')].find(item=>item.dataset.nativeDetails==={encoded});(button||document.querySelector('#native-catalog-search'))?.focus();}})"));
+    // The WebView may process eval before Dioxus removes the dialog. Close it
+    // first so the row is no longer inert, including programmatic gamepad clicks.
+    document::eval(&format!(
+        r#"
+        (() => {{
+            document.getElementById('native-game-detail')?.close();
+            requestAnimationFrame(() => {{
+                const rows = document.querySelectorAll('[data-native-details]');
+                const trigger = [...rows].find(item => item.dataset.nativeDetails === {encoded});
+                (trigger || document.getElementById('native-catalog-search'))?.focus();
+            }});
+        }})();
+        "#
+    ));
 }
 #[derive(Props, Clone)]
 pub(crate) struct NativeCatalogProps {

@@ -325,13 +325,13 @@ pub(crate) fn render_steam_launch(
                 p {{format!("{} {}. {}",tr(lang,"Steam App ID","ID de aplicación de Steam"),receipt.app_id,tr(lang,"Confirm to recheck the approved manifest and directory and ask Windows to open Steam.","Confirma para verificar el manifiesto y la carpeta aprobados y solicitar a Windows que abra Steam."))}}
                 div {class:"button-row",
                     button {class:"ghost",disabled:!has_evidence,onclick:move |_|verify_and_launch(state,scan,confirm_key.clone(),history,task,spinning,dismissed),{tr(lang,"Confirm and open Steam","Confirmar y abrir Steam")}}
-                    button {class:"ghost","data-cancel-launch":"true",onclick:move |_|state.write().cancel(),{tr(lang,"Cancel launch","Cancelar inicio")}}
+                    button {class:"ghost","data-cancel-launch":"true",onclick:move |_|{state.write().cancel();document::eval("requestAnimationFrame(()=>document.querySelector('[data-close-result]')?.focus());");},{tr(lang,"Cancel launch","Cancelar inicio")}}
                 }
             }
             if let Some(check)=checking {
                 if check.receipt==receipt{
                     p {role:"status",{if check.canceled{tr(lang,"Cancellation requested. Waiting for the current filesystem check.","Cancelación solicitada. Esperando la comprobación del sistema de archivos.")}else{tr(lang,"Rechecking local launch evidence…","Verificando evidencia local de inicio…")}}}
-                    button {class:"ghost","data-cancel-launch":"true",disabled:check.canceled,onclick:move |_|state.write().cancel(),{tr(lang,"Cancel launch","Cancelar inicio")}}
+                    button {class:"ghost","data-cancel-launch":"true",disabled:check.canceled,onclick:move |_|{state.write().cancel();document::eval("requestAnimationFrame(()=>document.querySelector('[data-close-result]')?.focus());");},{tr(lang,"Cancel launch","Cancelar inicio")}}
                 }
             }
             if let Some(outcome)=feedback{

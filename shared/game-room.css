@@ -8,17 +8,43 @@
   --brand: #5a1f2e;
   --action: #742c3c;
   --on-action: #fff9ef;
+  --action-hover: #5a1f2e;
+  --action-pressed: #662638;
+  --control-hover: #e7d7c1;
+  --control-pressed: #d6c4ab;
+  --disabled-surface: var(--canvas);
+  --disabled-ink: var(--muted);
   --brass: #d5a44c;
   --sage: #546750;
   --well: #352922;
   --on-well: #fff9ef;
   --on-brass: #251e1b;
+  --brass-hover: #e1b563;
+  --brass-pressed: #c39747;
+  --success: var(--sage);
+  --on-sage: var(--on-action);
+  --on-brand: var(--on-action);
+  --scrim: #1a120fc9;
   --border: #917762;
   --rule: #d6c4ab;
   --focus: #244d86;
   --danger: #962127;
   --shadow: 0 1px 2px #251e1b1a, 0 7px 16px #251e1b0b;
   --raised: 0 2px 0 #251e1b47, 0 3px 5px #251e1b0e;
+  --foreground: 0 5px 0 #160e0a5c, 0 24px 64px #160e0a7a;
+  --recessed: inset 0 2px 6px #100906a6, 0 4px 0 #1e120c, 0 18px 26px #251e1b29;
+  --wheel-rim-shadow: 0 18px 21px #160c09aa;
+  --wheel-inset: inset 0 3px 12px #1c120f55;
+  --pointer-shadow: drop-shadow(0 4px 2px #160c09d9);
+  --hub-shadow: 0 4px 6px #160c0988;
+  --brass-raised: 0 2px 0 #845d20, 0 5px 8px #160c0955;
+  --chip-steamcharts: color-mix(in srgb, var(--sage) 12%, var(--paper));
+  --chip-steamdb: color-mix(in srgb, var(--brand) 12%, var(--paper));
+  --chip-twitchmetrics: color-mix(in srgb, var(--action) 14%, var(--paper));
+  --chip-itchio: color-mix(in srgb, var(--danger) 12%, var(--paper));
+  --chip-manual: color-mix(in srgb, var(--brass) 18%, var(--paper));
+  --chip-steam-import: color-mix(in srgb, var(--brand) 8%, var(--paper));
+  --chip-scan: color-mix(in srgb, var(--sage) 18%, var(--paper));
   --display: "Source Serif 4", Georgia, "Times New Roman", serif;
   --body: "Source Sans 3", "Segoe UI", Arial, sans-serif;
   --meta: ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -43,6 +69,21 @@
   --slice-light: #fff9ef;
   --slice-dark: #251e1b;
 }
+/* Resolve derived colors on the actual theme host, including the nested native root. */
+[data-theme] {
+  --disabled-surface: var(--canvas);
+  --disabled-ink: var(--muted);
+  --success: var(--sage);
+  --on-sage: var(--on-action);
+  --on-brand: var(--on-action);
+  --chip-steamcharts: color-mix(in srgb, var(--sage) 12%, var(--paper));
+  --chip-steamdb: color-mix(in srgb, var(--brand) 12%, var(--paper));
+  --chip-twitchmetrics: color-mix(in srgb, var(--action) 14%, var(--paper));
+  --chip-itchio: color-mix(in srgb, var(--danger) 12%, var(--paper));
+  --chip-manual: color-mix(in srgb, var(--brass) 18%, var(--paper));
+  --chip-steam-import: color-mix(in srgb, var(--brand) 8%, var(--paper));
+  --chip-scan: color-mix(in srgb, var(--sage) 18%, var(--paper));
+}
 [data-theme="dark"] {
   color-scheme: dark;
   --canvas: #251e1b;
@@ -52,6 +93,10 @@
   --brand: #ffbbc4;
   --action: #f0b6bb;
   --on-action: #251e1b;
+  --action-hover: #ffccd2;
+  --action-pressed: #d9a1a9;
+  --control-hover: #45362b;
+  --control-pressed: #514134;
   --sage: #bacfac;
   --well: #1b1411;
   --border: #b69d82;
@@ -71,6 +116,10 @@
   --brand: #ffbbc4;
   --action: #f0b6bb;
   --on-action: #251e1b;
+  --action-hover: #ffccd2;
+  --action-pressed: #d9a1a9;
+  --control-hover: #45362b;
+  --control-pressed: #514134;
   --sage: #bacfac;
   --well: #1b1411;
   --border: #b69d82;
@@ -90,6 +139,10 @@
   --brand: #fff;
   --action: #ff0;
   --on-action: #000;
+  --action-hover: #fff;
+  --action-pressed: #ff0;
+  --control-hover: #000;
+  --control-pressed: #000;
   --brass: #ff0;
   --on-brass: #000;
   --sage: #0ff;
@@ -100,6 +153,23 @@
   --danger: #ffa8a8;
   --shadow: none;
   --raised: none;
+  --foreground: none;
+  --recessed: none;
+  --wheel-rim-shadow: none;
+  --wheel-inset: none;
+  --pointer-shadow: none;
+  --hub-shadow: none;
+  --brass-raised: none;
+  --brass-hover: #fff;
+  --brass-pressed: #ff0;
+  --scrim: #000;
+  --chip-steamcharts: var(--paper);
+  --chip-steamdb: var(--paper);
+  --chip-twitchmetrics: var(--paper);
+  --chip-itchio: var(--paper);
+  --chip-manual: var(--paper);
+  --chip-steam-import: var(--paper);
+  --chip-scan: var(--paper);
   --slice-a: #000;
   --slice-b: #fff;
   --slice-c: #000;
@@ -116,7 +186,7 @@
   filter: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --feedback: 0ms; }
+  :root, [data-theme] { --feedback: 0ms; }
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;

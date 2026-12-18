@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Room component gallery</title>
+<link data-app-css rel="stylesheet" href="/src/styles.css">
+<link data-app-css rel="stylesheet" href="/src/components/categoryFilters.css">
+<link data-app-css rel="stylesheet" href="/src/features/library/catalog.css">
+<style>
+.component-gallery { max-width: 1180px; padding: var(--space-4); }
+.gallery-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-3); }
+.gallery-header h1 { font-family:var(--display); font-size:1.75rem; margin:0; }
+.gallery-header select { width:auto; max-width:100%; }
+.gallery-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:var(--space-4); }
+.gallery-grid > section { min-width:0; margin:0; padding:var(--space-4); overflow-wrap:anywhere; }
+.gallery-grid > section h2 { margin:0 0 var(--space-3); font-size:1.35rem; }
+.gallery-grid p { margin:var(--space-2) 0; }
+.gallery-grid .button-row { flex-wrap:wrap; }
+.gallery-fields { display:grid; gap:var(--space-3); }
+.gallery-fields label { display:grid; gap:var(--space-1); }
+.gallery-fields .category-option { display:flex; flex-wrap:wrap; }
+.gallery-grid .draw-well { grid-column:auto; grid-row:auto; }
+.gallery-grid .wheel-shell { width:min(100%,12rem); margin:var(--space-4) auto; }
+.gallery-grid .toast { animation:none; margin-block:var(--space-2); }
+.gallery-grid .winner { margin:0; }
+.gallery-grid .win-foreground { box-shadow:var(--foreground); }
+.gallery-grid .gallery-meta { font-family:var(--meta); color:var(--muted); font-size:.85rem; }
+.gallery-grid .draw-well .wheel { transform:none; }
+.gallery-grid dialog { max-width:min(94vw,40rem); max-height:92dvh; overflow:auto; }
+.gallery-grid .catalog-detail { position:fixed; }
+.gallery-grid .gallery-dialog { color:var(--ink); background:var(--paper); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-4); box-shadow:var(--foreground); }
+.gallery-grid .gallery-dialog::backdrop { background:var(--scrim); }
+.gallery-grid .gallery-dialog > * { overflow-wrap:anywhere; }
+.gallery-grid .import-empty-state { padding:var(--space-3); border:1px solid var(--border); border-radius:var(--radius-md); }
+.gallery-grid .mini-skeleton { display:block; margin-block:var(--space-2); }
+.gallery-grid .gallery-row { display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--space-3); align-items:center; border-bottom:1px solid var(--rule); padding-block:var(--space-2); }
+.gallery-grid .gallery-row .catalog-cover { align-self:start; width:44px; }
+.gallery-grid .gallery-row small { display:block; color:var(--muted); }
+</style>
+</head><body>
+<main class="layout component-gallery">
+<header class="gallery-header"><h1>Game Room components</h1><label>Theme <select id="theme"><option>light</option><option>dark</option><option>high-contrast</option><option>system</option></select></label></header>
+<div class="gallery-grid">
+<section class="panel">
+<h2>Button and selection</h2><p data-measure="body">Choose a title for tonight.</p><p class="muted" data-measure="muted">Primary, secondary and disabled states.</p>
+<div class="button-row"><button id="primary" data-measure="primary">Pick my game</button><button id="secondary" class="ghost" data-measure="secondary">Review pool</button></div>
+<div class="button-row"><button id="selected" aria-pressed="true" data-measure="selected">Selected list</button><button class="ghost" aria-pressed="false" data-measure="unselected">Grid</button><button disabled data-measure="disabled">No eligible games</button></div>
+<div class="button-row"><button class="ghost" disabled aria-busy="true" data-measure="loading-button">Loading sources...</button><button class="help-tip" aria-label="More information" id="gallery-help" aria-expanded="false" data-measure="help">?</button></div>
+<p id="help-description" class="help-tip-bubble" hidden>Games stay on this device.</p>
+</section>
+<section class="panel"><h2>Field</h2><div class="gallery-fields">
+<label>Title <input id="normal-field" data-measure="field" value="Harbor at dusk"></label>
+<label>Availability <select data-measure="select"><option>Any availability</option><option>Owned only</option></select></label>
+<label>Game name <input id="invalid-field" data-measure="error-field" aria-invalid="true" aria-describedby="field-error"><span id="field-error" class="status error" data-measure="error">Enter a game name.</span></label>
+<label>Unavailable source <input disabled data-measure="disabled-field" value="Unavailable"></label>
+<label class="category-option"><input type="checkbox" checked> Include unknown categories</label>
+</div></section>
+<section class="panel"><h2>Game row and chip</h2>
+<div class="gallery-row"><div class="catalog-cover" data-measure="cover">H</div><div><strong data-measure="title">Harbor at dusk — extended title for wrap</strong><small data-measure="metadata">Manual · Owned · 45 min</small></div></div>
+<ol class="pool-list"><li><span class="spine">1</span><div><b>Orchard of stars</b><small>Steam import</small></div><span class="gallery-meta" data-measure="odds">50.0%</span></li></ol>
+<div class="source-chip-row" aria-label="Sources">
+<span class="source-chip" data-source="steamcharts" data-measure="chip-steamcharts">SteamCharts</span>
+<span class="source-chip" data-source="steamdb" data-measure="chip-steamdb">SteamDB</span>
+<span class="source-chip" data-source="twitchmetrics" data-measure="chip-twitchmetrics">TwitchMetrics</span>
+<span class="source-chip" data-source="itchio" data-measure="chip-itchio">itch.io</span>
+<span class="source-chip" data-source="manual" data-measure="chip-manual">Manual</span>
+<span class="source-chip" data-source="steamImport" data-measure="chip-steamImport">Steam import</span>
+<span class="source-chip" data-source="scan" data-measure="chip-scan">Local scan</span>
+</div></section>
+<section class="draw-well"><div class="well-title"><span data-measure="well-heading">Recessed wheel</span><span data-measure="well-meta">2 games</span></div>
+<div class="wheel-shell"><div class="wheel-pointer" aria-hidden="true"></div><div class="wheel-rim"><div class="wheel" role="img" aria-label="Two titles" style="--rotation:0deg;--wheel-bg:conic-gradient(var(--slice-a) 0deg 180deg,var(--slice-b) 180deg 360deg);--transition:none"><div class="wheel-label" style="--label-angle:90deg;--label-flip:0deg;color:var(--slice-light)"><span>Harbor</span></div><div class="wheel-label" style="--label-angle:270deg;--label-flip:180deg;color:var(--slice-dark)"><span>Orchard</span></div></div></div><div class="wheel-center">ONE GOOD GAME</div></div>
+<div class="play-stage-actions"><button id="brass" data-measure="brass">Pick my game</button></div>
+<div class="draw-meta"><span data-measure="well-text">Equal odds · 50%</span><button class="text-action ghost" data-measure="well-link">Instant pick</button></div>
+</section>
+<section class="panel"><h2>Game card and empty state</h2><article class="shortlist-card"><h3>Constellation</h3><p data-measure="card-detail">Adventure · player capacity unknown</p><button class="ghost">Choose this game</button></article>
+<div class="import-empty-state"><h3>No matching games</h3><p data-measure="empty-text">Try clearing a filter or add a title.</p><button class="ghost">Reset filters</button></div>
+<p role="status" data-measure="loading-text">Loading sources...</p><span class="mini-skeleton" aria-hidden="true"></span></section>
+<section class="panel"><h2>Foreground and feedback</h2>
+<div class="winner winner-rich win-foreground"><p>You should play</p><strong data-measure="winner">Orchard of stars</strong><span class="muted">Equal odds · 50%</span></div>
+<div class="toast info" data-measure="toast-info-surface"><p data-measure="info">Info: selection is ready.</p><button class="ghost compact">Dismiss</button></div>
+<div class="toast success" data-measure="toast-success-surface"><p data-measure="success">Success: library saved.</p><button class="ghost compact">Dismiss</button></div>
+<div class="toast error" data-measure="toast-error-surface"><p data-measure="toast-error">Error: feed unavailable.</p><button class="ghost compact">Dismiss</button></div>
+<div class="button-row"><button id="open-dialog" class="ghost">Open result dialog</button><button id="open-drawer" class="ghost">Open game details</button></div>
+<dialog class="gallery-dialog" id="result-dialog" aria-labelledby="result-heading"><h3 id="result-heading">Foreground result</h3><p>Orchard of stars</p><form method="dialog"><button>Close result</button></form></dialog>
+<dialog class="catalog-detail" id="detail-dialog" aria-label="Game details"><div class="catalog-detail-head"><h2>Details for Harbor at dusk</h2><form method="dialog"><button class="ghost">Close details</button></form></div><label>Rename Harbor at dusk <input value="Harbor at dusk"></label><p>Saved game details.</p></dialog>
+</section></div></main>
+<script>
+const theme=document.querySelector("#theme");
+theme.addEventListener("change",()=>{document.documentElement.dataset.theme=theme.value;});
+const help=document.querySelector("#gallery-help");
+help.addEventListener("click",()=>{const expanded=help.getAttribute("aria-expanded")!=="true";help.setAttribute("aria-expanded",String(expanded));document.querySelector("#help-description").hidden=!expanded;});
+document.querySelector("#open-dialog").addEventListener("click",()=>document.querySelector("#result-dialog").showModal());
+document.querySelector("#open-drawer").addEventListener("click",()=>document.querySelector("#detail-dialog").showModal());
+</script></body></html>

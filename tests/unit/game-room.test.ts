@@ -26,7 +26,11 @@ for (const theme of ["light", "dark", "high-contrast"]) {
       for (const fg of ["ink", "muted", "brand", "sage", "danger", "focus"]) check(fg, bg);
       check("border", bg, 3);
     }
-    check("on-action", "action");
+    for (const bg of ["action", "action-hover", "action-pressed"]) check("on-action", bg);
+    for (const bg of ["control-hover", "control-pressed"]) {
+      check("ink", bg); check("brand", bg);
+    }
+    for (const bg of ["brass", "brass-hover", "brass-pressed"]) check("on-brass", bg);
     check("on-well", "well");
     check("on-brass", "brass");
     for (const s of "abcdef") check("ace".includes(s) ? "slice-light" : "slice-dark", "slice-" + s);

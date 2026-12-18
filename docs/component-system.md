@@ -1,55 +1,95 @@
-# Component System Strategy
+# Game Room component system
 
-Last updated: 2026-03-05
+Both clients use the shared [Game Room tokens](../shared/game-room.css). React adds the [web layout and controls](../src/styles.css), and Dioxus includes the same tokens alongside [native layout and controls](../apps/desktop/src/desktop.css). This keeps the existing renderers and domain components while giving them a common material and interaction vocabulary.
 
-## Decision
+## Identity and typography
 
-WhatShouldIPlay adopts **project design tokens + app-specific React feature components** as the current component system baseline for the web app.
+The application is WhatShouldIPlay. Its light theme uses parchment (#F4EBDD) for the canvas, ivory (#FFF9EF) for paper, walnut (#251E1B) for primary text, #65584B for secondary text, oxblood (#5A1F2E) for the brand, claret (#742C3C) for primary actions, sage (#546750) for supporting evidence, and brass (#D5A44C) for the wheel rim and draw action. Brass is reserved for large or dark-well contexts with `--on-brass` or `--brass` against `--well`.
 
-## Chosen stack
+System follows the OS light/dark preference. Dark uses walnut and umber backgrounds with ivory text and lighter action and evidence tokens. High Contrast uses black and white backgrounds/text, yellow actions and cyan focus, and removes material shadows and decorative skeleton shimmer. All themes use the same components and stored data.
 
-- Visual language: tokenized CSS in [src/styles.css](c:/Users/Avery/Documents/PickAGame/src/styles.css)
-- Composition style: app-specific feature components and controller hooks
-- Accessibility model: semantic HTML, explicit ARIA wiring, focused utility components, and CI accessibility gates
+Source Serif 4 is the editorial display type, Source Sans 3 is the body type, and the system monospace stack is reserved for compact metadata. Licensed local WOFF2 files and OFL licenses live in [src/fonts](../src/fonts/). Georgia/Times New Roman and Segoe UI/Arial provide fallback stacks, tested at 200% with font requests blocked. Dioxus embeds the same fonts. The [SVG icon](../public/icons/icon.svg) is shared by the page, manifest and Windows [icon resource build](../apps/desktop/build.rs). Existing storage keys retain their original names.
 
-## Why this was selected
+## Material and reusable components
 
-- Keeps the existing visual identity without introducing a heavyweight UI framework.
-- Supports incremental UX modernization while preserving current feature velocity.
-- Reduces abstraction drift by documenting what the repo actually uses today.
+| Level | Token and role | Existing application pattern |
+| --- | --- | --- |
+| Canvas | `--canvas`, no elevation | Page and workspace background |
+| Paper surface | `--paper`, `--rule` or `--border`, `--shadow` | `.panel`, settings group and game card |
+| Raised control | `--action`, `--on-action`, `--raised` | Button and choice; contact edge with 1px press |
+| Recessed well | `--well`, `--on-well`, `--recessed` | Wheel stage, rim and hub |
+| Foreground result | `--foreground`, `--scrim`, paper | Result dialog above the workspace |
 
-## Initial adoption (implemented)
+Use the 4, 6 and 10px corner tokens and the spacing scale of 4, 8, 12, 16, 20, 24 and 32px. The base focus ring is a 3px visible outline. Actual targets are at least 44px where a pointer or touch interaction is needed.
 
-- Workspace navigation uses custom semantic tab buttons in the header.
-- Advanced settings use project-owned disclosure/collapse patterns.
-- `App.tsx` has been reduced to a thin shell that delegates to controller and feature modules.
+| Primitive | Reusable markup / component |
+|---|---|
+| Button | Native `button`, `.ghost` for secondary, `aria-pressed` for selection, `disabled` for unavailable |
+| Field | Native labelled input/select/textarea; link error with `aria-describedby` and `aria-invalid` |
+| Surface | `section.panel` with a heading; use the surface and material tokens |
+| GameRow | [CatalogPanel](../src/features/library/CatalogPanel.tsx) results row or Tonight pool list |
+| GameCard | [ShortlistPanel](../src/components/ShortlistPanel.tsx) card and Library grid |
+| Chip | [SourceAccentChips](../src/components/SourceAccentChips.tsx) with visible source text and `data-source` |
+| Drawer | Native catalog detail dialog and responsive settings sheet |
+| Dialog | [WinnerModal](../src/features/play/WinnerModal.tsx), onboarding and catalog detail; label, modal focus, Escape, return focus |
+| Toast | [ToastStack](../src/features/layout/ToastStack.tsx), a region with message text and explicit dismiss control |
+| Skeleton | `.mini-skeleton` with adjacent loading status; static under reduced motion and High Contrast |
+| EmptyState | `.import-empty-state` or pool recovery with visible reason and concrete next action |
 
-## Next migration targets
+The [component gallery](../tests/fixtures/component-gallery.html) uses the existing native controls and component CSS. View it at `/tests/fixtures/component-gallery.html` on the Vite development server. The gallery is a test/development artifact excluded from the production build. The [gallery test](../tests/e2e/component-gallery.spec.ts) loads the production styles and takes screenshots and measurements, including a second fixture with the actual Dioxus styles and nested theme host. Feature state and focus lifecycle remain with the existing React and native component implementations.
 
-- Shared form-field wrappers with consistent labels, help text, and status/error presentation.
-- Stronger layout primitives for page stage, summary strips, and grouped settings sections.
-- Better web/desktop parity through shared UI contracts and documented design tokens.
+## Interaction state contract
 
-## Web/Desktop parity rules
+- Hover and pressed use named action/control surface tokens. Normal control feedback is 150ms, with 1px press movement (2px maximum from the elevated hover position).
+- Selection combines filled action treatment with underlined text and an actual pressed/selected attribute. Navigation also uses active underline and weight.
+- Focus uses a persistent outline independent of selection and shadows.
+- Disabled has native semantics, a contrasting muted foreground and dashed border. Loading uses text and `aria-busy` or an adjacent status.
+- Error fields have a 2px semantic danger border and an associated readable message. Toast success/error/info retain a semantic edge plus message. Status is conveyed by copy and controls as well as color.
+- Motion respects `prefers-reduced-motion` and avoids animated hover movement and wheel transitions. Decorative overlays are pointer-inert. High Contrast uses outlines and solid surfaces in place of shadow.
+- The wheel remains the recessed material; a result belongs in foreground. Shadows and color accents reinforce the hierarchy even when the wheel is static. Grayscale comparison preserves the paper, wheel, control and result boundaries.
 
-- `Hero` remains the highest-contrast product surface in both targets and must contain brand kicker, current status, and primary utility actions.
-- `Play stage` is the primary panel in both targets and uses elevated framing compared with surrounding panels.
-- `Settings` default to hidden/collapsed so the first view is always content-first.
-- `Settings sections` use the same three-way grouping model: `Sources`, `Rules`, `Advanced` on web; `Sources`, `Rules`, `Library` on desktop until advanced parity is completed.
-- `Secondary panels` such as library/history should read quieter than the wheel stage through lower contrast and less decorative treatment.
-- `Control language` should prefer segmented selectors, compact cards, and action rows over repeating pill buttons for every interaction.
-- `Spacing rhythm` should preserve the same hierarchy: masthead spacing > panel spacing > control spacing.
-- `Motion` should stay functional and celebratory, but never block input; reduced-motion handling is required on both targets.
+## Measured contrast
 
-## Reference examples
+Ratios are WCAG relative-luminance contrasts for the actual CSS token pairs, rounded to two decimals. System is identical to its matching Light/Dark theme. The token test checks 4.5:1 for text and 3:1 for control borders, plus all six wheel label pairings.
 
-- Web masthead and workspace navigation: [src/features/layout/AppHeader.tsx](c:/Users/Avery/Documents/PickAGame/src/features/layout/AppHeader.tsx)
-- Web play stage and winner flow: [src/features/play/PlayPanel.tsx](c:/Users/Avery/Documents/PickAGame/src/features/play/PlayPanel.tsx)
-- Web token source of truth: [src/styles.css](c:/Users/Avery/Documents/PickAGame/src/styles.css)
-- Desktop masthead, grouped settings, and wheel stage: [apps/desktop/src/main.rs](c:/Users/Avery/Documents/PickAGame/apps/desktop/src/main.rs)
+| Foreground / surface | Light | Dark | High Contrast |
+|---|---:|---:|---:|
+| Ink / paper | 15.66 | 13.44 | 21.00 |
+| Ink / canvas | 13.88 | 15.66 | 21.00 |
+| Muted / paper | 6.57 | 9.16 | 21.00 |
+| Muted / canvas | 5.83 | 10.68 | 21.00 |
+| Brand / paper | 12.00 | 8.82 | 21.00 |
+| Sage / paper | 5.84 | 8.45 | 16.75 |
+| Danger / paper | 7.88 | 7.86 | 11.42 |
+| Border / paper | 3.99 | 5.45 | 21.00 |
+| Focus / paper | 8.08 | 11.20 | 16.75 |
+| On-action / action | 9.25 | 9.46 | 19.56 |
+| On-action / hover | 12.00 | 11.58 | 21.00 |
+| On-action / pressed | 10.56 | 7.52 | 19.56 |
+| On-brass / brass | 7.22 | 7.22 | 19.56 |
+| On-well / well | 13.44 | 17.36 | 20.05 |
+| Minimum six wheel label ratios | 5.84 | 5.84 | 21.00 |
 
-## Non-goals for this phase
+The rendered production CSS gallery samples computed foreground/background colors composited over ancestor surfaces, including source mixes. It checks font and control contrast, focus against adjacent surfaces, input error borders, status markers, selected/disabled and actual pointer hover/press states. The following are the observed minima, with primary and selected buttons measured separately.
 
-- No wholesale migration to Material UI or Tailwind component kits.
-- No Storybook adoption.
-- No visual redesign reset; tokens remain the source of truth.
+| Rendered state | Light / System Light | Dark / System Dark | High Contrast |
+|---|---:|---:|---:|
+| All sampled text | 5.83 | 7.22 | 11.42 |
+| Primary and selected | 9.25 | 9.46 | 19.56 |
+| Hover | 8.59 | 7.25 | 21.00 |
+| Pressed | 6.12 | 6.10 | 19.56 |
+| Keyboard focus | 8.08 | 11.20 | 16.75 |
+| Disabled and loading | 5.83 | 10.68 | 21.00 |
+| Error text and field border | 7.88 | 7.86 | 11.42 |
+| Source chip text | 12.23 | 8.79 | 21.00 |
+| Control boundary | 3.99 | 5.45 | 11.42 |
+| Toast state marker | 5.84 | 7.86 | 11.42 |
+| Nested native CSS minimum text | 5.83 | 7.86 | 11.42 |
+
+The developer gallery exercises the real control CSS. The separate [actual app journey suite](../tests/e2e/accessible-states.spec.ts) exercises onboarding, selecting, result/focus return, library, journal, settings and help. It checks Light, Dark and High Contrast, EN/ES, 320–1440px, font-load failure, 200% text, provider failure, 44px targets, layout overflow and keyboard. The gallery additionally verifies native stylesheet contrast in Chromium, grayscale material hierarchy, measured pressed displacement, dialog and details focus, and blocked-font reflow at 320px and 200%. Native stylesheet evidence is a browser fixture, with physical desktop WebView and screen reader checks tracked separately.
+
+## Asset impact and verification
+
+The checked production artifact changes consist of CSS; the gallery and its tests stay in development. Relative to the pinned source baseline (ff28497), the combined changed web stylesheet sources increased by approximately 7.6KB raw / 0.9KB gzip and the native/shared stylesheet sources by 4.6KB raw / 0.8KB gzip, measured by concatenating the affected UTF-8 source files and gzipping them. The tested production CSS bundle was approximately 69KB raw, 13.5KB gzip. The three existing font assets and renderer architecture are unchanged.
+
+Reproduce with `npm run build`, then `npm run typecheck`, `npm run test:unit`, and the gallery, accessibility-state and storage-migration Playwright specs. Browser measurements include one JSON result and full-page screenshot per theme and system scheme, native-style fixture results, and the grayscale and 200% fallback captures. The gallery uses source-defined styles, so real device and assistive-technology behavior, each native renderer's visual paths, and packaging/installed appearance remain separate checks.

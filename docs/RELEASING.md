@@ -4,6 +4,8 @@
 
 The Pages workflow builds the committed dataset. Review the data-refresh pull request separately before integration. Public deployment requires the owner's release authorization.
 
+The integration workflow appends a data-only commit to a review branch named for the base and its revision. It rejects a moved base, unexpected changes and a PR pointing at different bytes. It never rebases, force-pushes or deletes a review branch. If automatic PR creation is denied, the job fails. Use the comparison in its summary to open the data-only PR manually, subject to the same review and checks. Verify the current branch head still matches the recorded commit. Never merge to master without Pages publication authorization.
+
 A successful data refresh with changes must identify a reviewable PR. Inspect the source timestamps, provider fallbacks and diff before merging. A new commit on main alone does not update Pages. Before an authorized deployment, check the selected branch contains the reviewed workflow and data. Never use the older build that refetches during deployment.
 
 The build compares the feed byte-for-byte with the committed file and records the digest of `dist/publication.json` before uploading. The publication record binds the revision, worker shell revision, SHA-256 of the document, worker and feed, and each source's observation, attempt and count. After deployment, the final job checks the public bytes against the original artifact's digest. The verifier fails on a stale, partial or oversized response. A post-deployment failure means the site may already be live. Inspect the actual site and use the rollback procedure before announcing the release.

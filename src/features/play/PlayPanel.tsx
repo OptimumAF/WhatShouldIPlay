@@ -2,6 +2,8 @@ import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useRoom } from "../RoomContext";
 import { SessionControls } from "../../components/SessionControls";
+import { ResultSharePanel, ReceivedShareView, useIncomingShare } from "../../components/ResultSharePanel";
+import { GroupPickPanel } from "../../components/GroupPickPanel";
 import { ShortlistPanel } from "../../components/ShortlistPanel";
 import { CategoryFilters } from "../../components/CategoryFilters";
 import { calculateEffectiveWeights } from "../../lib/selectionWeights";
@@ -17,6 +19,7 @@ const DESKTOP_RELEASES_URL = "https://github.com/OptimumAF/WhatShouldIPlay/relea
 interface PlayWinnerMeta {
   sources: SourceId[];
   odds: number;
+  appId?: number;
   choiceMethod?: "shortlist";
 }
 
@@ -84,6 +87,7 @@ export function PlayPanel({
   const [limit, setLimit] = useState(40);
   const [query, setQuery] = useState("");
   const [reviewDraw, setReviewDraw] = useState(false);
+  const incomingShare = useIncomingShare();
   const odds = calculateEffectiveWeights(adaptivePoolWeights, activePoolCount).odds;
   const drawn = decisionTrace && reviewDraw;
   const items = drawn
@@ -91,6 +95,7 @@ export function PlayPanel({
     : activePool.map((g, index) => ({ id: g.id, name: g.name, sources: g.sources, odds: odds[index] }));
   const matches = items.map((game, index) => ({ ...game, index })).filter(g => !query || g.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const mode = weightedMode ? adaptiveRecommendations ? l("Adaptive odds", "Probabilidades adaptativas") : t("weightedWheel") : t("equalOdds");
+  if (incomingShare.active) return <ReceivedShareView payload={incomingShare.payload} onContinue={incomingShare.clear} />;
   return (
     <section className="play-stage" aria-labelledby="wheel-heading">
       <div className="evening-intro">
@@ -204,6 +209,10 @@ export function PlayPanel({
         <OutcomeNotice />
         </div>
       ) : null}
+      <div className="social-tools">
+        <ResultSharePanel winner={winner && winnerMeta ? { name: winner, appId: winnerMeta.appId } : null} catalog={workspace.catalog} />
+        <GroupPickPanel catalog={workspace.catalog} attributes={attributes} />
+      </div>
     </section>
   );
 }

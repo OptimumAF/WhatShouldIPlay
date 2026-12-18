@@ -1,0 +1,49 @@
+name: Orca screen reader
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  orca-web:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Build the committed web application
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+
+      - name: Install the desktop accessibility and speech stack
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            orca python3-speechd at-spi2-core dbus-x11 xvfb xauth openbox xdotool \
+            speech-dispatcher speech-dispatcher-espeak-ng pulseaudio pulseaudio-utils
+
+      - name: Run the keyboard journey with Orca speaking
+        run: bash scripts/orca-run.sh "$RUNNER_TEMP/wsip-orca-evidence"
+
+      - name: Preserve screen-reader evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: orca-web-evidence
+          path: ${{ runner.temp }}/wsip-orca-evidence
+          if-no-files-found: warn
+          retention-days: 14

@@ -169,7 +169,7 @@ pub(crate) fn render_link_editor(
                 label{span{{tr(lang,"Review exact provider entry","Revisar entrada exacta")}}
                     select{value:if candidate_exists{selected.as_str()}else{""},onchange:move |event|pending.set(event.value()),
                         option{value:"",{tr(lang,"Choose provider identity","Elegir identidad de proveedor")}}
-                        for other in candidates.iter(){option{value:"{other.id}",{format!("{} — {} ({})",other.display_name,other.sources.join(" + "),other.id)}}}
+                        for other in candidates.iter(){option{value:"{other.id}",{format!("{} — {} ({})",other.display_name,crate::localize_source_chain(lang,&other.sources.join(" + ")),other.id)}}}
                     }
                 }
                 button{class:"ghost",disabled:!candidate_exists,onclick:move |_|{

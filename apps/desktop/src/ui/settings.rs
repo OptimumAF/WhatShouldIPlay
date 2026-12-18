@@ -403,7 +403,7 @@ pub(crate) fn render_settings_sidebar(
             }
             if active_settings_section() == "sources" {
                 section { class: "panel",
-                    h2 { "{tr(lang, \"Online Sources\", \"Fuentes online\")}" }
+                    h2 { "{tr(lang, \"Online Sources\", \"Fuentes en línea\")}" }
                     div { class: "button-row",
                         button {
                             onclick: move |_| {
@@ -436,7 +436,7 @@ pub(crate) fn render_settings_sidebar(
                                     }
                                 });
                             },
-                            {tr(lang, "Load Online Sources", "Cargar fuentes online")}
+                            {tr(lang, "Load Online Sources", "Cargar fuentes en línea")}
                         }
                         button {
                             class: "ghost",

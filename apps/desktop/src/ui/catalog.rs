@@ -2,6 +2,7 @@ use super::{availability_summary, source_chip_attr, source_label_for_display};
 use crate::categories::GameAttributes;
 use crate::{
     library_edit::{self, PAGE_SIZE},
+    localization::{count, count_label},
     tr, DesktopDataState, UiLang, WeightedPoolGame,
 };
 use dioxus::prelude::*;
@@ -118,7 +119,7 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
         section{class:"panel native-library-catalog",
             div{class:"native-catalog-heading",
                 h1{{tr(lang,"Your library","Tu biblioteca")}}
-                p{role:"status","data-native-catalog-count":"true",{format!("{} / {} {}",matching.len(),all_catalog.len(),tr(lang,"library titles","títulos de la biblioteca"))}}
+                p{role:"status","data-native-catalog-count":"true",{format!("{} / {}",count(lang,matching.len()),count_label(lang,all_catalog.len(),"library title","library titles","título de la biblioteca","títulos de la biblioteca"))}}
             }
             div{class:"native-catalog-toolbar",
                 label{class:"catalog-search",
@@ -135,7 +136,7 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                 {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,primary.selected_genres(),move|values|{let mut state=library_filters.write();state.genres=values;state.tag="any".into();page.set(0);})}
                 {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,primary.selected_modes(),move|values|{let mut state=library_filters.write();state.play_modes=values;state.play_mode="any".into();page.set(0);})}
                 label{class:"native-catalog-check", input{r#type:"checkbox",checked:primary.include_unknown_categories,onchange:move|event|{library_filters.write().include_unknown_categories=event.checked();page.set(0);}}{tr(lang,"Include unknown categories","Incluir categorías desconocidas")}}
-                if category_unknown>0{small{{format!("{category_unknown} {}",tr(lang,"unknown active categories","categorías activas desconocidas"))}}}
+                if category_unknown>0{small{{count_label(lang,category_unknown,"unknown active category","unknown active categories","categoría activa desconocida","categorías activas desconocidas")}}}
             }
             details{class:"native-catalog-facets",
                 summary{{tr(lang,"Source, status, scope and sort","Fuente, estado, ámbito y orden")} if browse.source!="any"||browse.status!="any"||browse.scope!="any"||browse.sort!="title"||browse.missing{ " · " {tr(lang,"Active","Activo")}}}
@@ -146,7 +147,7 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                     option{value:"discover",{tr(lang,"Discover","Descubrir")}}
                 }}
                 label{span{{tr(lang,"Source","Fuente")}}select{value:"{browse.source}",onchange:move |event|{controls.browse.write().source=event.value();page.set(0);},
-                    option{value:"any",{tr(lang,"Any source","Cualquier fuente")}}option{value:"manual",{tr(lang,"Manual","Manual")}}option{value:"steamImport",{tr(lang,"Steam import","Importación Steam")}}option{value:"scan",{tr(lang,"Local scan","Escaneo local")}}option{value:"steamcharts","SteamCharts"}option{value:"steamdb","SteamDB"}option{value:"twitchmetrics","TwitchMetrics"}option{value:"itchio","itch.io"}
+                    option{value:"any",{tr(lang,"Any source","Cualquier fuente")}}option{value:"manual",{tr(lang,"Manual","Manual")}}option{value:"steamImport",{tr(lang,"Steam import","Importación de Steam")}}option{value:"scan",{tr(lang,"Local scan","Escaneo local")}}option{value:"steamcharts","SteamCharts"}option{value:"steamdb","SteamDB"}option{value:"twitchmetrics","TwitchMetrics"}option{value:"itchio","itch.io"}
                 }}
                 label{span{{tr(lang,"Status","Estado")}}select{value:"{browse.status}",onchange:move |event|{controls.browse.write().status=event.value();page.set(0);},
                     option{value:"any",{tr(lang,"Any status","Cualquier estado")}}
@@ -191,7 +192,7 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                                     small{{match owned{Some(true)=>tr(lang,"Owned","Propio"),Some(false)=>tr(lang,"Not owned","No propio"),None=>tr(lang,"Ownership unknown","Propiedad desconocida")}}}
                                     small{{match installed{Some(true)=>tr(lang,"Installed evidence","Evidencia de instalación"),Some(false)=>tr(lang,"Not installed","No instalado"),None=>tr(lang,"Installation unknown","Instalación desconocida")}}}
                                     small{{status_label(lang,&status)}}
-                                    small{{minutes.map(|value|format!("{value} min ({})",tr(lang,"your estimate","tu estimación"))).unwrap_or_else(||tr(lang,"Time unknown","Tiempo desconocido").into())}}
+                                    small{{minutes.map(|value|format!("{} min ({})",count(lang,value as usize),tr(lang,"your estimate","tu estimación"))).unwrap_or_else(||tr(lang,"Time unknown","Tiempo desconocido").into())}}
                                 }
                                 button{class:"ghost","data-native-details":"{game.id}","aria-label":"{details_label}",onclick:move |_|{
                                     link_target.set(String::new());metadata_editor.reset();
@@ -208,10 +209,10 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                     button{class:"ghost",disabled:current_page==0,onclick:move |_|page.set(current_page-1),{tr(lang,"Previous page","Página anterior")}}
                     for index in start_page..end_page{
                         button{class:if current_page==index{"ghost is-active"}else{"ghost"},"aria-current":if current_page==index{"page"}else{"false"},
-                            "aria-label":format!("{} {}",tr(lang,"Page","Página"),index+1),onclick:move |_|page.set(index),{format!("{}",index+1)}}
+                            "aria-label":format!("{} {}",tr(lang,"Page","Página"),count(lang,index+1)),onclick:move |_|page.set(index),{count(lang,index+1)}}
                     }
                     button{class:"ghost",disabled:current_page+1>=page_count,onclick:move |_|page.set(current_page+1),{tr(lang,"Next page","Página siguiente")}}
-                    span{class:"muted",{format!("{} / {}",current_page+1,page_count)}}
+                    span{class:"muted",{format!("{} / {}",count(lang,current_page+1),count(lang,page_count))}}
                 }
             }
         }
@@ -234,7 +235,7 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                         {library_edit::render_favorite(lang,controls,data,game)}
                         {library_edit::render_detail_collection(lang,controls,data,&id)}
                         {library_edit::render_manual_details(lang,controls,data,game,editing)}
-                        if !(controls.message)().is_empty(){p{role:"status","{controls.message}"}}
+                        if (controls.message)()!=library_edit::LibraryMessage::Idle{p{role:"status",{(controls.message)().label(lang)}}}
                         {crate::metadata_details::render_details(lang,game,data,controls,metadata_editor)}
                         h3{{tr(lang,"Your metadata overrides","Tus datos personalizados")}}
                         p{class:"muted",{tr(lang,"Your category choices replace provider classifications in that dimension. Reset details to use provider observations again.","Tus categorías reemplazan las clasificaciones del proveedor en esa dimensión. Restablece los datos para usar las observaciones del proveedor.")}}

@@ -313,10 +313,21 @@ pub(crate) fn validation_detail(lang: UiLang, detail: &str) -> Option<&'static s
 }
 
 pub(crate) fn storage_notice(lang: UiLang, notice: &str) -> String {
-    if matches!(lang, UiLang::En) {
+    let message = if notice.starts_with("Library save failed") {
+        tr(
+            lang,
+            "Library changes could not be saved. The previous state is preserved.",
+            "No se pudieron guardar los cambios de la biblioteca. Se conservó el estado anterior.",
+        )
+    } else if notice.starts_with("Library undo failed") {
+        tr(
+            lang,
+            "The library undo could not be saved. The previous state is preserved.",
+            "No se pudo guardar la restauración de la biblioteca. Se conservó el estado anterior.",
+        )
+    } else if matches!(lang, UiLang::En) {
         return notice.to_string();
-    }
-    let message = if notice.starts_with("Desktop state could not be loaded") {
+    } else if notice.starts_with("Desktop state could not be loaded") {
         if notice.contains("prior saved copy") {
             "No se pudo cargar el estado. La copia anterior está abierta en memoria. Confirma la recuperación para guardar los cambios y conservar el archivo dañado."
         } else {
@@ -337,9 +348,12 @@ pub(crate) fn storage_notice(lang: UiLang, notice: &str) -> String {
         .split_once("(os error ")
         .and_then(|(_, remaining)| remaining.split_once(')'))
         .map(|(code, _)| code)
-        .filter(|code| code.bytes().all(|byte| byte.is_ascii_digit()));
+        .filter(|code| !code.is_empty() && code.bytes().all(|byte| byte.is_ascii_digit()));
     if let Some(code) = code {
-        format!("{message} Código del sistema: {code}.")
+        format!(
+            "{message} {}: {code}.",
+            tr(lang, "System error code", "Código del sistema")
+        )
     } else if let Some(detail) = notice
         .split_once('(')
         .and_then(|(_, rest)| rest.split_once(')'))
@@ -392,5 +406,22 @@ mod tests {
             "Unhandled transport error at https://example.test/"
         )
         .contains("transport"));
+    }
+
+    #[test]
+    fn library_storage_notices_are_safe_in_both_languages() {
+        let failure =
+            "Library save failed (synthetic private path). The previous state is preserved.";
+        assert_eq!(
+            storage_notice(UiLang::En, failure),
+            "Library changes could not be saved. The previous state is preserved."
+        );
+        assert_eq!(
+            storage_notice(UiLang::Es, failure),
+            "No se pudieron guardar los cambios de la biblioteca. Se conservó el estado anterior."
+        );
+        let undo = "Library undo failed (Permission denied (os error 5)). The previous state is preserved.";
+        assert_eq!(storage_notice(UiLang::En, undo), "The library undo could not be saved. The previous state is preserved. System error code: 5.");
+        assert_eq!(storage_notice(UiLang::Es, undo), "No se pudo guardar la restauración de la biblioteca. Se conservó el estado anterior. Código del sistema: 5.");
     }
 }

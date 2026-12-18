@@ -1,6 +1,7 @@
 use crate::{
     categories::{Categories, GameAttributes},
     collections::Collection,
+    localization::{count, count_label},
     provenance::{ScanEvidenceKind, SourceId},
     tr, DesktopDataState, DesktopLocalState, DesktopSettingsState, DesktopSpinState,
     ManualGameRecord, UiLang, WeightedPoolGame,
@@ -254,8 +255,9 @@ impl PreviewError {
                 tr(lang, "CSV quotes are malformed", "Comillas CSV incorrectas").into()
             }
             Self::InvalidCsvRow(row) => format!(
-                "{} {row}",
-                tr(lang, "Malformed CSV row", "Fila CSV incorrecta")
+                "{} {}",
+                tr(lang, "Malformed CSV row", "Fila CSV incorrecta"),
+                count(lang, *row)
             ),
             Self::MissingNameColumn => tr(
                 lang,
@@ -264,12 +266,13 @@ impl PreviewError {
             )
             .into(),
             Self::InvalidTitle(row) => format!(
-                "{} {row}",
+                "{} {}",
                 tr(
                     lang,
                     "Invalid or empty game name in row",
                     "Nombre de juego vacío o incorrecto en la fila"
-                )
+                ),
+                count(lang, *row)
             ),
             Self::TooManyRows => tr(lang, "Too many rows", "Demasiadas filas").into(),
         }
@@ -283,6 +286,90 @@ struct ManualPreview {
     csv: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LibraryMessage {
+    #[default]
+    Idle,
+    ReadOnly,
+    Saved,
+    NoChanges,
+    SaveFailed,
+    UndoBlocked,
+    StaleUndo,
+    Restored,
+    UndoSaveFailed,
+    CsvTooLarge,
+    CsvReadFailed,
+    CollectionUnavailable,
+    CollectionLimit,
+    InvalidRows,
+    StalePreview,
+    ManualLimit,
+    EmptyName,
+    ManualUnavailable,
+    IdentityCycle,
+    EditFailed,
+}
+
+impl LibraryMessage {
+    fn from_edit_error(error: &str) -> Self {
+        match error {
+            "Collection is unavailable." => Self::CollectionUnavailable,
+            "Collection size limit reached." => Self::CollectionLimit,
+            "Correct invalid rows before importing." => Self::InvalidRows,
+            "Library changed. Preview again." => Self::StalePreview,
+            "Manual library limit reached." => Self::ManualLimit,
+            "empty manual game name" => Self::EmptyName,
+            "manual game ID not found" | "Manual identity unavailable." => Self::ManualUnavailable,
+            "This link would create a cycle." => Self::IdentityCycle,
+            _ => Self::EditFailed,
+        }
+    }
+
+    pub(crate) fn label(self, lang: UiLang) -> &'static str {
+        match self {
+            Self::Idle => "",
+            Self::ReadOnly => tr(lang,"Workspace is read-only or needs recovery. Save a backup or resolve storage before library changes.","El espacio es de solo lectura o requiere recuperación. Guarda una copia o resuelve el almacenamiento antes de cambiar la biblioteca."),
+            Self::Saved => tr(lang,"Library changes saved.","Cambios guardados."),
+            Self::NoChanges => tr(lang,"No library changes needed.","No hay cambios necesarios."),
+            Self::SaveFailed => tr(lang,"Unable to save. Library is unchanged. Retry after resolving storage.","No se pudo guardar. La biblioteca sigue igual. Reintenta tras resolver el almacenamiento."),
+            Self::UndoBlocked => tr(lang,"Workspace needs writable storage before Undo.","El espacio necesita almacenamiento disponible para deshacer."),
+            Self::StaleUndo => tr(lang,"Library has changed since this action. Undo is unavailable to protect newer edits.","La biblioteca cambió desde esta acción. Deshacer no está disponible para proteger cambios recientes."),
+            Self::Restored => tr(lang,"Previous library restored.","Biblioteca anterior restaurada."),
+            Self::UndoSaveFailed => tr(lang,"Unable to save the undo. Library is unchanged.","No se pudo guardar el cambio. La biblioteca sigue igual."),
+            Self::CsvTooLarge => tr(lang,"CSV exceeds 10 MiB.","El CSV supera 10 MiB."),
+            Self::CsvReadFailed => tr(lang,"Unable to read CSV. Library is unchanged.","No se pudo leer el CSV. La biblioteca sigue igual."),
+            Self::CollectionUnavailable => tr(lang,"Collection is unavailable.","La colección no está disponible."),
+            Self::CollectionLimit => tr(lang,"Collection size limit reached.","Se alcanzó el límite de tamaño de la colección."),
+            Self::InvalidRows => tr(lang,"Correct invalid rows before importing.","Corrige las filas inválidas antes de importar."),
+            Self::StalePreview => tr(lang,"Library changed. Preview again.","La biblioteca cambió. Vuelve a revisar la vista previa."),
+            Self::ManualLimit => tr(lang,"Manual library limit reached.","Se alcanzó el límite de juegos manuales."),
+            Self::EmptyName => tr(lang,"A manual game name is empty.","Falta el nombre de un juego manual."),
+            Self::ManualUnavailable => tr(lang,"Manual identity unavailable.","Identidad manual no disponible."),
+            Self::IdentityCycle => tr(lang,"This link would create a cycle.","Este vínculo crearía un ciclo."),
+            Self::EditFailed => tr(lang,"Unable to apply the library change. The library is unchanged.","No se pudo aplicar el cambio. La biblioteca sigue igual."),
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn library_notice_tracks_render_language_and_masks_unknown_details() {
+    let saved = LibraryMessage::Saved;
+    assert_eq!(saved.label(UiLang::En), "Library changes saved.");
+    assert_eq!(saved.label(UiLang::Es), "Cambios guardados.");
+    let empty = LibraryMessage::from_edit_error("empty manual game name");
+    assert_eq!(empty, LibraryMessage::EmptyName);
+    assert_eq!(
+        empty.label(UiLang::Es),
+        "Falta el nombre de un juego manual."
+    );
+    let invalid = LibraryMessage::from_edit_error("synthetic private path");
+    assert_eq!(invalid, LibraryMessage::EditFailed);
+    assert!(!invalid.label(UiLang::En).contains("private"));
+    assert!(!invalid.label(UiLang::Es).contains("private"));
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ManualControls {
     pub(crate) selected: Signal<Vec<String>>,
@@ -291,7 +378,7 @@ pub(crate) struct ManualControls {
     pending_remove: Signal<Option<Vec<String>>>,
     preview: Signal<Option<ManualPreview>>,
     bulk_collection: Signal<String>,
-    pub(crate) message: Signal<String>,
+    pub(crate) message: Signal<LibraryMessage>,
     persistence: LibraryPersistence,
 }
 pub(crate) fn use_manual_controls(
@@ -307,7 +394,7 @@ pub(crate) fn use_manual_controls(
         pending_remove: use_signal(|| None),
         preview: use_signal(|| None),
         bulk_collection: use_signal(String::new),
-        message: use_signal(String::new),
+        message: use_signal(LibraryMessage::default),
         persistence: LibraryPersistence {
             settings,
             spin,
@@ -330,18 +417,20 @@ fn commit_candidate(
 fn commit(
     mut controls: ManualControls,
     mut data: DesktopDataState,
-    lang: UiLang,
+    _lang: UiLang,
     edit: impl FnOnce(&mut DesktopLocalState) -> Result<(), String>,
 ) -> bool {
     let p = controls.persistence;
     if (p.blocked)() {
-        controls.message.set(tr(lang,"Workspace is read-only or needs recovery. Save a backup or resolve storage before library changes.","El espacio es de solo lectura o requiere recuperación. Guarda una copia o resuelve el almacenamiento antes de cambiar la biblioteca.").into());
+        controls.message.set(LibraryMessage::ReadOnly);
         return false;
     }
     let before = crate::capture_local_state(data, p.settings, p.spin);
     let mut next = before.clone();
     if let Err(error) = edit(&mut next) {
-        controls.message.set(error);
+        controls
+            .message
+            .set(LibraryMessage::from_edit_error(&error));
         return false;
     }
     match commit_candidate(&before, &next, crate::manual_store::save_desktop_state) {
@@ -355,27 +444,18 @@ fn commit(
             let mut last = p.last_saved;
             last.set(next);
             data.manual_storage_error.set(None);
-            controls
-                .message
-                .set(tr(lang, "Library changes saved.", "Cambios guardados.").into());
+            controls.message.set(LibraryMessage::Saved);
             true
         }
         Ok(false) => {
-            controls.message.set(
-                tr(
-                    lang,
-                    "No library changes needed.",
-                    "No hay cambios necesarios.",
-                )
-                .into(),
-            );
+            controls.message.set(LibraryMessage::NoChanges);
             true
         }
         Err(error) => {
             data.manual_storage_error.set(Some(format!(
                 "Library save failed ({error}). The previous state is preserved."
             )));
-            controls.message.set(tr(lang,"Unable to save. Library is unchanged; retry after resolving storage.","No se pudo guardar. La biblioteca sigue igual; reintenta tras resolver el almacenamiento.").into());
+            controls.message.set(LibraryMessage::SaveFailed);
             false
         }
     }
@@ -451,25 +531,18 @@ fn restore_undo(current: LibrarySnapshot, entry: &LibraryUndo) -> Option<Library
     result.journal = restored;
     Some(result)
 }
-fn undo(mut controls: ManualControls, mut data: DesktopDataState, lang: UiLang) {
+fn undo(mut controls: ManualControls, mut data: DesktopDataState, _lang: UiLang) {
     let Some(entry) = (controls.undo)() else {
         return;
     };
     let p = controls.persistence;
     if (p.blocked)() {
-        controls.message.set(
-            tr(
-                lang,
-                "Workspace needs writable storage before Undo.",
-                "El espacio necesita almacenamiento disponible para deshacer.",
-            )
-            .into(),
-        );
+        controls.message.set(LibraryMessage::UndoBlocked);
         return;
     }
     let before = crate::capture_local_state(data, p.settings, p.spin);
     let Some(restored) = restore_undo(LibrarySnapshot::from_state(&before), &entry) else {
-        controls.message.set(tr(lang,"Library has changed since this action. Undo is unavailable to protect newer edits.","La biblioteca cambió desde esta acción. Deshacer no está disponible para proteger cambios recientes.").into());
+        controls.message.set(LibraryMessage::StaleUndo);
         return;
     };
     let mut candidate = before.clone();
@@ -480,14 +553,7 @@ fn undo(mut controls: ManualControls, mut data: DesktopDataState, lang: UiLang) 
             let mut last = p.last_saved;
             last.set(candidate);
             controls.undo.set(None);
-            controls.message.set(
-                tr(
-                    lang,
-                    "Previous library restored.",
-                    "Biblioteca anterior restaurada.",
-                )
-                .into(),
-            );
+            controls.message.set(LibraryMessage::Restored);
             data.manual_storage_error.set(None);
         }
         Ok(false) => controls.undo.set(None),
@@ -495,14 +561,7 @@ fn undo(mut controls: ManualControls, mut data: DesktopDataState, lang: UiLang) 
             data.manual_storage_error.set(Some(format!(
                 "Library undo failed ({error}). The previous state is preserved."
             )));
-            controls.message.set(
-                tr(
-                    lang,
-                    "Unable to save the undo. Library is unchanged.",
-                    "No se pudo guardar el cambio. La biblioteca sigue igual.",
-                )
-                .into(),
-            );
+            controls.message.set(LibraryMessage::UndoSaveFailed);
         }
     }
 }
@@ -767,24 +826,14 @@ pub(crate) fn set_link(
 ) -> bool {
     commit(controls, data, lang, |state| {
         if !state.manual_records.iter().any(|record| record.id == id) {
-            return Err(tr(
-                lang,
-                "Manual identity unavailable.",
-                "Identidad manual no disponible.",
-            )
-            .into());
+            return Err("Manual identity unavailable.".into());
         }
         if let Some(target) = target.as_deref() {
             let mut cursor = target;
             let mut visited = HashSet::new();
             loop {
                 if cursor == id || !visited.insert(cursor) {
-                    return Err(tr(
-                        lang,
-                        "This link would create a cycle.",
-                        "Este vínculo crearía un ciclo.",
-                    )
-                    .into());
+                    return Err("This link would create a cycle.".into());
                 }
                 let Some(next) = state
                     .category_overrides
@@ -877,8 +926,8 @@ pub(crate) fn render_bulk(
     let pending = (controls.pending_remove)();
     rsx! {
         details{class:"native-catalog-bulk",
-            summary{{format!("{} · {selected_count}",tr(lang,"Manage selection","Gestionar selección"))}}
-            p{role:"status",{format!("{selected_count} {}",tr(lang,"selected across the catalog","seleccionados en el catálogo"))}}
+            summary{{format!("{} · {}",tr(lang,"Manage selection","Gestionar selección"),count(lang,selected_count))}}
+            p{role:"status",{count_label(lang,selected_count,"selected across the catalog","selected across the catalog","seleccionado en el catálogo","seleccionados en el catálogo")}}
             div{class:"button-row",
                 button{class:"ghost",disabled:matching.is_empty(),onclick:move |_|controls.selected.set(matching.clone()),{tr(lang,"Select all matches","Seleccionar coincidencias")}}
                 button{class:"ghost",disabled:selected_count==0,onclick:move |_|controls.selected.set(Vec::new()),{tr(lang,"Clear selection","Borrar selección")}}
@@ -902,7 +951,7 @@ pub(crate) fn render_bulk(
         }
         if let Some(ids)=pending{
             div{role:"alert",class:"native-catalog-confirm",
-                p{{format!("{} {}?",tr(lang,"Remove these manual entries","¿Eliminar estas entradas manuales"),ids.len())}}
+                p{{format!("{} {}?",tr(lang,"Remove","¿Eliminar"),count_label(lang,ids.len(),"manual entry","manual entries","entrada manual","entradas manuales"))}}
                 p{class:"muted",{tr(lang,"History stays. Their status, attributes and collection memberships are removed and can be restored by Undo.","Se conserva el historial. Se eliminan sus estados, atributos y pertenencias, que se pueden restaurar al deshacer.")}}
                 div{class:"button-row",
                     button{id:"native-confirm-remove",onclick:move |_|{if commit(controls,data,lang,|state|{remove_manual(state,&ids);Ok(())}){controls.selected.write().retain(|id|!ids.contains(id));controls.pending_remove.set(None);document::eval("requestAnimationFrame(()=>document.querySelector('#native-catalog-search')?.focus());");}},{tr(lang,"Confirm manual removal","Confirmar eliminación manual")}}
@@ -911,7 +960,7 @@ pub(crate) fn render_bulk(
             }
         }
         if has_undo{button{class:"ghost",onclick:move |_|undo(controls,data,lang),{tr(lang,"Undo last library change","Deshacer último cambio de biblioteca")}}}
-        if !(controls.message)().is_empty(){p{role:"status","{controls.message}"}}
+        if (controls.message)()!=LibraryMessage::Idle{p{role:"status",{(controls.message)().label(lang)}}}
     }
 }
 
@@ -948,17 +997,17 @@ pub(crate) fn render_manual_input(
                     if let Some(path)=rfd::FileDialog::new().add_filter("CSV",&["csv"]).pick_file(){
                         use std::io::Read;
                         let result=(||->std::io::Result<String>{let mut content=String::new();std::fs::File::open(&path)?.take(10*1024*1024+1).read_to_string(&mut content)?;Ok(content)})();
-                        match result{Ok(input)=>{if input.len()>10*1024*1024{controls.message.set(tr(lang,"CSV exceeds 10 MiB.","El CSV supera 10 MiB.").into());}else{data.manual_text.set(input.clone());controls.preview.set(Some(preview_input(&input,&(data.manual_games)(),true)));}},
-                            Err(_)=>controls.message.set(tr(lang,"Unable to read CSV. Library is unchanged.","No se pudo leer el CSV. La biblioteca sigue igual.").into())}
+                        match result{Ok(input)=>{if input.len()>10*1024*1024{controls.message.set(LibraryMessage::CsvTooLarge);}else{data.manual_text.set(input.clone());controls.preview.set(Some(preview_input(&input,&(data.manual_games)(),true)));}},
+                            Err(_)=>controls.message.set(LibraryMessage::CsvReadFailed)}
                     }
                 },{tr(lang,"Preview CSV file","Vista previa de archivo CSV")}}
             }
             if let Some(preview)=preview{
                 section{class:"native-catalog-confirm","aria-label":tr(lang,"Import preview","Vista previa de importación"),
                     h3{{tr(lang,"Review manual import","Revisar importación manual")}}
-                    p{role:"status",{format!("{count} {} · {duplicates} {}",tr(lang,"valid titles","títulos válidos"),tr(lang,"possible duplicates","posibles duplicados"))}}
+                    p{role:"status",{format!("{} · {}",count_label(lang,count,"valid title","valid titles","título válido","títulos válidos"),count_label(lang,duplicates,"possible duplicate","possible duplicates","posible duplicado","posibles duplicados"))}}
                     ul{class:"native-preview-list",for row in preview.rows.iter().take(20){li{"{row.name}" if row.duplicate{small{" · " {tr(lang,"Duplicate title","Título duplicado")}}}}}}
-                    if count>20{p{class:"muted",{format!("{} {}",count-20,tr(lang,"more titles in input","títulos más en la entrada"))}}}
+                    if count>20{p{class:"muted",{count_label(lang,count-20,"more title in input","more titles in input","título más en la entrada","títulos más en la entrada")}}}
                     if !preview.errors.is_empty(){p{role:"alert",{tr(lang,"Correct these input rows before applying.","Corrige estas filas antes de aplicar.")}}ul{for error in preview.errors.iter().take(20){li{{error.label(lang)}}}}}
                     div{class:"button-row",
                         button{disabled:count==0||!preview.errors.is_empty(),onclick:move |_|{
@@ -971,7 +1020,7 @@ pub(crate) fn render_manual_input(
                     }
                 }
             }
-            if !(controls.message)().is_empty(){p{role:"status","{controls.message}"}}
+            if (controls.message)()!=LibraryMessage::Idle{p{role:"status",{(controls.message)().label(lang)}}}
         }
     }
 }

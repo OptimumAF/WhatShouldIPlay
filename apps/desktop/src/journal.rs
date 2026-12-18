@@ -65,7 +65,65 @@ pub(crate) struct JournalState {
     snooze_date: Signal<String>,
     undo: Signal<Option<UndoAction>>,
     removed_event: Signal<Option<JournalEvent>>,
-    export_message: Signal<String>,
+    export_message: Signal<JournalExportMessage>,
+}
+#[derive(Clone, Copy, Default)]
+enum JournalExportMessage {
+    #[default]
+    Idle,
+    NoMatches,
+    Saved {
+        count: usize,
+        matching_count: usize,
+    },
+    SaveFailed,
+    PrepareFailed,
+}
+impl JournalExportMessage {
+    fn label(self, lang: UiLang) -> String {
+        match self {
+            Self::Idle => String::new(),
+            Self::NoMatches => tr(
+                lang,
+                "No portable journal events match this search.",
+                "No hay eventos portátiles coincidentes.",
+            )
+            .into(),
+            Self::Saved {
+                count,
+                matching_count,
+            } => format!(
+                "{} / {} {}",
+                crate::localization::count(lang, count),
+                crate::localization::count(lang, matching_count),
+                if count == 1 {
+                    tr(
+                        lang,
+                        "matching event exported (portable IDs only).",
+                        "evento coincidente exportado (solo IDs portátiles).",
+                    )
+                } else {
+                    tr(
+                        lang,
+                        "matching events exported (portable IDs only).",
+                        "eventos coincidentes exportados (solo IDs portátiles).",
+                    )
+                }
+            ),
+            Self::SaveFailed => tr(
+                lang,
+                "Unable to save the journal file.",
+                "No se pudo guardar el diario.",
+            )
+            .into(),
+            Self::PrepareFailed => tr(
+                lang,
+                "Unable to prepare the journal export.",
+                "No se pudo preparar la exportación del diario.",
+            )
+            .into(),
+        }
+    }
 }
 pub(crate) fn use_journal_state(events: Vec<JournalEvent>, reset: Option<String>) -> JournalState {
     JournalState {
@@ -76,7 +134,7 @@ pub(crate) fn use_journal_state(events: Vec<JournalEvent>, reset: Option<String>
         snooze_date: use_signal(String::new),
         undo: use_signal(|| None),
         removed_event: use_signal(|| None),
-        export_message: use_signal(String::new),
+        export_message: use_signal(JournalExportMessage::default),
     }
 }
 pub(crate) fn append_event(
@@ -338,7 +396,7 @@ pub(crate) fn render_result_actions(
         }
         label {span{ {tr(lang,"Snooze until (UTC)","Posponer hasta (UTC)")} } input{r#type:"datetime-local",value:"{date}",oninput:move |event|snooze_date.set(event.value())}}
         button{class:"ghost",disabled:custom_until.is_none(),onclick:move |_|{if let Some(until)=custom_until.clone(){apply_action(journal,attributes,&snooze_id,&snooze_name,JournalKind::Snoozed,None,Some(until));}},{tr(lang,"Set snooze date","Fijar fecha de aplazamiento")}}
-        label {span { {tr(lang,"Optional Not tonight reason","Razón opcional para esta noche no")} } input {value:"{reason}",maxlength:"240",oninput:move |event|reason_signal.set(event.value())}}
+        label {span { {tr(lang,"Optional Not tonight reason","Motivo opcional para dejarlo para otro día")} } input {value:"{reason}",maxlength:"240",oninput:move |event|reason_signal.set(event.value())}}
         div {class:"button-row",
             for (enjoyed,label) in [(true,tr(lang,"I enjoyed it","Me gustó")),(false,tr(lang,"I did not enjoy it","No me gustó"))] {
                 {
@@ -348,7 +406,10 @@ pub(crate) fn render_result_actions(
             }
         }
         if attrs.favorite==Some(true){p {class:"muted", {tr(lang,"Favorite","Favorito")}}}
-        if let Some(status)=attrs.status{p {class:"muted",{format!("{} {}",tr(lang,"Current intent:","Intención actual:"),match status.as_str(){"started"=>tr(lang,"Started","Iniciado"),"playing"=>tr(lang,"Playing","Jugando"),"saved"=>tr(lang,"Saved","Guardado"),_=>tr(lang,"Not tonight","Esta noche no")})}}}
+        if let Some(until)=attrs.snooze_until.as_deref(){
+            p {class:"muted",{format!("{} {}",if snoozed(Some(&attrs),OffsetDateTime::now_utc()){tr(lang,"Snoozed until","Pospuesto hasta")}else{tr(lang,"Snooze expired","Aplazamiento vencido")},crate::localization::timestamp(lang,until))}}
+        }
+        if let Some(status)=attrs.status{p {class:"muted",{format!("{} {}",tr(lang,"Current intent:","Intención actual:"),match status.as_str(){"started"=>tr(lang,"Started","Iniciado"),"playing"=>tr(lang,"Playing","Jugando"),"saved"=>tr(lang,"Saved","Guardado"),"abandoned"=>tr(lang,"Not tonight","Esta noche no"),_=>tr(lang,"Unknown","Desconocido")})}}}
         {render_undo(lang,journal,attributes)}
     }
 }
@@ -441,16 +502,16 @@ pub(crate) fn render_journal(
         section {class:"panel",
             h2 { {tr(lang,"Activity journal","Diario de actividad")} }
             label {span { {tr(lang,"Search journal","Buscar diario")} } input {r#type:"search",value:"{journal.query}",oninput:move |event|journal.query.set(event.value())}}
-            p {role:"status",{format!("{matching_count} / {} {}",events.len(),tr(lang,"events matching search","eventos coincidentes"))}}
+            p {role:"status",{format!("{} / {} {}",crate::localization::count(lang,matching_count),crate::localization::count(lang,events.len()),if matching_count==1{tr(lang,"event matching search","evento coincidente")}else{tr(lang,"events matching search","eventos coincidentes")})}}
             button {class:"ghost",disabled:matching_count==0,onclick:move |_|{
                 match crate::portable::export_journal(&export){
-                    Ok((text,count))=>{if count==0{journal.export_message.set(tr(lang,"No portable journal events match this search.","No hay eventos portátiles coincidentes.").into());return;}if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).set_file_name("whatshouldiplay-journal.json").save_file(){
-                        journal.export_message.set(if crate::manual_store::write_atomically(&path,text.as_bytes()).is_ok(){format!("{count} / {matching_count} {}",tr(lang,"matching events exported (portable IDs only).","eventos coincidentes exportados (solo IDs portátiles)."))}else{tr(lang,"Unable to save the journal file.","No se pudo guardar el diario.").into()});
+                    Ok((text,count))=>{if count==0{journal.export_message.set(JournalExportMessage::NoMatches);return;}if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).set_file_name("whatshouldiplay-journal.json").save_file(){
+                        journal.export_message.set(if crate::manual_store::write_atomically(&path,text.as_bytes()).is_ok(){JournalExportMessage::Saved{count,matching_count}}else{JournalExportMessage::SaveFailed});
                     }},
-                    Err(_)=>journal.export_message.set(tr(lang,"Unable to prepare the journal export.","No se pudo preparar la exportación del diario.").into())
+                    Err(_)=>journal.export_message.set(JournalExportMessage::PrepareFailed)
                 }
             },{tr(lang,"Export matching journal events","Exportar eventos coincidentes")}}
-            if !(journal.export_message)().is_empty(){p{role:"status","{journal.export_message}"}}
+            if !matches!((journal.export_message)(),JournalExportMessage::Idle){p{role:"status","{(journal.export_message)().label(lang)}"}}
             ul {class:"history-list",
                 for event in matching.iter().take(100){
                     {
@@ -473,6 +534,24 @@ pub(crate) fn render_journal(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn journal_export_count_and_outcome_statuses_localize_after_language_change() {
+        let saved = JournalExportMessage::Saved {
+            count: 1,
+            matching_count: 1000,
+        };
+        assert_eq!(
+            saved.label(UiLang::En),
+            "1 / 1,000 matching event exported (portable IDs only)."
+        );
+        assert_eq!(
+            saved.label(UiLang::Es),
+            "1 / 1.000 evento coincidente exportado (solo IDs portátiles)."
+        );
+        assert_eq!(JournalKind::Abandoned.label(UiLang::Es), "Esta noche no");
+        assert_eq!(JournalKind::Played.label(UiLang::Es), "Jugado");
+    }
     #[test]
     fn snooze_is_strictly_before_utc_expiry() {
         let until = OffsetDateTime::from_unix_timestamp(1800000000).unwrap();

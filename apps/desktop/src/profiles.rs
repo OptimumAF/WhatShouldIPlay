@@ -68,7 +68,7 @@ fn switch_profile(
         .map(|profile| profile.settings.clone())
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CreateProfileError {
     Name,
     Limit,
@@ -132,6 +132,37 @@ fn profile_create_error(error: CreateProfileError, lang: UiLang) -> &'static str
     }
 }
 
+#[derive(Clone, Copy, Default)]
+enum ProfileMessage {
+    #[default]
+    Idle,
+    Saved,
+    Applied,
+    Duplicated,
+    Updated,
+    Removed,
+    Restored,
+    Error(CreateProfileError),
+}
+impl ProfileMessage {
+    fn label(self, lang: UiLang) -> &'static str {
+        match self {
+            Self::Idle => "",
+            Self::Saved => tr(lang, "Profile saved.", "Perfil guardado."),
+            Self::Applied => tr(lang, "Profile applied.", "Perfil aplicado."),
+            Self::Duplicated => tr(lang, "Profile duplicated.", "Perfil duplicado."),
+            Self::Updated => tr(
+                lang,
+                "Selected profile updated.",
+                "Perfil seleccionado actualizado.",
+            ),
+            Self::Removed => tr(lang, "Profile removed.", "Perfil eliminado."),
+            Self::Restored => tr(lang, "Profile restored.", "Perfil restaurado."),
+            Self::Error(error) => profile_create_error(error, lang),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ProfileState {
     pub(crate) items: Signal<Vec<LocalProfile>>,
@@ -139,7 +170,7 @@ pub(crate) struct ProfileState {
     selected: Signal<String>,
     name: Signal<String>,
     deleted: Signal<Option<LocalProfile>>,
-    message: Signal<String>,
+    message: Signal<ProfileMessage>,
 }
 
 pub(crate) fn use_profile_state(items: Vec<LocalProfile>, active: Option<String>) -> ProfileState {
@@ -155,7 +186,7 @@ pub(crate) fn use_profile_state(items: Vec<LocalProfile>, active: Option<String>
         active: use_signal(|| active),
         name: use_signal(|| name),
         deleted: use_signal(|| None),
-        message: use_signal(String::new),
+        message: use_signal(ProfileMessage::default),
     }
 }
 
@@ -189,7 +220,7 @@ pub(crate) fn render_profiles(
         .unwrap_or_else(|| tr(lang, "No profile applied", "Sin perfil aplicado").to_string());
     let dirty = active_record
         .is_some_and(|profile| profile.settings != capture_local_settings(data, settings));
-    let message = (profiles.message)();
+    let message = (profiles.message)().label(lang);
     let save_enabled = !name.trim().is_empty() && records.len() < MAX_PROFILES;
     rsx! {
         section {class:"panel",
@@ -227,9 +258,9 @@ pub(crate) fn render_profiles(
                             Ok(_) => {
                                 profiles.selected.set(id.clone());
                                 profiles.active.set(Some(id));
-                                profiles.message.set(tr(lang,"Profile saved.","Perfil guardado.").into());
+                                profiles.message.set(ProfileMessage::Saved);
                             }
-                            Err(error) => profiles.message.set(profile_create_error(error, lang).into()),
+                            Err(error) => profiles.message.set(ProfileMessage::Error(error)),
                         }
                     },
                     {tr(lang,"Save new profile","Guardar nuevo perfil")}
@@ -247,7 +278,7 @@ pub(crate) fn render_profiles(
                                 if let Some(selected) = selected {
                                     apply_local_settings(data,settings,selected);
                                     profiles.active.set(Some(apply_id.clone()));
-                                    profiles.message.set(tr(lang,"Profile applied.","Perfil aplicado.").into());
+                                    profiles.message.set(ProfileMessage::Applied);
                                 }
                             }, {tr(lang,"Apply profile","Aplicar perfil")} }
                             button {class:"ghost", disabled:!save_enabled, onclick:move |_| {
@@ -258,23 +289,23 @@ pub(crate) fn render_profiles(
                                     Ok(duplicate) => {
                                         apply_local_settings(data,settings,duplicate);
                                         profiles.selected.set(id.clone()); profiles.active.set(Some(id));
-                                        profiles.message.set(tr(lang,"Profile duplicated.","Perfil duplicado.").into());
+                                        profiles.message.set(ProfileMessage::Duplicated);
                                     }
-                                    Err(error) => profiles.message.set(profile_create_error(error, lang).into()),
+                                    Err(error) => profiles.message.set(ProfileMessage::Error(error)),
                                 }
                             }, {tr(lang,"Duplicate profile","Duplicar perfil")} }
                             button { class:"ghost", onclick:move |_| {
                                 let name=(profiles.name)().trim().to_string();
                                 if name.is_empty() || (profiles.items)().iter().any(|item| item.id != update_id && name_key(&item.name) == name_key(&name)) {
-                                    profiles.message.set(tr(lang,"Choose a unique profile name.","Elige un nombre de perfil único.").into());
+                                    profiles.message.set(ProfileMessage::Error(CreateProfileError::Name));
                                     return;
                                 }
                                 if let Some(item)=profiles.items.write().iter_mut().find(|item|item.id==update_id) {
                                     item.name=name;
                                     item.updated_at=crate::current_timestamp();
                                     item.settings=capture_local_settings(data,settings);
+                                    profiles.message.set(ProfileMessage::Updated);
                                 }
-                                profiles.message.set(tr(lang,"Selected profile updated.","Perfil seleccionado actualizado.").into());
                             }, {tr(lang,"Update name and settings","Actualizar nombre y ajustes")} }
                             button { class:"ghost", onclick:move |_| {
                                 if let Some(item)=(profiles.items)().iter().find(|item|item.id==remove_id).cloned() {
@@ -283,6 +314,7 @@ pub(crate) fn render_profiles(
                                     if (profiles.active)().as_deref()==Some(&remove_id){profiles.active.set(None);}
                                     profiles.selected.set(String::new());
                                     profiles.name.set(String::new());
+                                    profiles.message.set(ProfileMessage::Removed);
                                 }
                             }, {tr(lang,"Remove profile","Eliminar perfil")} }
                         }
@@ -292,11 +324,12 @@ pub(crate) fn render_profiles(
                     button {class:"ghost",onclick:move |_| {
                         if let Some(item)=(profiles.deleted)() {
                             if (profiles.items)().len() >= MAX_PROFILES {
-                                profiles.message.set(profile_create_error(CreateProfileError::Limit,lang).into());
+                                profiles.message.set(ProfileMessage::Error(CreateProfileError::Limit));
                                 return;
                             }
                             if !(profiles.items)().iter().any(|profile|profile.id==item.id){
                                 profiles.items.write().push(item);
+                                profiles.message.set(ProfileMessage::Restored);
                             }
                             profiles.deleted.set(None);
                         }
@@ -311,6 +344,22 @@ pub(crate) fn render_profiles(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_status_follows_the_active_locale_without_renaming_profiles() {
+        assert_eq!(
+            ProfileMessage::Applied.label(UiLang::En),
+            "Profile applied."
+        );
+        assert_eq!(
+            ProfileMessage::Applied.label(UiLang::Es),
+            "Perfil aplicado."
+        );
+        assert_eq!(
+            ProfileMessage::Error(CreateProfileError::Name).label(UiLang::Es),
+            "Elige un nombre de perfil único."
+        );
+    }
 
     fn profile(id: &str, name: &str, cooldown: usize, genre: &str) -> LocalProfile {
         let mut settings = LocalSettings {

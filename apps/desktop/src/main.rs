@@ -782,6 +782,14 @@ fn App() -> Element {
             .len()
         });
     let lang = (data.ui_lang)();
+    use_effect(move || {
+        let locale = (data.ui_lang)();
+        document::eval(if matches!(locale, UiLang::Es) {
+            "document.documentElement.lang='es';"
+        } else {
+            "document.documentElement.lang='en';"
+        });
+    });
     let weight_labels = make_weight_labels(
         lang,
         (settings.steamcharts_weight)(),
@@ -839,7 +847,7 @@ fn App() -> Element {
         style { "{SHARED_GAME_ROOM_CSS}" }
         style { "{desktop_font_css()}" }
         style { "{DESKTOP_CSS}" }
-        main { class: format!("layout {}", platform_class), "data-theme": (settings.theme)(), "data-couch": if couch_mode() {"true"}else{"false"},
+        main { class: format!("layout {}", platform_class), lang:if matches!(lang,UiLang::Es){"es"}else{"en"}, "data-theme": (settings.theme)(), "data-couch": if couch_mode() {"true"}else{"false"},
             {render_task_header(lang, platform_label, localization::source_status(lang,&(data.status)()), data.ui_lang, settings.theme, layout.active_task, layout.active_settings_section)}
             {couch::render_control(lang,couch_mode)}
 

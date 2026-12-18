@@ -33,6 +33,10 @@ For isolated local testing, set absolute `WSIP_DATA_DIR` and, on Windows, `WEBVI
 
 Load online sources from Settings. The source cards show reported freshness, observation and attempt times, retained in-session observations and bundled fallback data. The committed bundled snapshot is available when the online shared feed fails. Source evidence and installation/ownership remain distinct. Details show provenance, unknown fields and any user overrides. Loading a remote cover requires an explicit click in Game details.
 
+## Language
+
+Choose English or Español from the top of the Game Room. The selected language is saved with local settings and can also be stored in a named profile. Displayed counts, weights, odds, currency amounts, dates, freshness, supported status messages and provider diagnostic summaries use the current language. Timestamps shown in the interface retain their UTC reference. Game names, user notes, tags, profile and collection names, exact IDs and portable fields preserve their original values. OS-provided file and date controls can use the system locale.
+
 ## Couch mode
 
 Couch mode is an opt-in fullscreen layout. Arrow keys move focus, Enter confirms and Escape exits. If the standard Gamepad API detects a controller, D-pad or left stick moves focus, A confirms and B exits. Text and selection controls retain their native keyboard behavior. Controller absence or disconnect leaves the keyboard path available. Physical controller and platform combinations remain to be verified.

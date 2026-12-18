@@ -398,7 +398,7 @@ pub(crate) fn render_wheel_panel(
     winner: Signal<String>,
     winner_sources: Signal<String>,
     winner_odds: Signal<f64>,
-    mut spin_history: Signal<Vec<SpinHistoryItem>>,
+    spin_history: Signal<Vec<SpinHistoryItem>>,
     local_storage_error: Signal<Option<String>>,
     played_ids: Signal<Vec<String>>,
     completed_ids: Signal<Vec<String>>,
@@ -432,6 +432,45 @@ pub(crate) fn render_wheel_panel(
     let winner_availability = winner_availability(lang, &winner_name, display.as_ref());
     let start_background = wheel_background.to_string();
     let start_transition = spin_transition.to_string();
+    let current_total = adaptive_spin_weights.iter().sum::<f64>();
+    let current_candidates = spin_pool
+        .iter()
+        .zip(&adaptive_spin_weights)
+        .take(60)
+        .map(|(game, weight)| {
+            let total = current_total;
+            (
+                game.display_name.clone(),
+                if total > 0.0 { weight / total } else { 0.0 },
+            )
+        })
+        .collect::<Vec<_>>();
+    let empty = spin_pool.is_empty();
+    let begin_spin = move |instant: bool| {
+        start_spin(
+            &spin_pool,
+            weighted_mode(),
+            adaptive_recommendations(),
+            &adaptive_spin_weights,
+            &wheel_labels,
+            &start_background,
+            &start_transition,
+            spin_duration_ms,
+            spin_jitter_ratio,
+            spin_revolutions,
+            wheel_rotation,
+            spinning,
+            display_spin,
+            pending_spin,
+            next_spin_id,
+            winner,
+            winner_sources,
+            winner_odds,
+            spin_history,
+            instant,
+        )
+    };
+    let begin_instant = begin_spin.clone();
     rsx! {
         section { class: "panel panel-primary",
             h2 { "{tr(lang, \"Wheel\", \"Ruleta\")}" }
@@ -446,7 +485,7 @@ pub(crate) fn render_wheel_panel(
             if cooldown_exhausted {
                 button { class: "ghost", onclick: move |_| cooldown_spins.set(0), {tr(lang, "Remove cooldown", "Quitar enfriamiento")} }
             }
-            if spin_pool.is_empty() {
+            if empty {
                 section { class: "import-empty-state",
                     div { class: "import-empty-state-copy",
                         p { class: "kicker", "{tr(lang, \"Quick Start\", \"Inicio rapido\")}" }
@@ -484,6 +523,9 @@ pub(crate) fn render_wheel_panel(
                     }
                 }
             }
+            if visible_count > 50 {
+                p {class:"muted", {tr(lang,"Large pool: the compact brass reveal is decorative. The chosen ID and odds come from the full eligible pool.","Grupo grande: la representación compacta es decorativa. El juego elegido y sus probabilidades provienen de todos los candidatos.")}}
+            }
             div { class: "wheel-stage",
                 div { class: "wheel-stage-glow" }
                 div { class: "wheel-stage-ring" }
@@ -513,7 +555,7 @@ pub(crate) fn render_wheel_panel(
                         div { class: "wheel-hub", ontransitionend: move |event| event.stop_propagation() }
                         if visible_count == 0 {
                             div { class: "wheel-empty", "{tr(lang, \"Add or load games first\", \"Agrega o carga juegos primero\")}" }
-                        } else if visible_count <= 12 {
+                        } else if visible_count <= 50 {
                             for (index, (label_angle, label_flip, game_name)) in visible_labels.iter().enumerate() {
                                 div {
                                     class: if index % 2 == 0 { "wheel-label light-label" } else { "wheel-label dark-label" },
@@ -533,39 +575,19 @@ pub(crate) fn render_wheel_panel(
             }
             div { class: "button-row",
                 button {
-                    "data-couch-pick": "true",
-                    disabled: spinning() || spin_pool.is_empty(),
-                    onclick: move |_| {
-                        start_spin(
-                            &spin_pool,
-                            weighted_mode(),
-                            adaptive_recommendations(),
-                            &adaptive_spin_weights,
-                            &wheel_labels,
-                            &start_background,
-                            &start_transition,
-                            spin_duration_ms,
-                            spin_jitter_ratio,
-                            spin_revolutions,
-                            wheel_rotation,
-                            spinning,
-                            display_spin,
-                            pending_spin,
-                            next_spin_id,
-                            winner,
-                            winner_sources,
-                            winner_odds,
-                            spin_history,
-                        );
-                    },
+                    "data-couch-pick":"true",disabled:spinning()||empty,
+                    onclick:move |_|begin_spin(false),
                     "{spin_button_label}"
                 }
-                button {
-                    class: "ghost",
-                    onclick: move |_| {
-                        spin_history.set(Vec::new());
-                    },
-                    {tr(lang, "Clear History", "Limpiar historial")}
+                button {class:"ghost",disabled:spinning()||empty,onclick:move |_|begin_instant(true),{tr(lang,"Instant pick","Elegir al instante")}}
+                if spinning() { button {class:"ghost",onclick:move |_|{
+                    if let Some(operation)=pending_spin(){finalize_spin_result(operation.id,spinning,pending_spin,winner,winner_sources,winner_odds,spin_history);}
+                },{tr(lang,"Skip reveal","Saltar animación")}} }
+            }
+            if !current_candidates.is_empty(){
+                details {class:"pool-preview",summary { {format!("{} ({})",tr(lang,"Eligible games and odds","Juegos disponibles y probabilidades"),eligible_count)} }
+                    ol {for (name,odds) in current_candidates{li {"{name} · {format_odds(odds)}"}}}
+                    if eligible_count>60{p {class:"muted",{tr(lang,"First 60 shown. Every eligible candidate participates in the draw.","Se muestran los primeros 60. Todos los candidatos participan en la elección.")}}}
                 }
             }
             if let Some(error) = local_storage_error() {
@@ -600,7 +622,12 @@ pub(crate) fn render_wheel_panel(
     }
 }
 
-pub(crate) fn render_spin_history_panel(lang: UiLang, history: &[SpinHistoryItem]) -> Element {
+pub(crate) fn render_spin_history_panel(
+    lang: UiLang,
+    mut entries: Signal<Vec<SpinHistoryItem>>,
+    mut undo: Signal<Option<Vec<SpinHistoryItem>>>,
+) -> Element {
+    let history = entries();
     rsx! {
         section { class: "panel",
             h2 { "{tr(lang, \"Spin History\", \"Historial de giros\")}" }
@@ -619,6 +646,10 @@ pub(crate) fn render_spin_history_panel(lang: UiLang, history: &[SpinHistoryItem
                         }
                     }
                 }
+            }
+            div {class:"button-row",
+                button {class:"ghost",disabled:history.is_empty(),onclick:move |_|{undo.set(Some(entries()));entries.set(Vec::new());},{tr(lang,"Clear History","Limpiar historial")}}
+                if undo().is_some() && history.is_empty(){button {class:"ghost",onclick:move |_|{if let Some(previous)=undo(){entries.set(previous);undo.set(None);}},{tr(lang,"Undo history clear","Deshacer borrado de historial")}}}
             }
         }
     }
@@ -670,6 +701,7 @@ fn start_spin(
     mut winner_sources: Signal<String>,
     mut winner_odds: Signal<f64>,
     spin_history: Signal<Vec<SpinHistoryItem>>,
+    instant: bool,
 ) {
     if spinning() || spin_pool.is_empty() {
         return;
@@ -709,6 +741,18 @@ fn start_spin(
     winner_odds.set(0.0);
     spinning.set(true);
     wheel_rotation.set(next);
+    if instant {
+        finalize_spin_result(
+            operation_id,
+            spinning,
+            pending_spin,
+            winner,
+            winner_sources,
+            winner_odds,
+            spin_history,
+        );
+        return;
+    }
     spawn(async move {
         let delay = spin_duration_ms.max(1200.0) as u64 + 450;
         sleep(Duration::from_millis(delay)).await;

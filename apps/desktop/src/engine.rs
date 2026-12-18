@@ -493,19 +493,28 @@ pub(crate) fn derive_selection_data(
     } else {
         wheel_gradient(spin_pool.len())
     };
-    let wheel_labels = spin_pool
-        .iter()
-        .enumerate()
-        .map(|(index, pool_game)| {
-            let angle = index as f64 * segment_angle + segment_angle / 2.0;
-            let flip = if angle > 90.0 && angle < 270.0 {
-                180.0
-            } else {
-                0.0
-            };
-            (angle, flip, pool_game.display_name.clone())
-        })
-        .collect::<Vec<_>>();
+    let wheel_labels = if spin_pool.len() > 50 {
+        Vec::new()
+    } else {
+        spin_pool
+            .iter()
+            .enumerate()
+            .map(|(index, pool_game)| {
+                let angle = index as f64 * segment_angle + segment_angle / 2.0;
+                let flip = if angle > 90.0 && angle < 270.0 {
+                    180.0
+                } else {
+                    0.0
+                };
+                let label = if spin_pool.len() <= 12 {
+                    pool_game.display_name.clone()
+                } else {
+                    (index + 1).to_string()
+                };
+                (angle, flip, label)
+            })
+            .collect::<Vec<_>>()
+    };
 
     let (behavior_multipliers, behavior_signal_count) =
         compute_behavior_multipliers(full_pool, played_ids, completed_ids);
@@ -634,6 +643,31 @@ mod tests {
         TopGamesPayloadContract, WeightedPoolGame,
     };
 
+    #[test]
+    fn wheel_reveal_visuals_are_bounded_at_large_pool_sizes() {
+        for count in [0, 1, 2, 6, 12, 50, 500, 5000] {
+            let pool: Vec<_> = (0..count)
+                .map(|index| WeightedPoolGame {
+                    id: format!("manual:large-{index}"),
+                    name: format!("Long synthetic title {index}"),
+                    display_name: format!("Long synthetic title {index}"),
+                    weight: 1.0,
+                    ..Default::default()
+                })
+                .collect();
+            let derived = super::derive_selection_data(&pool, &[], 0, false, false, &[], &[]);
+            assert_eq!(derived.spin_pool.len(), count);
+            assert_eq!(derived.adaptive_spin_weights.len(), count);
+            assert_eq!(
+                derived.wheel_labels.len(),
+                if count > 50 { 0 } else { count }
+            );
+            assert!(derived.wheel_background.len() < 5000);
+            if count == 50 {
+                assert_eq!(derived.wheel_labels[0].2, "1");
+            }
+        }
+    }
     #[test]
     fn synthetic_large_pool_timings() {
         use crate::{categories::CategoryOverrides, filters::LocalFilters};
@@ -1273,6 +1307,7 @@ fn segment_color(index: usize) -> &'static str {
 }
 
 fn wheel_gradient(count: usize) -> String {
+    let count = if count > 50 { 24 } else { count };
     let mut stops = Vec::new();
     for index in 0..count {
         let start = index as f64 * (360.0 / count as f64);

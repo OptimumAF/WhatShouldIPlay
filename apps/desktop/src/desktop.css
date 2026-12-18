@@ -94,3 +94,6 @@ textarea { resize: vertical; margin-top: var(--space-2); }
 .layout[data-couch="true"] .muted, .layout[data-couch="true"] small {font-size:.9em;}
 .layout[data-couch="true"] :focus-visible {outline-width:5px;outline-offset:5px;}
 .layout[data-couch="true"] .wheel-shell {width:min(100%,490px);}
+.pool-preview {margin-top:var(--space-3);padding:var(--space-2);border:1px solid var(--rule);border-radius:var(--radius-md);}
+.pool-preview summary {cursor:pointer;font-weight:600;color:var(--brand);}
+.pool-preview ol {max-height:320px;overflow-y:auto;overflow-wrap:anywhere;}

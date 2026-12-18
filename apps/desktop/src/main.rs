@@ -317,6 +317,7 @@ struct DesktopLayoutState {
     active_task: Signal<String>,
     library_query: Signal<String>,
     library_page: Signal<usize>,
+    history_undo: Signal<Option<Vec<SpinHistoryItem>>>,
     library_filters: Signal<filters::LocalFilters>,
     editing_categories: Signal<Option<String>>,
     active_settings_section: Signal<String>,
@@ -492,6 +493,7 @@ fn App() -> Element {
         active_task: use_signal(|| "tonight".into()),
         library_query: use_signal(String::new),
         library_page: use_signal(|| 0),
+        history_undo: use_signal(|| None),
         library_filters: use_signal(filters::LocalFilters::default),
         editing_categories: use_signal(|| None),
         active_settings_section: use_signal(|| "sources".to_string()),
@@ -847,7 +849,7 @@ fn App() -> Element {
                     }
                 }
                 if (layout.active_task)() == "journal" {
-                    {render_spin_history_panel(lang, &(spin.spin_history)())}
+                    {render_spin_history_panel(lang, spin.spin_history,layout.history_undo)}
                 }
             }
         }

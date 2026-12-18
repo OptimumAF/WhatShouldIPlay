@@ -273,3 +273,23 @@ test("feed cache rejects invalid artwork, empty taxonomy entries and malformed s
     assert.deepEqual(await (await worker.fetchRequest(path))?.json(), firstFeed);
   }
 });
+
+test("a new publication preserves better observations while refreshing healthy peers, including offline", async () => {
+  const worker = createWorker();
+  const path = `${scopePath}data/top-games.json`;
+  await worker.fetchRequest(path);
+  const mixed = structuredClone(secondFeed);
+  mixed.sources.steamcharts.fetchedAt = "2025-12-20T00:00:00Z";
+  mixed.sources.itchio.games = [];
+  mixed.sources.steamdb.games[0].name = "New peer";
+  worker.setTopGamesBody(JSON.stringify(mixed));
+  const result = await (await worker.fetchRequest(path))!.json();
+  assert.equal(result.sources.steamdb.games[0].name, "New peer");
+  for (const id of ["steamcharts", "itchio"]) {
+    assert.deepEqual(result.sources[id], { ...firstFeed.sources[id], status: "cached" });
+  }
+  worker.setFeedFetchOrder(async () => { throw Error("offline"); });
+  assert.deepEqual(await (await worker.fetchRequest(path))!.json(), result);
+  worker.setFeedFetchOrder(async () => new Response(JSON.stringify(secondFeed)));
+  assert.deepEqual(await (await worker.fetchRequest(path))!.json(), secondFeed);
+});

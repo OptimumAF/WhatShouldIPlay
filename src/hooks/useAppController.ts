@@ -141,7 +141,7 @@ export const useAppController = () => {
 
   const topGamesQuery = useQuery({
     queryKey: ["top-games"],
-    queryFn: fetchTopGames,
+    queryFn: ({ client, queryKey, signal }) => fetchTopGames(client.getQueryData(queryKey), signal),
     staleTime: 1000 * 60 * 10,
   });
 

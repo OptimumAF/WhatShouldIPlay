@@ -256,12 +256,28 @@ export const accountProfilesSchema = z.array(accountProfileSchema).max(MAX_PORTA
 
 export type CloudSyncSnapshot = z.infer<typeof cloudSyncSnapshotSchema>;
 
-export async function fetchTopGames(): Promise<TopGamesPayload> {
+export async function fetchTopGames(previous?: TopGamesPayload, signal?: AbortSignal): Promise<TopGamesPayload> {
   const url = `${import.meta.env.BASE_URL}data/top-games.json`;
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetch(url, { cache: "no-store", signal });
   if (!response.ok) {
     throw new Error(`Unable to load game data (${response.status})`);
   }
   const json = await response.json();
-  return payloadSchema.parse(json) as TopGamesPayload;
+  const next = payloadSchema.parse(json);
+  if (!Number.isFinite(Date.parse(next.generatedAt))) throw new Error("Invalid feed publication time");
+  if (previous && Date.parse(previous.generatedAt) > Date.parse(next.generatedAt)) return previous;
+  // Mirror the worker's source-level recovery on first visit and without a worker.
+  for (const id of topGameSourceIds) {
+    const prior = previous?.sources[id];
+    const incoming = next.sources[id];
+    const observed = Date.parse(incoming.fetchedAt);
+    const valid = Number.isFinite(observed) && incoming.games.length <= 30 &&
+      incoming.games.every(game => game.source === id && game.name.trim());
+    if (prior?.games.length && (!valid || !incoming.games.length || observed < Date.parse(prior.fetchedAt))) {
+      next.sources = { ...next.sources, [id]: { ...prior, status: "cached" } };
+    } else if (!valid) {
+      throw new Error("Invalid trend observation");
+    }
+  }
+  return next;
 }

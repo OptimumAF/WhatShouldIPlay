@@ -59,3 +59,24 @@ test("the mobile workspace opens offline without a bundle request or a lost draf
   await expect(draft).toHaveValue("Keep this draft");
   expect(scripts).toEqual([]);
 });
+
+test("retry retains a missing or older source without hiding other provider updates", async ({page}) => {
+  const feed = JSON.parse(readFileSync(new URL("../fixtures/top-games-identity.json", import.meta.url), "utf8"));
+  feed.sources.steamcharts.fetchedAt = "2026-01-15T12:00:00Z";
+  feed.generatedAt = "2026-01-15T13:00:00Z";
+  await page.route("**/data/top-games.json", route => route.fulfill({json: feed}));
+  await page.addInitScript(() => localStorage.setItem("pickagame.onboarding.v1", "true"));
+  await page.goto("/#settings");
+  const card = (hasText: string) => page.locator(".source-card").filter({hasText});
+  await expect(card("SteamCharts")).toContainText("2026");
+  feed.generatedAt = new Date().toISOString();
+  feed.sources.steamcharts.fetchedAt = "2020-01-01T00:00:00Z";
+  feed.sources.itchio.games = [];
+  feed.sources.steamdb.fetchedAt = feed.generatedAt;
+  await page.getByRole("button", {name:"Retry latest feed"}).click();
+  await expect(card("SteamDB")).toContainText("Fresh");
+  await expect(card("SteamCharts")).toContainText("Cached");
+  await expect(card("SteamCharts")).toContainText("2026");
+  await expect(card("itch.io")).toContainText("Cached");
+  await expect(card("itch.io")).not.toContainText("Unavailable");
+});

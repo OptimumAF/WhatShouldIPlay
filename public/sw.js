@@ -331,12 +331,28 @@ const networkFirstTopGames = async (request) => {
       const latestCached = await cache.match(TOP_GAMES_URL);
       const latest = await parseFeed(latestCached);
       if (latest && Date.parse(latest.generatedAt) > Date.parse(next.generatedAt)) return latestCached;
-      await cache.put(TOP_GAMES_URL, response.clone());
+      // A newer publication can still contain an empty or older provider.
+      // Keep that provider's real observation time while accepting healthy peers.
+      let retained = false;
+      if (latest) {
+        for (const id of SOURCES) {
+          const prior = latest.sources[id];
+          const incoming = next.sources[id];
+          if (prior.games.length && (!incoming.games.length ||
+              Date.parse(incoming.fetchedAt) < Date.parse(prior.fetchedAt))) {
+            next.sources[id] = { ...prior, status: "cached" };
+            retained = true;
+          }
+        }
+      }
+      const result = retained ? Response.json(next) : response;
+      if (retained && !(await parseFeed(result))) return latestCached;
+      await cache.put(TOP_GAMES_URL, result.clone());
       if (latest && gameListings(latest) !== gameListings(next)) {
         await notifyTopGamesUpdate().catch(() => {});
       }
       if (!latest) await notifyClients({ type: OFFLINE_STATUS_MESSAGE, ...(await offlineStatus()) }).catch(() => {});
-      return response;
+      return result;
     });
     feedCommitQueue = commit.catch(() => {});
     return await commit;

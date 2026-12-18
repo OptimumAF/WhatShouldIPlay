@@ -350,6 +350,26 @@ pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()
             return Err(invalid_data("invalid Steam import record"));
         }
     }
+    if state.collections.len() > 1000 {
+        return Err(invalid_data("too many collections"));
+    }
+    let mut collection_ids = HashSet::new();
+    for collection in &state.collections {
+        let mut members = HashSet::new();
+        if collection.id.is_empty()
+            || collection.id.len() > 256
+            || collection.name.trim().is_empty()
+            || collection.name.len() > 256
+            || !collection_ids.insert(&collection.id)
+            || collection.game_ids.len() > 100000
+            || collection
+                .game_ids
+                .iter()
+                .any(|id| id.is_empty() || !members.insert(id))
+        {
+            return Err(invalid_data("invalid collection"));
+        }
+    }
     if state.journal.len() > 1000 {
         return Err(invalid_data("too many journal events"));
     }

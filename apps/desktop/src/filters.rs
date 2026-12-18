@@ -24,6 +24,7 @@ pub(crate) struct LocalFilters {
     pub(crate) min_players: Option<u32>,
     pub(crate) preference_tag: String,
     pub(crate) collection_scope: String,
+    pub(crate) collection_id: Option<String>,
     pub(crate) session_party: String,
     pub(crate) include_unknown_session: bool,
     pub(crate) games_only: bool,
@@ -46,6 +47,7 @@ impl Default for LocalFilters {
             min_players: None,
             preference_tag: String::new(),
             collection_scope: "any".into(),
+            collection_id: None,
             session_party: "any".into(),
             include_unknown_session: false,
             games_only: false,
@@ -79,6 +81,10 @@ impl LocalFilters {
                 .min_players
                 .is_none_or(|value| value > 0 && value <= 64)
             && self.preference_tag.len() <= 256
+            && self
+                .collection_id
+                .as_ref()
+                .is_none_or(|id| !id.is_empty() && id.len() <= 256)
             && matches!(
                 self.collection_scope.as_str(),
                 "any" | "my-list" | "collection" | "discover"
@@ -347,6 +353,7 @@ pub(crate) fn render_game_context(
 pub(crate) fn render_filters(
     lang: UiLang,
     mut filters: Signal<LocalFilters>,
+    collections: &[crate::collections::Collection],
     excluded_count: usize,
     unknown_count: usize,
     browsing: bool,
@@ -405,6 +412,12 @@ pub(crate) fn render_filters(
                 label { input { r#type:"checkbox", checked: current.free_only, onchange: move |event| filters.write().free_only = event.checked() } {tr(lang, "Free only", "Solo gratis")} }
                 label { input { r#type:"checkbox", checked: current.include_unknowns, onchange: move |event| filters.write().include_unknowns = event.checked() } {tr(lang,"Include unknown metadata","Incluir datos desconocidos")} }
             }
+            label {span { {tr(lang,"Named collection","Colección con nombre")} } select{
+                value:current.collection_id.as_deref().unwrap_or(""),onchange:move |event|filters.write().collection_id=Some(event.value()).filter(|id|!id.is_empty()),
+                option{value:"",{tr(lang,"Any collection","Cualquier colección")}}
+                if let Some(id)=current.collection_id.as_deref(){if !collections.iter().any(|collection|collection.id==id){option{value:"{id}",{tr(lang,"Unavailable saved collection","Colección guardada no disponible")}}}}
+                for collection in collections{option{value:"{collection.id}","{collection.name}"}}
+            }}
             h3 { {tr(lang,"Session context","Contexto de sesión")} }
             p {class:"muted",{tr(lang,"Time and player count are hard constraints using your estimates. The mood tag adds 25% weight in weighted modes when it matches. Equal draws stay equal.","El tiempo y los jugadores son restricciones según tus estimaciones. La etiqueta de ánimo añade 25% de peso en modos ponderados. Las elecciones iguales no cambian.")}}
             div {class:"filter-grid",

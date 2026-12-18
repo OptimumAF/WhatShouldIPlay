@@ -75,6 +75,8 @@ struct WireFilters {
     include_unknown_session: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     games_only: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    collection_id: Option<String>,
 }
 
 impl WireSettings {
@@ -127,6 +129,11 @@ impl WireSettings {
                 session_party: Some(s.filters.session_party.clone()),
                 include_unknown_session: Some(s.filters.include_unknown_session),
                 games_only: Some(s.filters.games_only),
+                collection_id: s
+                    .filters
+                    .collection_id
+                    .clone()
+                    .filter(|id| safe_profile_id(id)),
                 preference_tag: (!s.filters.preference_tag.is_empty())
                     .then(|| s.filters.preference_tag.clone()),
             }),
@@ -197,6 +204,10 @@ impl WireSettings {
             if let Some(value) = filters.include_unknown_categories {
                 s.filters.include_unknown_categories = value;
             }
+            s.filters.collection_id = filters
+                .collection_id
+                .clone()
+                .filter(|id| safe_profile_id(id));
             s.filters.session_minutes = filters.session_minutes.filter(|value| *value > 0);
             s.filters.min_players = filters.min_players.filter(|value| *value > 0);
             s.filters.preference_tag = filters
@@ -305,6 +316,8 @@ struct Backup {
     attributes: Option<BTreeMap<String, WireAttributes>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     journal: Option<Vec<crate::journal::JournalEvent>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    collections: Option<Vec<crate::collections::Collection>>,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -530,6 +543,18 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                 })
                 .collect(),
         ),
+        collections: Some(
+            state
+                .collections
+                .iter()
+                .filter(|item| safe_profile_id(&item.id) && valid_name(&item.name))
+                .cloned()
+                .map(|mut item| {
+                    item.game_ids.retain(|id| portable_id(id));
+                    item
+                })
+                .collect(),
+        ),
         ..Default::default()
     };
     let text = serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())?;
@@ -587,6 +612,7 @@ fn parse_backup(text: &str) -> Result<Backup> {
         && backup.profiles.is_none()
         && backup.attributes.is_none()
         && backup.journal.is_none()
+        && backup.collections.is_none()
     {
         return Err("Backup has no supported fields".into());
     }
@@ -855,6 +881,22 @@ fn candidate_state(
         }
         next.journal.truncate(1000);
     }
+    if let Some(collections) = &backup.collections {
+        let incoming: Vec<_> = collections
+            .iter()
+            .filter(|item| safe_profile_id(&item.id) && valid_name(&item.name))
+            .cloned()
+            .map(|mut item| {
+                item.game_ids.retain(|id| portable_id(id));
+                item
+            })
+            .collect();
+        if replace {
+            next.collections = incoming;
+        } else {
+            merge_unique(&mut next.collections, incoming, |item| item.id.clone());
+        }
+    }
     // Keep statuses and overrides linked to extant manual IDs. Completed is the
     // stronger status if an older backup contains both.
     let manual: HashSet<_> = next
@@ -909,7 +951,7 @@ pub(crate) fn render_backup(
     rsx! {
         section {class:"panel",
             h2 { {tr(lang,"Portable backup","Copia de seguridad portátil")} }
-            p {class:"muted", {tr(lang,"Portable v1/v2 JSON shares manual games, Steam game IDs (legacy name-only records are omitted), history, statuses, category overrides, profiles and supported selection settings. Local paths, account identifiers and credentials stay on this device. Other clients' collections and unsupported data are omitted; native Played/Favorite event variants remain in local state.","JSON portátil v1/v2 comparte juegos manuales, IDs de Steam, historial, estado, categorías, perfiles y reglas compatibles. Las rutas locales, cuentas y credenciales permanecen en este equipo. Las colecciones y datos no compatibles se omiten; algunos eventos nativos permanecen en el equipo.")} }
+            p {class:"muted", {tr(lang,"Portable v1/v2 JSON shares manual games, Steam game IDs (legacy name-only records are omitted), history, statuses, category overrides, profiles and supported selection settings. Local paths, account identifiers and credentials stay on this device. Collections and supported journal events are portable; machine-specific settings remain local.","JSON portátil v1/v2 comparte juegos manuales, IDs de Steam, historial, estado, categorías, perfiles y reglas compatibles. Las rutas locales, cuentas y credenciales permanecen en este equipo. Las colecciones y eventos compatibles son portátiles; los ajustes locales permanecen en el equipo.")} }
             textarea {rows:"5","aria-label":tr(lang,"Portable backup JSON or CSV","Copia JSON o CSV"),value:"{text}",oninput:move |event|{backup.text.set(event.value());backup.preview.set(None);}}
             div {class:"button-row",
                 button {class:"ghost",onclick:move |_|match export_backup(&capture_local_state(data,settings,spin)){
@@ -1006,6 +1048,8 @@ mod tests {
         );
         assert_eq!(state.journal[0].name, "Web Shooter");
         assert_eq!(state.active_profile_id.as_deref(), Some("profile-web"));
+        assert_eq!(state.collections[0].id, "collection-web");
+        assert_eq!(state.collections[0].game_ids, ["manual:web-alpha"]);
         let exported = export_backup(&state).unwrap();
         assert!(!exported.contains("synthetic-account"));
         assert!(!exported.contains(": null"));

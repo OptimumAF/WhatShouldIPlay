@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use std::collections::HashSet;
 
 mod categories;
+mod collections;
 mod contracts;
 mod couch;
 mod data;
@@ -134,6 +135,8 @@ struct DesktopLocalState {
     category_overrides: std::collections::BTreeMap<String, categories::GameAttributes>,
     #[serde(default)]
     journal: Vec<journal::JournalEvent>,
+    #[serde(default)]
+    collections: Vec<collections::Collection>,
     #[serde(default)]
     learning_reset_at: Option<String>,
     #[serde(default)]
@@ -285,6 +288,7 @@ struct DesktopDataState {
     profiles: profiles::ProfileState,
     category_overrides: Signal<std::collections::BTreeMap<String, categories::GameAttributes>>,
     journal: journal::JournalState,
+    collections: collections::CollectionState,
 }
 
 #[derive(Clone, Copy)]
@@ -423,6 +427,7 @@ fn App() -> Element {
         initial_state.journal.clone(),
         initial_state.learning_reset_at.clone(),
     );
+    let collection_state = collections::use_collection_state(initial_state.collections.clone());
     let data = DesktopDataState {
         ui_lang: use_signal(|| initial_settings.ui_lang),
         steamcharts_games: use_signal(Vec::<GameItem>::new),
@@ -455,6 +460,7 @@ fn App() -> Element {
         profiles: profile_state,
         category_overrides: use_signal(|| initial_state.category_overrides.clone()),
         journal: journal_state,
+        collections: collection_state,
     };
 
     let settings = DesktopSettingsState {
@@ -616,11 +622,16 @@ fn App() -> Element {
         }
     });
     let current_time = now();
+    let collection_items = (data.collections.items)();
     let overrides = (data.category_overrides)();
     let filter_pool: Vec<_> = full_pool
         .iter()
         .filter(|game| {
-            !journal::snoozed(overrides.get(&game.id), current_time)
+            collections::contains(
+                &collection_items,
+                current_filters.collection_id.as_deref(),
+                &game.id,
+            ) && !journal::snoozed(overrides.get(&game.id), current_time)
                 && current_filters.matches(
                     game,
                     catalog_by_id.get(game.id.as_str()).copied(),
@@ -652,7 +663,13 @@ fn App() -> Element {
     let browsed_catalog: Vec<_> = catalog
         .iter()
         .filter(|_| (layout.active_task)() == "library")
-        .filter(|game| browsing.matches(game, Some(game), overrides.get(&game.id)))
+        .filter(|game| {
+            collections::contains(
+                &collection_items,
+                browsing.collection_id.as_deref(),
+                &game.id,
+            ) && browsing.matches(game, Some(game), overrides.get(&game.id))
+        })
         .cloned()
         .collect();
     let library_unknown = catalog
@@ -770,12 +787,13 @@ fn App() -> Element {
 
             div { class: "workspace task-workspace",
                 if (layout.active_task)() == "library" {
-                    {filters::render_filters(lang, layout.library_filters, catalog.len()-browsed_catalog.len(), library_unknown,true)}
+                    {collections::render_tools(lang,data.collections,layout.library_filters,settings.filters)}
+                    {filters::render_filters(lang, layout.library_filters,&collection_items, catalog.len()-browsed_catalog.len(), library_unknown,true)}
                     button { class:"ghost", onclick:move |_| {
                         let mut destination=settings.filters;
                         destination.set((layout.library_filters)());
                     }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
-                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal)}
+                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal,data.collections)}
                 }
                 if (layout.active_task)() == "settings" {
                     {portable::render_backup(lang,backup,data,settings,spin,last_saved,storage_blocked)}
@@ -858,7 +876,7 @@ fn App() -> Element {
 
                 if (layout.active_task)() == "tonight" {
                     div { class: "content-stack",
-                    {filters::render_filters(lang, settings.filters, filter_excluded, filter_unknown,false)}
+                    {filters::render_filters(lang, settings.filters,&collection_items, filter_excluded, filter_unknown,false)}
                     if snoozed_count>0 { p {class:"muted",{format!("{} {}",snoozed_count,tr(lang,"games snoozed until their chosen time.","juegos pospuestos hasta la fecha elegida."))}} }
                     {render_wheel_panel(
                         lang,
@@ -929,6 +947,7 @@ fn capture_local_state(
         active_profile_id: (data.profiles.active)(),
         category_overrides: (data.category_overrides)(),
         journal: (data.journal.events)(),
+        collections: (data.collections.items)(),
         learning_reset_at: (data.journal.learning_reset_at)(),
         result_dismissed: (spin.result_dismissed)(),
     }
@@ -955,6 +974,7 @@ fn restore_local_state(
     data.profiles.active.set(value.active_profile_id);
     data.category_overrides.set(value.category_overrides);
     data.journal.events.set(value.journal);
+    data.collections.items.set(value.collections);
     data.journal.learning_reset_at.set(value.learning_reset_at);
     spin.result_dismissed.set(value.result_dismissed);
     spin.winner.set(

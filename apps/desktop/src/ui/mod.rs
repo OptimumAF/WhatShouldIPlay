@@ -312,6 +312,7 @@ pub(crate) fn render_library_catalog(
     mut overrides: Signal<std::collections::BTreeMap<String, crate::categories::GameAttributes>>,
     mut editing: Signal<Option<String>>,
     journal: crate::journal::JournalState,
+    collections: crate::collections::CollectionState,
 ) -> Element {
     let search = query().to_lowercase();
     let matching: Vec<_> = games
@@ -348,6 +349,7 @@ pub(crate) fn render_library_catalog(
                         }
                         div {
                             {game_status_actions(lang, &game.id,&game.name,journal,overrides,played,completed)}
+                            {crate::collections::render_membership(lang,collections,&game.id)}
                             {
                                 let id=game.id.clone();
                                 rsx!{button{class:"ghost",onclick:move |_|editing.set(Some(id.clone())),{tr(lang,"Edit categories","Editar categorías")}}}

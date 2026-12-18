@@ -12,7 +12,7 @@ node node_modules/@playwright/test/cli.js test --config playwright.quality.confi
 
 The screenshot suite covers 1440×900 and 390×844, English and Spanish, light/dark/high-contrast, onboarding, Tonight, Library, catalog details, Journal, each Settings subsection, cloud sync, result, empty library and success/loading/error trend requests. It tests focus on task navigation and inside the mobile Settings sheet, Escape and focus return, result dismissal and focus return, reduced motion, mobile primary action visibility, horizontal overflow and initial layout shift. It searches a fictional provider title, checks that artwork is not requested before explicit opt-in, intercepts a 404 after opt-in, and verifies that the placeholder keeps its reserved size. The long-title and artwork-failure fixtures are fictional. Reports go to `test-results/quality`; set `WSIP_QUALITY_OUTPUT_DIR` to a distinct directory to retain prior local-run evidence.
 
-Review the generated screenshots against the Game Room design before approving a baseline. Reviewers should check long titles, empty and error states, image placeholders, reserved artwork dimensions, typography, theme contrast and focus states. Initial review images are capture candidates.
+Review the generated screenshots against the Game Room design before approving a baseline. Check long titles, empty and error states, image placeholders, reserved artwork dimensions, typography, theme contrast and focus states.
 
 Once approved, generate the baseline under `tests/quality/baselines` on the pinned Chromium/runner platform:
 
@@ -20,7 +20,7 @@ Once approved, generate the baseline under `tests/quality/baselines` on the pinn
 WSIP_VISUAL_COMPARE=1 node node_modules/@playwright/test/cli.js test --config playwright.quality.config.ts --grep "visual" --update-snapshots
 ```
 
-Commit the reviewed baselines with an explanation of the intentional visual changes. CI will compare subsequent builds using the same runner family. Before the baseline exists, CI explicitly identifies capture-only screenshot review and still gates its runtime assertions. Never update baselines solely to silence a failing test.
+Commit the reviewed baselines with an explanation of the intentional visual changes. CI will compare subsequent builds using the same runner family. A missing reference fails CI. Local runs without WSIP_VISUAL_COMPARE record candidates for review. Never update baselines solely to silence a failing test.
 
 ## Browser performance
 
@@ -65,3 +65,11 @@ The native engine test `engine::tests::synthetic_large_pool_timings` at revision
 | 5,000 | 2,500 | 17.582 | 17.524 | 4.585 |
 
 The measured revision indexes category aliases and bounds native catalog pages. These single-machine debug timings describe engine computation. Native WebView layout, input latency and animation were outside this test.
+
+## Hosted Chromium reference · December 18, 2026
+
+The first 201 references under `tests/quality/baselines/chromium` come from [7b66cbf on Ubuntu 24.04](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50377211199). Compared with f45f74f, 110 files were byte-identical. The larger differences were the newly localized personal/provider tag wording and wrapping in advanced filters. Source details now use translated content types. The visible build stamp also changes between commits. The existing 0.5% pixel allowance applies per view.
+
+Review covered the two languages, three themes and both widths. The small screen places the pick button below the dial, keeps the two category controls within the viewport and shows result actions without a cover blocking the title. The wider layout aligns the text and pool with the recessed dial. The overlay, foreground close control, raised secondary actions and paper boundaries stay distinct. The high-contrast design uses visible outlines. Long names wrap in the compact catalog. The missing provider cover retains a monogram. Settings opens with content, and the Spanish filter labels wrap above the aligned inputs. Reviewed empty, failed and loading conditions separately. The controlled clock and seeded selection keep results repeatable. All game names in these captures are test inputs.
+
+Hosted Chromium 145.0.7632.6, Node 22.23.3, AMD EPYC 7763, four reported logical processors, 16.76 GB, 1440×900. At 100, 1,000 and 5,000 records the filter medians were 29, 30 and 38 ms. Wheel navigation took 24, 23 and 31 ms. Add to persisted took 146, 193 and 358 ms. The slowest task was 251 ms during the 5,000-title run. Bulk Add, persisting complete records and drawing from the entire pool still cost more than filtering 40 rendered rows. These are reference measurements. They do not predict performance on other machines.

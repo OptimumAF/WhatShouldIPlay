@@ -38,14 +38,9 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run controlled visual and performance journeys
-        run: |
-          if [ -d tests/quality/baselines ] && find tests/quality/baselines -type f -name '*.png' -print -quit | grep -q .; then
-            export WSIP_VISUAL_COMPARE=1
-            echo "Comparing with version-controlled visual baselines." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Visual baselines await design review. Capturing candidates and gating geometry/performance checks." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          node node_modules/@playwright/test/cli.js test --config playwright.quality.config.ts
+        env:
+          WSIP_VISUAL_COMPARE: "1"
+        run: node node_modules/@playwright/test/cli.js test --config playwright.quality.config.ts --update-snapshots=none
 
       - name: Upload reviewable screenshots and performance evidence
         if: always()

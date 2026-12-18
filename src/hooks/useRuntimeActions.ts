@@ -62,7 +62,7 @@ export const useRuntimeActions = ({
         return;
       }
 
-      if (!("Notification" in window)) {
+      if (!("Notification" in window) || !("serviceWorker" in navigator)) {
         setNotificationsEnabled(false);
         setNotificationStatus(t("notificationsUnsupportedStatus"));
         return;
@@ -74,7 +74,19 @@ export const useRuntimeActions = ({
         return;
       }
 
-      const permission = await Notification.requestPermission();
+      if (Notification.permission === "denied") {
+        setNotificationsEnabled(false);
+        setNotificationStatus(t("notificationsDeniedStatus"));
+        return;
+      }
+      let permission: NotificationPermission;
+      try {
+        permission = await Notification.requestPermission();
+      } catch {
+        setNotificationsEnabled(false);
+        setNotificationStatus(t("notificationsUnsupportedStatus"));
+        return;
+      }
       if (permission === "granted") {
         setNotificationsEnabled(true);
         setNotificationStatus(t("notificationsEnabledStatus"));

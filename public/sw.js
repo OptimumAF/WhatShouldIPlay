@@ -26,13 +26,20 @@ const isAppAsset = (url, destination) =>
   (url.pathname === `${SCOPE_PATH}manifest.webmanifest` && destination === "manifest");
 const SKIP_WAITING_MESSAGE = "SKIP_WAITING";
 const UPDATE_NOTIFICATION_PREFS_MESSAGE = "UPDATE_NOTIFICATION_PREFS";
+const SPIN_REMINDER_MESSAGE = "REQUEST_SPIN_REMINDER";
 const TOP_GAMES_UPDATED_MESSAGE = "TOP_GAMES_UPDATED";
 const GET_OFFLINE_STATUS_MESSAGE = "GET_OFFLINE_STATUS";
 const OFFLINE_STATUS_MESSAGE = "OFFLINE_STATUS";
 const NOTIFICATION_PREFS_KEY = new URL("__meta/notification-prefs", SCOPE_URL).href;
+const LAST_TREND_ALERT_KEY = new URL("__meta/last-trend-alert", SCOPE_URL).href;
+const LAST_REMINDER_KEY = new URL("__meta/last-reminder", SCOPE_URL).href;
+const TREND_QUIET_MS = 15 * 60 * 1000;
 const DEFAULT_NOTIFICATION_PREFS = {
   enabled: false,
   newTrends: false,
+  reminders: false,
+  reminderMinutes: 60,
+  locale: "en",
 };
 
 const notifyClients = async (message) => {
@@ -133,16 +140,24 @@ const networkFirst = async (request, cacheName) => {
   }
 };
 
+const normalizedNotificationPrefs = (prefs) => {
+  const minutes = Number(prefs?.reminderMinutes);
+  return {
+    enabled: prefs?.enabled === true,
+    newTrends: prefs?.newTrends === true,
+    reminders: prefs?.reminders === true,
+    reminderMinutes: Number.isFinite(minutes) ? Math.min(720, Math.max(15, minutes)) : 60,
+    locale: prefs?.locale === "es" ? "es" : "en",
+  };
+};
+
 const readNotificationPrefs = async () => {
   const cache = await caches.open(META_CACHE);
   const cached = await cache.match(NOTIFICATION_PREFS_KEY);
   if (!cached) return DEFAULT_NOTIFICATION_PREFS;
   try {
     const parsed = await cached.json();
-    return {
-      enabled: Boolean(parsed?.enabled),
-      newTrends: Boolean(parsed?.newTrends),
-    };
+    return normalizedNotificationPrefs(parsed);
   } catch {
     return DEFAULT_NOTIFICATION_PREFS;
   }
@@ -150,10 +165,7 @@ const readNotificationPrefs = async () => {
 
 const writeNotificationPrefs = async (prefs) => {
   const cache = await caches.open(META_CACHE);
-  const safePrefs = {
-    enabled: Boolean(prefs?.enabled),
-    newTrends: Boolean(prefs?.newTrends),
-  };
+  const safePrefs = normalizedNotificationPrefs(prefs);
   await cache.put(
     NOTIFICATION_PREFS_KEY,
     new Response(JSON.stringify(safePrefs), {
@@ -164,19 +176,57 @@ const writeNotificationPrefs = async (prefs) => {
   );
 };
 
+// Keep notification checks, preference writes and deduplication markers
+// serialized across concurrent feed fetches and requests from multiple tabs.
+let notificationQueue = Promise.resolve();
+const queueNotificationWork = (work) => {
+  const pending = notificationQueue.then(work, work);
+  notificationQueue = pending.catch(() => {});
+  return pending;
+};
+
+const notificationText = {
+  en: {
+    trendTitle: "New game trends available",
+    trendBody: "Top game rankings changed. Open the app to browse them.",
+    reminderTitle: "Choose your next game",
+    reminderBody: "Your game room is open. Spin when you are ready.",
+  },
+  es: {
+    trendTitle: "Nuevas tendencias de juegos",
+    trendBody: "Las clasificaciones cambiaron. Abre la aplicación para verlas.",
+    reminderTitle: "Elige tu próximo juego",
+    reminderBody: "Tu sala de juegos está abierta. Gira cuando quieras.",
+  },
+};
+
+const sendNotification = (kind) => queueNotificationWork(async () => {
+  const prefs = await readNotificationPrefs();
+  if (!prefs.enabled || !(kind === "trend" ? prefs.newTrends : prefs.reminders)) return;
+  if (!self.registration?.showNotification) return;
+  if ("Notification" in self && self.Notification.permission !== "granted") return;
+  const clients = await self.clients.matchAll({ type: "window" });
+  const appClients = clients.filter((client) => isAppNavigation(new URL(client.url)));
+  if (!appClients.length || appClients.some((client) => client.visibilityState === "visible")) return;
+
+  const cache = await caches.open(META_CACHE);
+  const key = kind === "trend" ? LAST_TREND_ALERT_KEY : LAST_REMINDER_KEY;
+  const lastResponse = await cache.match(key);
+  const last = lastResponse ? Number(await lastResponse.text()) : 0;
+  const now = Date.now();
+  const quietMs = kind === "trend" ? TREND_QUIET_MS : prefs.reminderMinutes * 60 * 1000;
+  if (Number.isFinite(last) && now - last < quietMs) return;
+  const content = notificationText[prefs.locale];
+  await self.registration.showNotification(kind === "trend" ? content.trendTitle : content.reminderTitle, {
+    body: kind === "trend" ? content.trendBody : content.reminderBody,
+    tag: `pickagame-${kind}`,
+  });
+  await cache.put(key, new Response(String(now)));
+});
+
 const notifyTopGamesUpdate = async () => {
   await notifyClients({ type: TOP_GAMES_UPDATED_MESSAGE });
-
-  const prefs = await readNotificationPrefs();
-  if (!prefs.enabled || !prefs.newTrends) return;
-  if (!self.registration?.showNotification) return;
-  if (!("Notification" in self) || self.Notification.permission !== "granted") return;
-
-  await self.registration.showNotification("New game trends available", {
-    body: "Top game rankings were refreshed. Spin again to use fresh data.",
-    tag: "pickagame-top-games-updated",
-    renotify: true,
-  });
+  await sendNotification("trend");
 };
 
 const SOURCES = ["steamcharts", "steamdb", "twitchmetrics", "itchio"];
@@ -319,7 +369,12 @@ self.addEventListener("message", (event) => {
   }
 
   if (event.data?.type === UPDATE_NOTIFICATION_PREFS_MESSAGE) {
-    event.waitUntil(writeNotificationPrefs(event.data.payload));
+    if (!event.source?.url || !isAppNavigation(new URL(event.source.url))) return;
+    event.waitUntil(queueNotificationWork(() => writeNotificationPrefs(event.data.payload)));
+  }
+  if (event.data?.type === SPIN_REMINDER_MESSAGE) {
+    if (!event.source?.url || !isAppNavigation(new URL(event.source.url)) || event.source.visibilityState === "visible") return;
+    event.waitUntil(sendNotification("reminder"));
   }
   if (event.data?.type === GET_OFFLINE_STATUS_MESSAGE && event.source) {
     event.waitUntil(offlineStatus().then((status) => event.source.postMessage({ type: OFFLINE_STATUS_MESSAGE, ...status })));

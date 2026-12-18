@@ -19,12 +19,16 @@ const createWorker = (options: {
   shellFiles?: string[];
   sharedStores?: Map<string, Map<string, Response>>;
   failedResource?: string;
+  notificationPermission?: string;
+  now?: () => number;
+  visibility?: () => "visible" | "hidden";
 } = {}) => {
   const listeners = new Map<string, (event: any) => void>();
   const stores = options.sharedStores ?? new Map<string, Map<string, Response>>();
   const deleted: string[] = [];
   const messages: Array<{ client: string; type: string }> = [];
   const network: string[] = [];
+  const notifications: Array<{ title: string; tag: string }> = [];
   let topGamesBody = JSON.stringify(firstFeed);
   let topGamesStatus = 200;
   const cacheStorage = {
@@ -46,12 +50,18 @@ const createWorker = (options: {
   };
   const worker = {
     location: { origin: "https://example.test" },
-    registration: { scope },
+    registration: {
+      scope,
+      showNotification: async (title: string, options: { tag: string }) => {
+        notifications.push({ title, tag: options.tag });
+      },
+    },
+    Notification: { permission: options.notificationPermission ?? "denied" },
     clients: {
       claim: async () => undefined,
       matchAll: async () => [
-        { url: scope, postMessage: (message: { type: string }) => messages.push({ client: "app", type: message.type }) },
-        { url: "https://example.test/other/", postMessage: (message: { type: string }) => messages.push({ client: "other", type: message.type }) },
+        { url: scope, visibilityState: options.visibility?.() ?? "hidden", postMessage: (message: { type: string }) => messages.push({ client: "app", type: message.type }) },
+        { url: "https://example.test/other/", visibilityState: "visible", postMessage: (message: { type: string }) => messages.push({ client: "other", type: message.type }) },
       ],
     },
     addEventListener: (type: string, listener: (event: any) => void) => listeners.set(type, listener),
@@ -67,6 +77,7 @@ const createWorker = (options: {
     Request,
     TextDecoder,
     AbortSignal,
+    Date: class extends Date { static now() { return options.now?.() ?? Date.now(); } },
     Response,
     fetch: async (request: { url: string }) => {
       network.push(request.url);
@@ -94,8 +105,16 @@ const createWorker = (options: {
     });
     return response ? await response : undefined;
   };
+  const dispatchMessage = async (data: object, sourceUrl = scope, visibilityState = "hidden") => {
+    let completion: Promise<unknown> | undefined;
+    listeners.get("message")!({
+      data, source: { url: sourceUrl, visibilityState },
+      waitUntil: (promise: Promise<unknown>) => { completion = promise; },
+    });
+    await completion;
+  };
   return {
-    stores, deleted, messages, network, install, activate, fetchRequest,
+    stores, deleted, messages, network, notifications, install, activate, fetchRequest, dispatchMessage,
     setTopGamesBody: (body: string, status = 200) => { topGamesBody = body; topGamesStatus = status; },
   };
 };
@@ -178,4 +197,46 @@ test("a complete shell installs before activation, and one previous shell surviv
   await rollback.install();
   await rollback.activate();
   assert.equal(await (await rollback.fetchRequest(scopePath, "navigate"))?.text(), "app asset first");
+});
+
+test("worker deduplicates reminder and trend notifications across tabs, respects permission, visibility, and disabling", async () => {
+  let now = Date.parse("2026-01-03T00:00:00.000Z");
+  let visibility: "visible" | "hidden" = "hidden";
+  const worker = createWorker({
+    notificationPermission: "granted",
+    now: () => now,
+    visibility: () => visibility,
+  });
+  const prefs = { enabled: true, newTrends: true, reminders: true, reminderMinutes: 15, locale: "es" };
+  const reminder = { type: "REQUEST_SPIN_REMINDER" };
+  await worker.dispatchMessage({ type: "UPDATE_NOTIFICATION_PREFS", payload: prefs });
+  await Promise.all([worker.dispatchMessage(reminder), worker.dispatchMessage(reminder)]);
+  assert.deepEqual(worker.notifications, [{ title: "Elige tu próximo juego", tag: "pickagame-reminder" }]);
+  now += 15 * 60 * 1000;
+  visibility = "visible";
+  await worker.dispatchMessage(reminder);
+  assert.equal(worker.notifications.length, 1);
+  visibility = "hidden";
+  await worker.dispatchMessage(reminder, "https://example.test/other/");
+  assert.equal(worker.notifications.length, 1);
+  await worker.dispatchMessage(reminder);
+  assert.equal(worker.notifications.length, 2);
+
+  const feedPath = `${scopePath}data/top-games.json`;
+  await worker.fetchRequest(feedPath);
+  worker.setTopGamesBody(JSON.stringify({ ...firstFeed, generatedAt: "2026-01-02T00:00:00.000Z" }));
+  await worker.fetchRequest(feedPath);
+  assert.equal(worker.notifications.length, 2, "timestamp-only refresh must be silent");
+  worker.setTopGamesBody(JSON.stringify(secondFeed));
+  await worker.fetchRequest(feedPath);
+  assert.equal(worker.notifications[2].tag, "pickagame-trend");
+  await worker.dispatchMessage({ type: "UPDATE_NOTIFICATION_PREFS", payload: { ...prefs, enabled: false } });
+  now += 15 * 60 * 1000;
+  await worker.dispatchMessage(reminder);
+  assert.equal(worker.notifications.length, 3);
+
+  const denied = createWorker({ notificationPermission: "denied", now: () => now });
+  await denied.dispatchMessage({ type: "UPDATE_NOTIFICATION_PREFS", payload: prefs });
+  await denied.dispatchMessage(reminder);
+  assert.deepEqual(denied.notifications, []);
 });

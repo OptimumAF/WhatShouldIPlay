@@ -229,6 +229,8 @@ export const useAppController = () => {
     trendNotifications,
     reminderNotifications,
     reminderIntervalMinutes,
+    setNotificationsEnabled,
+    setNotificationStatus,
     setFreshTrendsNotice,
     setInstallPrompt,
     setSwUpdateReady,

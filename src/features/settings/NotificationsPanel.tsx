@@ -1,6 +1,7 @@
 import { BellRing } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HelpTip } from "../../components/HelpTip";
+import { runtimeCopy } from "../../lib/runtimeCopy";
 
 interface NotificationsPanelProps {
   notificationsEnabled: boolean;
@@ -25,7 +26,8 @@ export function NotificationsPanel({
   onReminderNotificationsChange,
   onReminderIntervalChange,
 }: NotificationsPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const copy = runtimeCopy(i18n.language);
 
   return (
     <section className="panel" aria-labelledby="notification-heading">
@@ -34,9 +36,9 @@ export function NotificationsPanel({
           <BellRing className="ui-icon" aria-hidden="true" />
           {t("notificationsTitle")}
         </span>
-        <HelpTip text={t("helpTips.notifications")} />
+        <HelpTip text={copy.notificationDescription} />
       </h2>
-      <p className="muted">{t("notificationsDescription")}</p>
+      <p className="muted">{copy.notificationDescription}</p>
       <div className="odds-controls">
         <label className="inline-check">
           <input type="checkbox" checked={notificationsEnabled} onChange={(event) => onNotificationsEnabledChange(event.target.checked)} />
@@ -51,7 +53,7 @@ export function NotificationsPanel({
             onChange={(event) => onTrendNotificationsChange(event.target.checked)}
           />
           <span>{t("newTrendsAlerts")}</span>
-          <HelpTip text={t("helpTips.trendAlerts")} />
+          <HelpTip text={copy.trendDescription} />
         </label>
         <label className="inline-check">
           <input
@@ -61,7 +63,7 @@ export function NotificationsPanel({
             onChange={(event) => onReminderNotificationsChange(event.target.checked)}
           />
           <span>{t("spinReminders")}</span>
-          <HelpTip text={t("helpTips.spinReminders")} />
+          <HelpTip text={copy.reminderDescription} />
         </label>
         <label className="cooldown-control">
           <span>{t("reminderInterval")}</span>

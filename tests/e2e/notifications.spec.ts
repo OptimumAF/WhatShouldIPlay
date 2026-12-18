@@ -1,0 +1,44 @@
+import { expect, test } from "@playwright/test";
+
+test("notification permission is explicit, denial is recoverable, and revocation disables alerts", async ({ page }) => {
+  await page.addInitScript(() => {
+    const testState = {
+      permission: "default" as NotificationPermission,
+      next: "denied" as NotificationPermission,
+      prompts: 0,
+    };
+    Object.assign(window, { testNotificationState: testState });
+    Object.defineProperty(Notification, "permission", { configurable: true, get: () => testState.permission });
+    Notification.requestPermission = async () => {
+      testState.prompts++;
+      testState.permission = testState.next;
+      return testState.permission;
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.locator(".settings-section-switcher").getByRole("tab", { name: "Advanced" }).click();
+  await page.getByRole("button", { name: "Show Advanced Options" }).click();
+  const enabled = page.getByRole("checkbox", { name: /^Notifications enabled/ });
+  await expect(enabled).not.toBeChecked();
+  expect(await page.evaluate(() => (window as any).testNotificationState.prompts)).toBe(0);
+  await enabled.click();
+  await expect(page.getByText("Notification permission was denied.")).toBeVisible();
+  await expect(enabled).not.toBeChecked();
+  expect(await page.evaluate(() => (window as any).testNotificationState.prompts)).toBe(1);
+
+  await page.evaluate(() => {
+    (window as any).testNotificationState.permission = "default";
+    (window as any).testNotificationState.next = "granted";
+  });
+  await enabled.click();
+  await expect(enabled).toBeChecked();
+  await expect(page.getByRole("paragraph").filter({ hasText: "Closing the app stops reminders" })).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).testNotificationState.permission = "denied";
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(enabled).not.toBeChecked();
+  await expect(page.getByText("Notification permission was denied.")).toBeVisible();
+});

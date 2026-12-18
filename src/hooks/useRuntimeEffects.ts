@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
+import i18n from "i18next";
 import type { BeforeInstallPromptEvent } from "../lib/appConfig";
+import { SW_SPIN_REMINDER_MESSAGE } from "../lib/pwa";
 
 type ToastTone = "info" | "success" | "error";
 
@@ -12,6 +14,8 @@ interface UseRuntimeEffectsInput {
   trendNotifications: boolean;
   reminderNotifications: boolean;
   reminderIntervalMinutes: number;
+  setNotificationsEnabled: (value: boolean) => void;
+  setNotificationStatus: (value: string) => void;
   setFreshTrendsNotice: (value: boolean) => void;
   setInstallPrompt: (value: BeforeInstallPromptEvent | null) => void;
   setSwUpdateReady: (value: boolean) => void;
@@ -31,6 +35,8 @@ export const useRuntimeEffects = ({
   trendNotifications,
   reminderNotifications,
   reminderIntervalMinutes,
+  setNotificationsEnabled,
+  setNotificationStatus,
   setFreshTrendsNotice,
   setInstallPrompt,
   setSwUpdateReady,
@@ -54,24 +60,63 @@ export const useRuntimeEffects = ({
   }, [pushToast, t, topGamesError, topGamesIsError]);
 
   useEffect(() => {
+    if (!notificationsEnabled) return;
+    let cancelled = false;
+    let permissionState: PermissionStatus | undefined;
+    const reconcilePermission = () => {
+      const supportsNotifications = "Notification" in window && "serviceWorker" in navigator;
+      if (!supportsNotifications || Notification.permission !== "granted") {
+        setNotificationsEnabled(false);
+        setNotificationStatus(t(supportsNotifications ? "notificationsDeniedStatus" : "notificationsUnsupportedStatus"));
+      }
+    };
+    reconcilePermission();
+    window.addEventListener("focus", reconcilePermission);
+    document.addEventListener("visibilitychange", reconcilePermission);
+    if (navigator.permissions) {
+      void navigator.permissions.query({ name: "notifications" }).then((status) => {
+        if (cancelled) return;
+        permissionState = status;
+        status.addEventListener("change", reconcilePermission);
+      }).catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", reconcilePermission);
+      document.removeEventListener("visibilitychange", reconcilePermission);
+      permissionState?.removeEventListener("change", reconcilePermission);
+    };
+  }, [notificationsEnabled, setNotificationsEnabled, setNotificationStatus, t]);
+
+  useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
+    let cancelled = false;
 
     const postPrefs = async () => {
       const payload = {
-        enabled: notificationsEnabled,
+        enabled: notificationsEnabled && "Notification" in window && Notification.permission === "granted",
         newTrends: trendNotifications,
+        reminders: reminderNotifications,
+        reminderMinutes: reminderIntervalMinutes,
+        locale: i18n.language?.startsWith("es") ? "es" : "en",
       };
       try {
         const registration = await navigator.serviceWorker.ready;
-        registration.active?.postMessage({ type: notificationPrefsMessageType, payload });
-        navigator.serviceWorker.controller?.postMessage({ type: notificationPrefsMessageType, payload });
+        if (cancelled) return;
+        (navigator.serviceWorker.controller ?? registration.active)?.postMessage({ type: notificationPrefsMessageType, payload });
       } catch {
         // Best effort only.
       }
     };
 
     void postPrefs();
-  }, [notificationPrefsMessageType, notificationsEnabled, trendNotifications]);
+    const onControllerChange = () => { void postPrefs(); };
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+    return () => {
+      cancelled = true;
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+    };
+  }, [notificationPrefsMessageType, notificationsEnabled, trendNotifications, reminderNotifications, reminderIntervalMinutes, t]);
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
@@ -89,21 +134,11 @@ export const useRuntimeEffects = ({
 
   useEffect(() => {
     if (!notificationsEnabled || !reminderNotifications) return;
-    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    if (!("Notification" in window) || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
 
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") return;
-
-      navigator.serviceWorker.ready
-        .then((registration) => {
-          registration.showNotification(t("messages.reminderTitle"), {
-            body: t("messages.reminderBody"),
-            tag: "pickagame-reminder",
-          });
-        })
-        .catch(() => {
-          // Ignore transient notification failures.
-        });
+      if (document.visibilityState === "visible" || Notification.permission !== "granted") return;
+      navigator.serviceWorker.controller?.postMessage({ type: SW_SPIN_REMINDER_MESSAGE });
     }, Math.max(15, reminderIntervalMinutes) * 60 * 1000);
 
     return () => {

@@ -156,6 +156,7 @@ export const LocalWorkspacePanel = ({
         <p role="status">{status === "saved" ? l("Saved on this device.", "Guardado en este dispositivo.") : status === "saving" ? l("Saving changes…", "Guardando cambios…") :
           status === "conflict" ? l("Another tab saved a newer workspace. This tab has unsaved changes.", "Otra pestaña guardó una versión más reciente. Esta pestaña tiene cambios sin guardar.") :
           status === "recovery" ? l("Stored data is damaged. Recovered data is shown where available.", "Los datos guardados están dañados. Se muestran los datos recuperados disponibles.") : l("Changes are unsaved. Browser storage is unavailable or full.", "Cambios sin guardar. El almacenamiento del navegador no está disponible o está lleno.")}</p>
+        {!navigator.locks && <p className="muted">{l("This browser lacks cross-tab storage locks. Edit in one tab. Revision checks still detect changes to saved data.", "Este navegador no admite bloqueos de almacenamiento entre pestañas. Edita en una sola pestaña. Se siguen comprobando los cambios guardados.")}</p>}
         {status === "conflict" && <div className="button-row">
           <button type="button" onClick={persistence.reload}>{l("Load saved workspace", "Cargar espacio guardado")}</button>
           <button type="button" onClick={() => { if (window.confirm(l("Replace the other tab's saved workspace with these local changes?", "¿Reemplazar el espacio guardado de la otra pestaña con estos cambios locales?"))) persistence.keepLocal(); }}>{l("Keep this workspace", "Conservar este espacio")}</button>
@@ -189,6 +190,13 @@ export const LocalWorkspacePanel = ({
             <button type="button" onClick={() => setIncoming(null)}>{l("Cancel import", "Cancelar importación")}</button>
           </div>
         </div>}
+        <p>{l("The last 50 picks, 1,000 journal events, five restore points and one previous saved workspace are retained. Export a backup before clearing.", "Se conservan las últimas 50 elecciones, 1000 eventos del diario, cinco puntos de restauración y un espacio anterior. Exporta una copia antes de borrar.")}</p>
+        <details><summary>{l("Clear local workspace", "Borrar espacio local")}</summary>
+          <p>{l("Remove this app's library, journal, settings, profiles, and local recovery copies from this browser. Offline shell and public feed caches are kept.", "Elimina la biblioteca, diario, ajustes, perfiles y copias de recuperación de esta aplicación en este navegador. Se conservan los archivos sin conexión y las tendencias públicas.")}</p>
+          <button type="button" className="ghost" disabled={status === "saving" || status === "conflict"} onClick={() => {
+            if (window.confirm(l("Permanently clear this local workspace and its recovery copies?", "¿Borrar permanentemente este espacio local y sus copias de recuperación?"))) void persistence.clear();
+          }}>{l("Clear local data", "Borrar datos locales")}</button>
+        </details>
         {restorePoints.length > 0 && <details><summary>{l("Restore points", "Puntos de restauración")} ({numberLabel(restorePoints.length)})</summary>
           {restorePoints.map((point) => <div key={point.id} className="button-row">
             <span>{point.reason} · {dateLabel(point.createdAt)}</span>

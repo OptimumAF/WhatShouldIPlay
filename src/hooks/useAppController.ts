@@ -54,7 +54,7 @@ export const useAppController = () => {
   const { t } = useTranslation();
   const sourceLabelList = useCallback((sources: SourceId[]) =>
     formatList(sources.map(source => t(`sourceNames.${source}`))), [t]);
-  const { initialHistory, settings, library, exclusions, notifications, cloud, runtime, layout } = useAppState();
+  const { workspaceStartup, initialHistory, settings, library, exclusions, notifications, cloud, runtime, layout } = useAppState();
   const {
     enabledSources, setEnabledSources, sourceWeights, setSourceWeights, weightedMode, setWeightedMode,
     learningResetAt, setLearningResetAt, adaptiveRecommendations, setAdaptiveRecommendations, cooldownSpins, setCooldownSpins, spinSpeedProfile,
@@ -177,6 +177,7 @@ export const useAppController = () => {
   });
 
   const persistence = usePersistenceBridge({
+    workspaceStartup,
     attributes, collections, journal, learningResetAt,
     enabledSources,
     sourceWeights,

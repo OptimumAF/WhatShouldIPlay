@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultFilters, fallbackSettings } from "../../src/lib/appConfig";
 import { parseManualCsv, parsePortableBackup, mergePortableBackups, MAX_BACKUP_BYTES } from "../../src/lib/portableSnapshot";
-import { commitWorkspace, createWorkspaceReader, loadWorkspace, readWorkspaceValue, WorkspaceConflict } from "../../src/lib/workspacePersistence";
+import { clearWorkspace, commitWorkspace, createWorkspaceReader, loadWorkspace, readWorkspaceValue, scrubLegacyCredentials, WorkspaceConflict } from "../../src/lib/workspacePersistence";
 import * as keys from "../../src/lib/storageKeys";
 
 const canary = "synthetic-secret";
@@ -30,6 +30,7 @@ class MemoryStorage {
   failKey: string | undefined;
   readonly reads = new Map<string, number>();
   getItem(key: string) { this.reads.set(key, (this.reads.get(key) ?? 0) + 1); return this.data.get(key) ?? null; }
+  removeItem(key: string) { this.data.delete(key); }
   setItem(key: string, value: string) {
     if (key === this.failKey) throw new Error("quota");
     this.data.set(key, value);
@@ -107,5 +108,30 @@ test("workspace hydration captures one canonical revision even for several field
   assert.equal(storage.reads.get(keys.WORKSPACE_STORAGE_KEY), 1);
   commitWorkspace(storage, first, "second", { ...values(), [keys.MANUAL_GAMES_STORAGE_KEY]: ["B"] });
   assert.deepEqual(read(keys.MANUAL_GAMES_STORAGE_KEY, []), ["A"]);
+  assert.throws(() => commitWorkspace(storage, read.startup.raw, "stale-hydration", values()), WorkspaceConflict);
   assert.deepEqual(createWorkspaceReader(storage)(keys.MANUAL_GAMES_STORAGE_KEY, []), ["B"]);
+});
+
+
+test("legacy corruption remains archived during explicit recovery and scoped clear preserves unrelated data", () => {
+  const storage = new MemoryStorage();
+  storage.setItem(keys.MANUAL_GAMES_STORAGE_KEY, '["Legacy title"]');
+  storage.setItem(keys.HISTORY_STORAGE_KEY, "{partially written");
+  storage.setItem(keys.STEAM_IMPORT_STORAGE_KEY, JSON.stringify({ steamApiKey: canary, steamId: "42", steamImportGames: [] }));
+  storage.setItem("another-app", "keep this value");
+  scrubLegacyCredentials(storage);
+  assert.equal(JSON.parse(storage.getItem(keys.STEAM_IMPORT_STORAGE_KEY)!).steamApiKey, undefined);
+  assert.equal(JSON.parse(storage.getItem(keys.STEAM_IMPORT_STORAGE_KEY)!).steamId, "42");
+  const reader = createWorkspaceReader(storage);
+  assert.equal(reader.startup.status, "recovery");
+  assert.deepEqual(reader(keys.MANUAL_GAMES_STORAGE_KEY, []), ["Legacy title"]);
+  const repaired = commitWorkspace(storage, reader.startup.raw, "repair", values(), true);
+  const damaged = storage.getItem(keys.WORKSPACE_DAMAGED_KEY)!;
+  assert.match(damaged, /partially written/);
+  assert.match(damaged, /Legacy title/);
+  assert.equal(damaged.includes(canary), false);
+  assert.throws(() => clearWorkspace(storage, null), WorkspaceConflict);
+  assert.equal(storage.getItem(keys.WORKSPACE_STORAGE_KEY), repaired);
+  clearWorkspace(storage, repaired);
+  assert.deepEqual([...storage.data.entries()], [["another-app", "keep this value"]]);
 });

@@ -6,10 +6,11 @@ import {
   MANUAL_GAMES_STORAGE_KEY, MANUAL_RECORDS_STORAGE_KEY, NOTIFICATION_STORAGE_KEY, SETTINGS_STORAGE_KEY,
   STEAM_IMPORT_STORAGE_KEY, THEME_STORAGE_KEY, WORKSPACE_STORAGE_KEY,
 } from "../lib/storageKeys";
-import { commitWorkspace, loadWorkspace, legacyWorkspaceHasCorruption, workspaceValuesEqual, WorkspaceConflict, type PersistenceStatus } from "../lib/workspacePersistence";
+import { clearWorkspace, commitWorkspace, createWorkspaceReader, loadWorkspace, scrubLegacyCredentials, unavailableWorkspaceStartup, workspaceValuesEqual, WORKSPACE_COMMITTED_EVENT, WorkspaceConflict, type PersistenceStatus, type WorkspaceStartup } from "../lib/workspacePersistence";
 import { MAX_JOURNAL_EVENTS } from "../lib/portableSnapshot";
 
 interface AppPersistenceInput {
+  workspaceStartup?: WorkspaceStartup;
   settings: unknown;
   spinHistory: unknown[];
   manualGames: string[];
@@ -34,19 +35,16 @@ export interface WorkspacePersistence {
   reload: () => void;
   keepLocal: () => void;
   beginTransaction: (rollback: () => void) => boolean;
+  clear: () => Promise<void>;
 }
 
 const inspectStartup = () => {
-  try {
-    const { raw, corrupted } = loadWorkspace(localStorage);
-    return { raw, hasCurrent: raw !== null && !corrupted, status: corrupted || (raw === null && legacyWorkspaceHasCorruption(localStorage)) ? "recovery" as const : "saved" as const };
-  } catch {
-    return { raw: null, hasCurrent: false, status: "error" as const };
-  }
+  try { return createWorkspaceReader(localStorage).startup; }
+  catch { return unavailableWorkspaceStartup; }
 };
 
 export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersistence => {
-  const [startup] = useState(inspectStartup);
+  const [startup] = useState(() => input.workspaceStartup ?? inspectStartup());
   const expected = useRef(startup.raw);
   const [status, setStatus] = useState<PersistenceStatus>(startup.status);
   const statusRef = useRef(status);
@@ -54,6 +52,7 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
   const desired = useRef("");
   const inFlight = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
+  const clearing = useRef(false);
   const startupHydrated = useRef(false);
   const rollback = useRef<(() => void) | null>(null);
   const allowRecovery = useRef(false);
@@ -84,6 +83,7 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
 
   const flush = useCallback((): Promise<void> => {
     if (inFlight.current) return inFlight.current;
+    if (clearing.current) return Promise.resolve();
     if (statusRef.current === "conflict" || statusRef.current === "recovery" || statusRef.current === "error") return Promise.resolve();
     if (desired.current === lastSaved.current) {
       rollback.current = null;
@@ -114,6 +114,7 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
         }
         allowRecovery.current = false;
         lastSaved.current = candidate;
+        window.dispatchEvent(new Event(WORKSPACE_COMMITTED_EVENT));
         rollback.current = null;
         updateStatus("saved");
       } catch (error) {
@@ -142,16 +143,22 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
   useLayoutEffect(() => {
     if (!startupHydrated.current) {
       startupHydrated.current = true;
+      try { scrubLegacyCredentials(localStorage); } catch { updateStatus("error"); }
       // Hydrated v2 workspaces remain accepted until the user changes
       // something. Mounting a second tab does not create another revision.
-      if (startup.hasCurrent) lastSaved.current = values;
+      if (startup.hasCurrent) {
+        lastSaved.current = values;
+        try {
+          if (localStorage.getItem(WORKSPACE_STORAGE_KEY) !== startup.raw) updateStatus("conflict");
+        } catch { updateStatus("error"); }
+      }
     }
     void flush();
-  }, [values, retryVersion, startup.hasCurrent, flush]);
+  }, [values, retryVersion, startup, flush, updateStatus]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== WORKSPACE_STORAGE_KEY || event.newValue === expected.current) return;
+      if ((event.key !== WORKSPACE_STORAGE_KEY && event.key !== null) || (event.key === WORKSPACE_STORAGE_KEY && event.newValue === expected.current)) return;
       try {
         const latest = loadWorkspace(localStorage);
         if (latest.current && workspaceValuesEqual(latest.current.values, JSON.parse(desired.current))) {
@@ -169,12 +176,13 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
     // synchronous storage is the last opportunity to commit a pending edit.
     // Re-check the expected envelope so a stale tab never replaces a newer edit.
     const onPageHide = () => {
-      if (statusRef.current !== "saving" || lastSaved.current === desired.current) return;
+      if (clearing.current || statusRef.current !== "saving" || lastSaved.current === desired.current) return;
       const candidate = desired.current;
       try {
         expected.current = commitWorkspace(localStorage, expected.current, crypto.randomUUID(),
           JSON.parse(candidate), allowRecovery.current);
         lastSaved.current = candidate;
+        window.dispatchEvent(new Event(WORKSPACE_COMMITTED_EVENT));
         rollback.current = null;
         allowRecovery.current = false;
         updateStatus("saved");
@@ -216,5 +224,20 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
     rollback.current = undo;
     return true;
   }, []);
-  return { status, retry, keepLocal, reload, beginTransaction };
+  const clear = useCallback(async () => {
+    if (clearing.current) return;
+    clearing.current = true;
+    try {
+      while (inFlight.current) await inFlight.current;
+      const remove = () => clearWorkspace(localStorage, expected.current);
+      if (navigator.locks) await navigator.locks.request(WORKSPACE_STORAGE_KEY, remove);
+      else remove();
+      window.dispatchEvent(new Event(WORKSPACE_COMMITTED_EVENT));
+      window.location.reload();
+    } catch (error) {
+      clearing.current = false;
+      updateStatus(error instanceof WorkspaceConflict ? "conflict" : "error");
+    }
+  }, [updateStatus]);
+  return { status, retry, keepLocal, reload, beginTransaction, clear };
 };

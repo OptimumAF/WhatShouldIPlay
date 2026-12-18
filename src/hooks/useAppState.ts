@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { attributesSchema, collectionsSchema, journalSchema, spinHistorySchema, type Collection, type JournalEvent, type CloudSyncSnapshot } from "../lib/appSchemas";
 import type { SelectionAttributeMap } from "../lib/selection";
-import { createWorkspaceReader } from "../lib/workspacePersistence";
+import { createWorkspaceReader, unavailableWorkspaceStartup } from "../lib/workspacePersistence";
 import {
   sanitizeAccountProfiles,
   sanitizeCloudRestorePoints,
@@ -56,7 +56,8 @@ import type { GameEntry } from "../types";
 export const useAppState = () => {
   const [hydrated] = useState(() => {
     let read = <T,>(_key: string, fallback: T): T => fallback;
-    try { read = createWorkspaceReader(localStorage); } catch { /* unavailable storage starts in memory */ }
+    let workspaceStartup = unavailableWorkspaceStartup;
+    try { const reader = createWorkspaceReader(localStorage); read = reader; workspaceStartup = reader.startup; } catch { /* unavailable storage starts in memory */ }
     const initialSettings = sanitizeSettings(read<StoredSettings | null>(SETTINGS_STORAGE_KEY, null));
     const initialManualGames = normalizeGames(read<unknown[]>(MANUAL_GAMES_STORAGE_KEY, []).filter((value): value is string => typeof value === "string"));
     const manual = sanitizeManualRecords(read<unknown>(MANUAL_RECORDS_STORAGE_KEY, null), initialManualGames);
@@ -75,7 +76,7 @@ export const useAppState = () => {
     const normalizedInitialActiveProfileId = initialAccountProfiles.some((profile) => profile.id === requestedProfileId)
       ? requestedProfileId : initialAccountProfiles[0]?.id ?? "";
     return {
-      manual, initialSettings, initialHistory, initialSteamImport, initialExclusions, initialNotifications,
+      workspaceStartup, manual, initialSettings, initialHistory, initialSteamImport, initialExclusions, initialNotifications,
       initialCloudSync, initialAccountProfiles, normalizedInitialActiveProfileId,
       initialCloudRestorePoints: sanitizeCloudRestorePoints(read<CloudRestorePoint[] | null>(CLOUD_SYNC_RESTORE_POINTS_STORAGE_KEY, null)),
       initialCloudSyncReference: read<string | null>(CLOUD_SYNC_REFERENCE_STORAGE_KEY, null) ?? "",
@@ -152,6 +153,7 @@ export const useAppState = () => {
   const [onboardingStep, setOnboardingStep] = useState(0);
 
   return {
+    workspaceStartup: hydrated.workspaceStartup,
     initialHistory,
     settings: {
       enabledSources,

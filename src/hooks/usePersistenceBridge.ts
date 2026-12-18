@@ -20,6 +20,7 @@ import type { ManualGameRecord } from "../lib/manualIdentity";
 import { useAppPersistence } from "./useAppPersistence";
 
 interface UsePersistenceBridgeInput {
+  workspaceStartup?: import("../lib/workspacePersistence").WorkspaceStartup;
   enabledSources: EnabledSources;
   sourceWeights: SourceWeights;
   weightedMode: boolean;
@@ -58,6 +59,7 @@ interface UsePersistenceBridgeInput {
 }
 
 export const usePersistenceBridge = ({
+  workspaceStartup,
   enabledSources,
   sourceWeights,
   weightedMode,
@@ -153,6 +155,7 @@ export const usePersistenceBridge = ({
   );
 
   return useAppPersistence({
+    workspaceStartup,
     settings: persistedSettings,
     spinHistory,
     manualGames,

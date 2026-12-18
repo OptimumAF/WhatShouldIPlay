@@ -62,11 +62,12 @@ pub(crate) fn availability(
 pub(crate) fn status_for(
     game: &WeightedPoolGame,
     attrs: &BTreeMap<String, GameAttributes>,
+    canonical: &BTreeMap<String, GameAttributes>,
     played: &HashSet<String>,
     completed: &HashSet<String>,
 ) -> String {
     let id = crate::identity::canonical_identity(&game.id, attrs);
-    let attr = attrs.get(&game.id);
+    let attr = canonical.get(&id);
     if completed.contains(&id) {
         "completed".into()
     } else if played.contains(&id) {
@@ -94,6 +95,7 @@ pub(crate) fn catalog_matches<'a>(
     let completed: HashSet<_> = crate::identity::canonical_ids(completed, attrs)
         .into_iter()
         .collect();
+    let canonical = crate::identity::canonical_attributes(attrs);
     let mut rows: Vec<_> = games
         .iter()
         .filter(|game| {
@@ -118,10 +120,14 @@ pub(crate) fn catalog_matches<'a>(
             {
                 return false;
             }
-            if browse.status == "favorite" && attr.and_then(|value| value.favorite) != Some(true)
+            if browse.status == "favorite"
+                && canonical
+                    .get(&crate::identity::canonical_identity(&game.id, attrs))
+                    .and_then(|value| value.favorite)
+                    != Some(true)
                 || browse.status != "favorite"
                     && browse.status != "any"
-                    && status_for(game, attrs, &played, &completed) != browse.status
+                    && status_for(game, attrs, &canonical, &played, &completed) != browse.status
             {
                 return false;
             }
@@ -163,7 +169,7 @@ pub(crate) fn catalog_matches<'a>(
     rows.sort_by_cached_key(|game| {
         let title = game.display_name.to_lowercase();
         let primary = match browse.sort.as_str() {
-            "status" => status_for(game, attrs, &played, &completed),
+            "status" => status_for(game, attrs, &canonical, &played, &completed),
             "source" => game.sources.join(" ").to_lowercase(),
             _ => title.clone(),
         };
@@ -230,10 +236,50 @@ struct PreviewRow {
     duplicate: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
+enum PreviewError {
+    InputTooLarge,
+    InvalidQuotes,
+    InvalidCsvRow(usize),
+    MissingNameColumn,
+    InvalidTitle(usize),
+    TooManyRows,
+}
+impl PreviewError {
+    fn label(&self, lang: UiLang) -> String {
+        match self {
+            Self::InputTooLarge => {
+                tr(lang, "Input exceeds 10 MiB", "La entrada supera 10 MiB").into()
+            }
+            Self::InvalidQuotes => {
+                tr(lang, "CSV quotes are malformed", "Comillas CSV incorrectas").into()
+            }
+            Self::InvalidCsvRow(row) => format!(
+                "{} {row}",
+                tr(lang, "Malformed CSV row", "Fila CSV incorrecta")
+            ),
+            Self::MissingNameColumn => tr(
+                lang,
+                "CSV needs a name column",
+                "El CSV necesita una columna name",
+            )
+            .into(),
+            Self::InvalidTitle(row) => format!(
+                "{} {row}",
+                tr(
+                    lang,
+                    "Invalid or empty game name in row",
+                    "Nombre de juego vacío o incorrecto en la fila"
+                )
+            ),
+            Self::TooManyRows => tr(lang, "Too many rows", "Demasiadas filas").into(),
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
 struct ManualPreview {
     input: String,
     rows: Vec<PreviewRow>,
-    errors: Vec<String>,
+    errors: Vec<PreviewError>,
     csv: bool,
 }
 
@@ -376,6 +422,14 @@ fn undo(mut controls: ManualControls, mut data: DesktopDataState, lang: UiLang) 
     };
     let p = controls.persistence;
     if (p.blocked)() {
+        controls.message.set(
+            tr(
+                lang,
+                "Workspace needs writable storage before Undo.",
+                "El espacio necesita almacenamiento disponible para deshacer.",
+            )
+            .into(),
+        );
         return;
     }
     let before = crate::capture_local_state(data, p.settings, p.spin);
@@ -433,14 +487,12 @@ fn remove_manual(value: &mut DesktopLocalState, ids: &[String]) {
     }
 }
 fn apply_status(value: &mut DesktopLocalState, selected: &[(String, String)], status: &str) {
-    let mut ids = crate::identity::canonical_ids(
-        &selected
-            .iter()
-            .map(|(id, _)| id.clone())
-            .collect::<Vec<_>>(),
-        &value.category_overrides,
-    );
-    ids.sort();
+    let mut names = BTreeMap::new();
+    for (raw, name) in selected {
+        let id = crate::identity::canonical_identity(raw, &value.category_overrides);
+        names.entry(id).or_insert_with(|| name.clone());
+    }
+    let ids: Vec<_> = names.keys().cloned().collect();
     let id_set: HashSet<_> = ids.iter().cloned().collect();
     let played: HashSet<_> =
         crate::identity::canonical_ids(&value.played_ids, &value.category_overrides)
@@ -469,6 +521,7 @@ fn apply_status(value: &mut DesktopLocalState, selected: &[(String, String)], st
             }
         }
     }
+    let mut new_events = Vec::new();
     for id in &ids {
         let previous = if completed.contains(id) {
             "completed"
@@ -483,32 +536,26 @@ fn apply_status(value: &mut DesktopLocalState, selected: &[(String, String)], st
             _ => {}
         }
         if previous != status && matches!(status, "played" | "completed") {
-            let name = selected
-                .iter()
-                .find(|(raw, _)| {
-                    crate::identity::canonical_identity(raw, &value.category_overrides) == *id
-                })
-                .map(|(_, name)| name.clone())
-                .unwrap_or_default();
-            value.journal.insert(
-                0,
-                crate::journal::JournalEvent {
-                    id: format!("event:{:032x}", rand::rng().random::<u128>()),
-                    game_id: id.clone(),
-                    name,
-                    kind: if status == "played" {
-                        crate::journal::JournalKind::Played
-                    } else {
-                        crate::journal::JournalKind::Completed
-                    },
-                    at: crate::current_timestamp(),
-                    reason: None,
-                    enjoyed: None,
+            let name = names.get(id).cloned().unwrap_or_default();
+            new_events.push(crate::journal::JournalEvent {
+                id: format!("event:{:032x}", rand::rng().random::<u128>()),
+                game_id: id.clone(),
+                name,
+                kind: if status == "played" {
+                    crate::journal::JournalKind::Played
+                } else {
+                    crate::journal::JournalKind::Completed
                 },
-            );
+                at: crate::current_timestamp(),
+                reason: None,
+                enjoyed: None,
+            });
         }
     }
-    value.journal.truncate(1000);
+    new_events.reverse();
+    new_events.append(&mut value.journal);
+    new_events.truncate(1000);
+    value.journal = new_events;
 }
 fn change_collection(
     value: &mut DesktopLocalState,
@@ -569,9 +616,9 @@ fn preview_input(input: &str, existing: &[ManualGameRecord], csv: bool) -> Manua
     let mut errors = Vec::new();
     let mut names = Vec::new();
     if input.len() > 10 * 1024 * 1024 {
-        errors.push("Input exceeds 10 MiB".into());
+        errors.push(PreviewError::InputTooLarge);
     } else if csv && !valid_csv_quotes(input) {
-        errors.push("CSV quotes are malformed".into());
+        errors.push(PreviewError::InvalidQuotes);
     } else if csv {
         let mut reader = csv::ReaderBuilder::new()
             .flexible(true)
@@ -590,11 +637,11 @@ fn preview_input(input: &str, existing: &[ManualGameRecord], csv: bool) -> Manua
                     Ok(record) => {
                         names.push((row + 2, record.get(index).unwrap_or("").to_string()))
                     }
-                    Err(_) => errors.push(format!("CSV row {} is malformed", row + 2)),
+                    Err(_) => errors.push(PreviewError::InvalidCsvRow(row + 2)),
                 }
             }
         } else {
-            errors.push("CSV needs a name column".into());
+            errors.push(PreviewError::MissingNameColumn);
         }
     } else {
         names = input
@@ -619,7 +666,7 @@ fn preview_input(input: &str, existing: &[ManualGameRecord], csv: bool) -> Manua
             || cleaned.starts_with('/')
             || cleaned.starts_with("\\\\")
         {
-            errors.push(format!("Row {row}: invalid or empty game name"));
+            errors.push(PreviewError::InvalidTitle(row));
             continue;
         }
         rows.push(PreviewRow {
@@ -628,7 +675,7 @@ fn preview_input(input: &str, existing: &[ManualGameRecord], csv: bool) -> Manua
         });
     }
     if rows.len() > 100000 {
-        errors.push("Too many rows".into());
+        errors.push(PreviewError::TooManyRows);
         rows.truncate(100000);
     }
     ManualPreview {
@@ -823,7 +870,7 @@ pub(crate) fn render_bulk(
                 p{{format!("{} {}?",tr(lang,"Remove these manual entries","¿Eliminar estas entradas manuales"),ids.len())}}
                 p{class:"muted",{tr(lang,"History stays. Their status, attributes and collection memberships are removed and can be restored by Undo.","Se conserva el historial. Se eliminan sus estados, atributos y pertenencias, que se pueden restaurar al deshacer.")}}
                 div{class:"button-row",
-                    button{onclick:move |_|{if commit(controls,data,lang,|state|{remove_manual(state,&ids);Ok(())}){controls.selected.write().retain(|id|!ids.contains(id));controls.pending_remove.set(None);document::eval("requestAnimationFrame(()=>document.querySelector('#native-catalog-search')?.focus());");}},{tr(lang,"Confirm manual removal","Confirmar eliminación manual")}}
+                    button{id:"native-confirm-remove",onclick:move |_|{if commit(controls,data,lang,|state|{remove_manual(state,&ids);Ok(())}){controls.selected.write().retain(|id|!ids.contains(id));controls.pending_remove.set(None);document::eval("requestAnimationFrame(()=>document.querySelector('#native-catalog-search')?.focus());");}},{tr(lang,"Confirm manual removal","Confirmar eliminación manual")}}
                     button{class:"ghost",onclick:move |_|controls.pending_remove.set(None),{tr(lang,"Cancel removal","Cancelar eliminación")}}
                 }
             }
@@ -858,6 +905,7 @@ pub(crate) fn render_manual_input(
                     if preview.rows.is_empty()||!preview.errors.is_empty()||preview.rows.iter().any(|row|row.duplicate){controls.preview.set(Some(preview));}
                     else if commit(controls,data,lang,|state|add_preview(state,&preview,true)){data.manual_text.set(String::new());controls.preview.set(None);}
                 },{tr(lang,"Add Manual Games","Agregar juegos manuales")}}
+                button{class:"ghost",disabled:current.trim().is_empty(),onclick:move |_|controls.preview.set(Some(preview_input(&(data.manual_text)(),&(data.manual_games)(),false))),{tr(lang,"Preview titles","Vista previa de títulos")}}
                 button{class:"ghost",disabled:current.trim().is_empty(),onclick:move |_|controls.preview.set(Some(preview_input(&(data.manual_text)(),&(data.manual_games)(),true))),{tr(lang,"Preview CSV text","Vista previa CSV")}}
                 button{class:"ghost",onclick:move |_|{
                     if let Some(path)=rfd::FileDialog::new().add_filter("CSV",&["csv"]).pick_file(){
@@ -874,7 +922,7 @@ pub(crate) fn render_manual_input(
                     p{role:"status",{format!("{count} {} · {duplicates} {}",tr(lang,"valid titles","títulos válidos"),tr(lang,"possible duplicates","posibles duplicados"))}}
                     ul{class:"native-preview-list",for row in preview.rows.iter().take(20){li{"{row.name}" if row.duplicate{small{" · " {tr(lang,"Duplicate title","Título duplicado")}}}}}}
                     if count>20{p{class:"muted",{format!("{} {}",count-20,tr(lang,"more titles in input","títulos más en la entrada"))}}}
-                    if !preview.errors.is_empty(){p{role:"alert",{tr(lang,"Correct these input rows before applying.","Corrige estas filas antes de aplicar.")}}ul{for error in preview.errors.iter().take(20){li{"{error}"}}}}
+                    if !preview.errors.is_empty(){p{role:"alert",{tr(lang,"Correct these input rows before applying.","Corrige estas filas antes de aplicar.")}}ul{for error in preview.errors.iter().take(20){li{{error.label(lang)}}}}}
                     div{class:"button-row",
                         button{disabled:count==0||!preview.errors.is_empty(),onclick:move |_|{
                             if let Some(preview)=apply.clone(){if commit(controls,data,lang,|state|add_preview(state,&preview,true)){data.manual_text.set(String::new());controls.preview.set(None);}}
@@ -913,7 +961,7 @@ pub(crate) fn render_manual_details(
                     state.manual_records=crate::manual_store::rename_manual_record(&state.manual_records,&id,&name).map_err(|error|error.to_string())?;Ok(())
                 });},{tr(lang,"Save Name","Guardar nombre")}}
                 button{class:"ghost",onclick:move |_|data.manual_edit_text.set(original.clone()),{tr(lang,"Cancel rename","Cancelar nombre")}}
-                button{class:"ghost",onclick:move |_|{controls.pending_remove.set(Some(vec![remove.clone()]));editing.set(None);},{tr(lang,"Remove manual game","Eliminar juego manual")}}
+                button{class:"ghost",onclick:move |_|{controls.pending_remove.set(Some(vec![remove.clone()]));editing.set(None);document::eval("requestAnimationFrame(()=>document.querySelector('#native-confirm-remove')?.focus());");},{tr(lang,"Remove manual game","Eliminar juego manual")}}
             }
         }
     }
@@ -1176,5 +1224,42 @@ mod tests {
             1
         );
         eprintln!("5000 entries, 3 catalog filters: {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn favorite_and_status_browsing_follow_explicit_links() {
+        let entries = vec![
+            game("manual:alias".into(), "Same", SourceId::Manual),
+            game("steam:42".into(), "Same", SourceId::Steamdb),
+            game("steam:43".into(), "Same", SourceId::Steamdb),
+        ];
+        let attrs = BTreeMap::from([
+            (
+                "manual:alias".into(),
+                GameAttributes {
+                    linked_to: Some("steam:42".into()),
+                    ..Default::default()
+                },
+            ),
+            (
+                "steam:42".into(),
+                GameAttributes {
+                    favorite: Some(true),
+                    status: Some("saved".into()),
+                    ..Default::default()
+                },
+            ),
+        ]);
+        for status in ["favorite", "saved"] {
+            let browse = CatalogBrowse {
+                status: status.into(),
+                ..Default::default()
+            };
+            let rows = catalog_matches(&entries, "", &browse, &attrs, &[], &[]);
+            assert_eq!(
+                rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+                ["manual:alias", "steam:42"]
+            );
+        }
     }
 }

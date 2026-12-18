@@ -83,6 +83,7 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
     let search = query();
     let browse = (controls.browse)();
     let attrs = overrides();
+    let canonical = crate::identity::canonical_attributes(&attrs);
     let raw_played = played();
     let raw_completed = completed();
     let matching =
@@ -123,7 +124,9 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                 label{class:"native-catalog-check", input{r#type:"checkbox",checked:primary.include_unknown_categories,onchange:move|event|{library_filters.write().include_unknown_categories=event.checked();page.set(0);}}{tr(lang,"Include unknown categories","Incluir categorías desconocidas")}}
                 if category_unknown>0{small{{format!("{category_unknown} {}",tr(lang,"unknown active categories","categorías activas desconocidas"))}}}
             }
-            div{class:"native-catalog-controls",
+            details{class:"native-catalog-facets",
+                summary{{tr(lang,"Source, status, scope and sort","Fuente, estado, ámbito y orden")} if browse.source!="any"||browse.status!="any"||browse.scope!="any"||browse.sort!="title"||browse.missing{ " · " {tr(lang,"Active","Activo")}}}
+                div{class:"native-catalog-controls",
                 label{span{{tr(lang,"Collection scope","Ámbito de colección")}}select{value:"{browse.scope}",onchange:move |event|{controls.browse.write().scope=event.value();page.set(0);},
                     option{value:"any",{tr(lang,"All titles","Todos los títulos")}}
                     option{value:"collection",{tr(lang,"My collection","Mi colección")}}
@@ -142,17 +145,18 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                 }}
                 label{class:"native-catalog-check",input{r#type:"checkbox",checked:browse.missing,onchange:move |event|{controls.browse.write().missing=event.checked();page.set(0);}}{tr(lang,"Missing details","Datos faltantes")}}
             }
+            }
             details{class:"native-catalog-import",open:(data.manual_games)().is_empty(),summary{{tr(lang,"Add manual games / CSV","Añadir juegos manuales / CSV")}}{library_edit::render_manual_input(lang,controls,data)}}
             {library_edit::render_bulk(lang,controls,data,&matching,all_catalog)}
             if matching.is_empty(){
                 p{class:"muted",{tr(lang,"No titles match your Library filters. Clear browsing criteria or review the category filters above.","No hay coincidencias en la biblioteca. Borra la búsqueda o revisa los filtros de categoría.")}}
-                button{class:"ghost",onclick:move |_|{query.set(String::new());controls.browse.set(library_edit::CatalogBrowse::default());page.set(0);document::eval("requestAnimationFrame(()=>document.querySelector('#native-catalog-search')?.focus());");},{tr(lang,"Clear catalog search and filters","Borrar búsqueda y filtros del catálogo")}}
+                button{class:"ghost",onclick:move |_|{query.set(String::new());let view=(controls.browse)().view;controls.browse.set(library_edit::CatalogBrowse{view,..Default::default()});library_filters.set(Default::default());page.set(0);document::eval("requestAnimationFrame(()=>document.querySelector('#native-catalog-search')?.focus());");},{tr(lang,"Clear catalog search and filters","Borrar búsqueda y filtros del catálogo")}}
             }
             ul{class:if browse.view=="grid"{"catalog-list native-catalog-grid"}else{"catalog-list native-catalog-list"},
                 for game in matching.iter().skip(current_page*PAGE_SIZE).take(PAGE_SIZE){
                     {
                         let id=game.id.clone();let display_name=game.display_name.clone();let game_name=game.name.clone();
-                        let status=library_edit::status_for(game,&attrs,&played_ids,&completed_ids);
+                        let status=library_edit::status_for(game,&attrs,&canonical,&played_ids,&completed_ids);
                         let (owned,installed)=library_edit::availability(game,attrs.get(&game.id));
                         let monogram=game.display_name.chars().next().map(|ch|ch.to_uppercase().to_string()).unwrap_or_else(||"?".into());
                         let details_label=format!("{} {display_name}",tr(lang,"Details for","Detalles de"));
@@ -203,7 +207,7 @@ pub(crate) fn NativeCatalog(props: NativeCatalogProps) -> Element {
                 let id=game.id.clone();let close_id=id.clone();let escape_id=id.clone();
                 let current=attrs.get(&id).cloned().unwrap_or_default();let inferred=crate::categories::Categories::for_game(game,Some(&current));
                 let genre_id=id.clone();let mode_id=id.clone();let restore_id=id.clone();
-                let game_status=library_edit::status_for(game,&attrs,&played_ids,&completed_ids);
+                let game_status=library_edit::status_for(game,&attrs,&canonical,&played_ids,&completed_ids);
                 rsx!{
                     dialog{id:"native-game-detail",class:"native-catalog-detail", "aria-labelledby":"native-game-heading",
                         onmounted:move |_|{document::eval("document.getElementById('native-game-detail')?.showModal();document.querySelector('#native-close-detail')?.focus();");},

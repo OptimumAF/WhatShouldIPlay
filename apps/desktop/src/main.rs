@@ -8,6 +8,7 @@ mod data;
 mod engine;
 mod filters;
 mod manual_store;
+mod profiles;
 mod provenance;
 mod scan;
 mod ui;
@@ -108,6 +109,10 @@ struct DesktopLocalState {
     settings: LocalSettings,
     #[serde(default)]
     steam_import_records: Vec<SteamImportRecord>,
+    #[serde(default)]
+    profiles: Vec<profiles::LocalProfile>,
+    #[serde(default)]
+    active_profile_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -247,6 +252,7 @@ struct DesktopDataState {
     status: Signal<String>,
     steamdb_note: Signal<String>,
     scan: scan::ScanState,
+    profiles: profiles::ProfileState,
 }
 
 #[derive(Clone, Copy)]
@@ -371,6 +377,10 @@ fn App() -> Element {
     let initial_history = initial_state.history.clone();
     let initial_settings = &initial_state.settings;
     let scan = scan::use_scan_state(initial_settings.approved_scan_roots.clone());
+    let profile_state = profiles::use_profile_state(
+        initial_state.profiles.clone(),
+        initial_state.active_profile_id.clone(),
+    );
     let data = DesktopDataState {
         ui_lang: use_signal(|| initial_settings.ui_lang),
         steamcharts_games: use_signal(Vec::<GameItem>::new),
@@ -399,6 +409,7 @@ fn App() -> Element {
         status: use_signal(|| tr(UiLang::En, "Idle", "En espera").to_string()),
         steamdb_note: use_signal(String::new),
         scan,
+        profiles: profile_state,
     };
 
     let settings = DesktopSettingsState {
@@ -645,6 +656,9 @@ fn App() -> Element {
                 if (layout.active_task)() == "library" {
                     {render_library_catalog(lang, &catalog, layout.library_query, data.played_ids, data.completed_ids)}
                 }
+                if (layout.active_task)() == "settings" {
+                    {profiles::render_profiles(lang, data.profiles, data, settings)}
+                }
                 if matches!((layout.active_task)().as_str(), "library" | "settings") {
                     {render_settings_sidebar(
                         lang,
@@ -780,32 +794,74 @@ fn capture_local_state(
             .iter()
             .filter_map(SteamImportRecord::from_game)
             .collect(),
-        settings: LocalSettings {
-            ui_lang: (data.ui_lang)(),
-            approved_scan_roots: (data.scan.roots)(),
-            theme: (settings.theme)(),
-            filters: (settings.filters)(),
-            include_steamcharts: (settings.include_steamcharts)(),
-            include_steamdb: (settings.include_steamdb)(),
-            include_twitch: (settings.include_twitch)(),
-            include_itchio: (settings.include_itchio)(),
-            include_steam_import: (settings.include_steam_import)(),
-            include_manual: (settings.include_manual)(),
-            include_scanned: (settings.include_scanned)(),
-            weighted_mode: (settings.weighted_mode)(),
-            adaptive_recommendations: (settings.adaptive_recommendations)(),
-            cooldown_spins: (settings.cooldown_spins)(),
-            steamcharts_weight: (settings.steamcharts_weight)(),
-            steamdb_weight: (settings.steamdb_weight)(),
-            twitch_weight: (settings.twitch_weight)(),
-            itchio_weight: (settings.itchio_weight)(),
-            steam_import_weight: (settings.steam_import_weight)(),
-            manual_weight: (settings.manual_weight)(),
-            scanned_weight: (settings.scanned_weight)(),
-            spin_speed_profile: (settings.spin_speed_profile)(),
-            reduced_spin_animation: (settings.reduced_spin_animation)(),
-        },
+        settings: capture_local_settings(data, settings),
+        profiles: (data.profiles.items)(),
+        active_profile_id: (data.profiles.active)(),
     }
+}
+
+fn capture_local_settings(data: DesktopDataState, settings: DesktopSettingsState) -> LocalSettings {
+    LocalSettings {
+        ui_lang: (data.ui_lang)(),
+        approved_scan_roots: (data.scan.roots)(),
+        theme: (settings.theme)(),
+        filters: (settings.filters)(),
+        include_steamcharts: (settings.include_steamcharts)(),
+        include_steamdb: (settings.include_steamdb)(),
+        include_twitch: (settings.include_twitch)(),
+        include_itchio: (settings.include_itchio)(),
+        include_steam_import: (settings.include_steam_import)(),
+        include_manual: (settings.include_manual)(),
+        include_scanned: (settings.include_scanned)(),
+        weighted_mode: (settings.weighted_mode)(),
+        adaptive_recommendations: (settings.adaptive_recommendations)(),
+        cooldown_spins: (settings.cooldown_spins)(),
+        steamcharts_weight: (settings.steamcharts_weight)(),
+        steamdb_weight: (settings.steamdb_weight)(),
+        twitch_weight: (settings.twitch_weight)(),
+        itchio_weight: (settings.itchio_weight)(),
+        steam_import_weight: (settings.steam_import_weight)(),
+        manual_weight: (settings.manual_weight)(),
+        scanned_weight: (settings.scanned_weight)(),
+        spin_speed_profile: (settings.spin_speed_profile)(),
+        reduced_spin_animation: (settings.reduced_spin_animation)(),
+    }
+}
+
+fn apply_local_settings(
+    mut data: DesktopDataState,
+    mut settings: DesktopSettingsState,
+    value: LocalSettings,
+) {
+    data.ui_lang.set(value.ui_lang);
+    data.scan.roots.set(value.approved_scan_roots);
+    settings.theme.set(value.theme);
+    settings.filters.set(value.filters);
+    settings.include_steamcharts.set(value.include_steamcharts);
+    settings.include_steamdb.set(value.include_steamdb);
+    settings.include_twitch.set(value.include_twitch);
+    settings.include_itchio.set(value.include_itchio);
+    settings
+        .include_steam_import
+        .set(value.include_steam_import);
+    settings.include_manual.set(value.include_manual);
+    settings.include_scanned.set(value.include_scanned);
+    settings.weighted_mode.set(value.weighted_mode);
+    settings
+        .adaptive_recommendations
+        .set(value.adaptive_recommendations);
+    settings.cooldown_spins.set(value.cooldown_spins);
+    settings.steamcharts_weight.set(value.steamcharts_weight);
+    settings.steamdb_weight.set(value.steamdb_weight);
+    settings.twitch_weight.set(value.twitch_weight);
+    settings.itchio_weight.set(value.itchio_weight);
+    settings.steam_import_weight.set(value.steam_import_weight);
+    settings.manual_weight.set(value.manual_weight);
+    settings.scanned_weight.set(value.scanned_weight);
+    settings.spin_speed_profile.set(value.spin_speed_profile);
+    settings
+        .reduced_spin_animation
+        .set(value.reduced_spin_animation);
 }
 
 fn make_weight_labels(

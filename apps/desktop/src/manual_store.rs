@@ -289,9 +289,7 @@ fn valid_status_id(id: &str, manual_ids: &HashSet<&str>) -> bool {
             .any(|prefix| id.starts_with(prefix))
 }
 
-fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
-    validate(&state.manual_records)?;
-    let settings = &state.settings;
+fn validate_local_settings(settings: &crate::LocalSettings) -> io::Result<()> {
     let weights = [
         settings.steamcharts_weight,
         settings.steamdb_weight,
@@ -316,6 +314,32 @@ fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
         )
     {
         return Err(invalid_data("invalid desktop settings"));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
+    validate(&state.manual_records)?;
+    validate_local_settings(&state.settings)?;
+    let mut profile_ids = HashSet::new();
+    if state.profiles.len() > 100 {
+        return Err(invalid_data("too many profiles"));
+    }
+    for profile in &state.profiles {
+        if profile.id.is_empty()
+            || profile.name.trim().is_empty()
+            || !profile_ids.insert(profile.id.as_str())
+        {
+            return Err(invalid_data("invalid local profile"));
+        }
+        validate_local_settings(&profile.settings)?;
+    }
+    if state
+        .active_profile_id
+        .as_ref()
+        .is_some_and(|id| !profile_ids.contains(id.as_str()))
+    {
+        return Err(invalid_data("unknown active profile ID"));
     }
     let mut imported_ids = HashSet::new();
     for record in &state.steam_import_records {
@@ -594,6 +618,12 @@ mod tests {
             rank: Some(1),
             score: Some(90),
         }];
+        state.profiles = vec![crate::profiles::LocalProfile {
+            id: "profile:synthetic".into(),
+            name: "Synthetic profile".into(),
+            settings: state.settings.clone(),
+        }];
+        state.active_profile_id = Some("profile:synthetic".into());
         save_desktop_state_at(&path, &state).unwrap();
         assert_eq!(
             load_desktop_state_at(&path, &v2_path, &manual_path).unwrap(),

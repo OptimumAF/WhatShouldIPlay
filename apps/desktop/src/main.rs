@@ -11,7 +11,9 @@ mod provenance;
 mod scan;
 mod ui;
 use contracts::TopGamesPayloadContract;
-use engine::{build_weighted_pool, derive_wheel_data, exclude_statused_games, SpinOperation};
+#[cfg(test)]
+use engine::build_weighted_pool;
+use engine::{build_weighted_pool_with_itchio, derive_selection_data, SpinOperation};
 use ui::settings::render_settings_sidebar;
 use ui::{
     render_hero_masthead, render_spin_history_panel, render_wheel_panel, render_winner_overlay,
@@ -115,6 +117,7 @@ struct LocalSettings {
     include_steamcharts: bool,
     include_steamdb: bool,
     include_twitch: bool,
+    include_itchio: bool,
     include_steam_import: bool,
     include_manual: bool,
     include_scanned: bool,
@@ -124,6 +127,7 @@ struct LocalSettings {
     steamcharts_weight: f64,
     steamdb_weight: f64,
     twitch_weight: f64,
+    itchio_weight: f64,
     steam_import_weight: f64,
     manual_weight: f64,
     scanned_weight: f64,
@@ -139,6 +143,7 @@ impl Default for LocalSettings {
             include_steamcharts: true,
             include_steamdb: true,
             include_twitch: true,
+            include_itchio: true,
             include_steam_import: true,
             include_manual: true,
             include_scanned: true,
@@ -148,6 +153,7 @@ impl Default for LocalSettings {
             steamcharts_weight: 1.2,
             steamdb_weight: 1.15,
             twitch_weight: 1.0,
+            itchio_weight: 1.0,
             steam_import_weight: 1.35,
             manual_weight: 0.9,
             scanned_weight: 1.0,
@@ -220,6 +226,7 @@ struct DesktopDataState {
     steamcharts_games: Signal<Vec<GameItem>>,
     steamdb_games: Signal<Vec<GameItem>>,
     twitch_games: Signal<Vec<GameItem>>,
+    itchio_games: Signal<Vec<GameItem>>,
     steam_import_games: Signal<Vec<GameItem>>,
     scanned_games: Signal<Vec<provenance::ScanCandidate>>,
     manual_games: Signal<Vec<ManualGameRecord>>,
@@ -243,6 +250,7 @@ struct DesktopSettingsState {
     include_steamcharts: Signal<bool>,
     include_steamdb: Signal<bool>,
     include_twitch: Signal<bool>,
+    include_itchio: Signal<bool>,
     include_steam_import: Signal<bool>,
     include_manual: Signal<bool>,
     include_scanned: Signal<bool>,
@@ -252,6 +260,7 @@ struct DesktopSettingsState {
     steamcharts_weight: Signal<f64>,
     steamdb_weight: Signal<f64>,
     twitch_weight: Signal<f64>,
+    itchio_weight: Signal<f64>,
     steam_import_weight: Signal<f64>,
     manual_weight: Signal<f64>,
     scanned_weight: Signal<f64>,
@@ -361,6 +370,7 @@ fn App() -> Element {
         steamcharts_games: use_signal(Vec::<GameItem>::new),
         steamdb_games: use_signal(Vec::<GameItem>::new),
         twitch_games: use_signal(Vec::<GameItem>::new),
+        itchio_games: use_signal(Vec::<GameItem>::new),
         steam_import_games: use_signal(|| {
             initial_state
                 .steam_import_records
@@ -389,6 +399,7 @@ fn App() -> Element {
         include_steamcharts: use_signal(|| initial_settings.include_steamcharts),
         include_steamdb: use_signal(|| initial_settings.include_steamdb),
         include_twitch: use_signal(|| initial_settings.include_twitch),
+        include_itchio: use_signal(|| initial_settings.include_itchio),
         include_steam_import: use_signal(|| initial_settings.include_steam_import),
         include_manual: use_signal(|| initial_settings.include_manual),
         include_scanned: use_signal(|| initial_settings.include_scanned),
@@ -398,6 +409,7 @@ fn App() -> Element {
         steamcharts_weight: use_signal(|| initial_settings.steamcharts_weight),
         steamdb_weight: use_signal(|| initial_settings.steamdb_weight),
         twitch_weight: use_signal(|| initial_settings.twitch_weight),
+        itchio_weight: use_signal(|| initial_settings.itchio_weight),
         steam_import_weight: use_signal(|| initial_settings.steam_import_weight),
         manual_weight: use_signal(|| initial_settings.manual_weight),
         scanned_weight: use_signal(|| initial_settings.scanned_weight),
@@ -449,7 +461,7 @@ fn App() -> Element {
         }
     });
 
-    let full_pool = build_weighted_pool(
+    let full_pool = build_weighted_pool_with_itchio(
         (settings.include_steamcharts)(),
         (settings.include_steamdb)(),
         (settings.include_twitch)(),
@@ -469,15 +481,19 @@ fn App() -> Element {
         &(data.steam_import_games)(),
         &(data.manual_games)(),
         &(data.scanned_games)(),
+        (settings.include_itchio)(),
+        (settings.itchio_weight)(),
+        &(data.itchio_games)(),
     );
 
-    let status_pool =
-        exclude_statused_games(&full_pool, &(data.played_ids)(), &(data.completed_ids)());
-    let derived_wheel = derive_wheel_data(
-        &status_pool,
+    let derived_wheel = derive_selection_data(
+        &full_pool,
         &(spin.spin_history)(),
         (settings.cooldown_spins)(),
+        (settings.weighted_mode)(),
         (settings.adaptive_recommendations)(),
+        &(data.played_ids)(),
+        &(data.completed_ids)(),
     );
     let weight_labels = make_weight_labels(
         (settings.steamcharts_weight)(),
@@ -572,6 +588,7 @@ fn App() -> Element {
                         settings.include_steamcharts,
                         settings.include_steamdb,
                         settings.include_twitch,
+                        settings.include_itchio,
                         settings.include_steam_import,
                         settings.include_manual,
                         settings.include_scanned,
@@ -583,12 +600,14 @@ fn App() -> Element {
                         settings.steamcharts_weight,
                         settings.steamdb_weight,
                         settings.twitch_weight,
+                        settings.itchio_weight,
                         settings.steam_import_weight,
                         settings.manual_weight,
                         settings.scanned_weight,
                         data.steamcharts_games,
                         data.steamdb_games,
                         data.twitch_games,
+                        data.itchio_games,
                         data.steam_import_games,
                         data.scanned_games,
                         data.scan,
@@ -640,6 +659,10 @@ fn App() -> Element {
                         lang,
                         derived_wheel.spin_pool.clone(),
                         derived_wheel.cooldown_exhausted,
+                        derived_wheel.base_count,
+                        derived_wheel.status_excluded_count,
+                        derived_wheel.cooldown_excluded_count,
+                        settings.cooldown_spins,
                         derived_wheel.wheel_labels.clone(),
                         spin.wheel_rotation,
                         spin.spinning,
@@ -694,6 +717,7 @@ fn capture_local_state(
             include_steamcharts: (settings.include_steamcharts)(),
             include_steamdb: (settings.include_steamdb)(),
             include_twitch: (settings.include_twitch)(),
+            include_itchio: (settings.include_itchio)(),
             include_steam_import: (settings.include_steam_import)(),
             include_manual: (settings.include_manual)(),
             include_scanned: (settings.include_scanned)(),
@@ -703,6 +727,7 @@ fn capture_local_state(
             steamcharts_weight: (settings.steamcharts_weight)(),
             steamdb_weight: (settings.steamdb_weight)(),
             twitch_weight: (settings.twitch_weight)(),
+            itchio_weight: (settings.itchio_weight)(),
             steam_import_weight: (settings.steam_import_weight)(),
             manual_weight: (settings.manual_weight)(),
             scanned_weight: (settings.scanned_weight)(),
@@ -774,23 +799,12 @@ fn format_odds(odds: f64) -> String {
     }
 }
 
-fn source_index_from_label(label: &str) -> Option<usize> {
-    match label.trim() {
-        "SteamCharts" => Some(0),
-        "SteamDB" => Some(1),
-        "TwitchMetrics" => Some(2),
-        "Steam Import" => Some(3),
-        "Manual" => Some(4),
-        "Scanned" => Some(5),
-        _ => None,
-    }
-}
-
 fn source_label_for_lang(lang: UiLang, label: &str) -> &'static str {
     match label.trim() {
         "SteamCharts" => tr(lang, "SteamCharts", "SteamCharts"),
         "SteamDB" => tr(lang, "SteamDB", "SteamDB"),
         "TwitchMetrics" => tr(lang, "TwitchMetrics", "TwitchMetrics"),
+        "itch.io" => "itch.io",
         "Steam Import" => tr(lang, "Steam Import", "Importacion Steam"),
         "Manual" => tr(lang, "Manual", "Manual"),
         "Scanned" => tr(lang, "Scanned", "Escaneado"),

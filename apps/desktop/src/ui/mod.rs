@@ -5,7 +5,9 @@ use tokio::time::{sleep, Duration};
 pub(crate) mod settings;
 
 use crate::{
-    engine::{pick_weighted_index, spin_target_rotation, take_spin_result, SpinOperation},
+    engine::{
+        pick_weighted_index, spin_target_rotation, take_spin_result, SelectionMode, SpinOperation,
+    },
     format_odds, localize_source_chain, parse_ui_lang,
     provenance::{
         observe_sources, InstallationStatus, LauncherId, OwnershipStatus, ScanEvidence,
@@ -222,6 +224,10 @@ pub(crate) fn render_wheel_panel(
     lang: UiLang,
     spin_pool: Vec<WeightedPoolGame>,
     cooldown_exhausted: bool,
+    base_count: usize,
+    status_excluded_count: usize,
+    cooldown_excluded_count: usize,
+    mut cooldown_spins: Signal<usize>,
     wheel_labels: Vec<(f64, f64, String)>,
     wheel_rotation: Signal<f64>,
     spinning: Signal<bool>,
@@ -272,7 +278,11 @@ pub(crate) fn render_wheel_panel(
             h2 { "{tr(lang, \"Wheel\", \"Ruleta\")}" }
             p { class: "muted", "{tr(lang, \"Current pool\", \"Pool actual\")}: {visible_count} {tr(lang, \"unique games\", \"juegos unicos\")}" }
             if cooldown_exhausted {
-                p { class: "muted", "{tr(lang, \"Cooldown saturated the pool, so all entries were temporarily re-enabled.\", \"El enfriamiento agoto el pool, asi que todas las entradas se reactivaron temporalmente.\")}" }
+                p { class: "muted", "{tr(lang, \"The recent-game cooldown excludes every remaining game.\", \"El enfriamiento excluye todos los juegos restantes.\")}" }
+            }
+            p { class: "muted", {format!("{} {} · {} {} · {} {}", base_count, tr(lang, "in selected sources", "en fuentes seleccionadas"), status_excluded_count, tr(lang, "excluded by status", "excluidos por estado"), cooldown_excluded_count, tr(lang, "recent", "recientes"))} }
+            if cooldown_exhausted {
+                button { class: "ghost", onclick: move |_| cooldown_spins.set(0), {tr(lang, "Remove cooldown", "Quitar enfriamiento")} }
             }
             if spin_pool.is_empty() {
                 section { class: "import-empty-state",
@@ -544,31 +554,9 @@ fn start_spin(
     }
 
     let mut rng = rand::rng();
-    let behavior_weighted = weighted_mode || adaptive_recommendations;
-    let candidate_weights = if behavior_weighted && adaptive_spin_weights.len() == spin_pool.len() {
-        adaptive_spin_weights
-            .iter()
-            .map(|weight| {
-                if weight.is_finite() {
-                    weight.max(0.0)
-                } else {
-                    0.0
-                }
-            })
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
-    let effective_weights = if candidate_weights.iter().sum::<f64>() > 0.0 {
-        candidate_weights
-    } else {
-        vec![1.0; spin_pool.len()]
-    };
-    let winner_index = if behavior_weighted {
-        pick_weighted_index(&effective_weights, &mut rng)
-    } else {
-        rng.random_range(0..spin_pool.len())
-    };
+    let effective_weights = adaptive_spin_weights.to_vec();
+    debug_assert_eq!(effective_weights.len(), spin_pool.len());
+    let winner_index = pick_weighted_index(&effective_weights, &mut rng);
     let next = spin_target_rotation(
         spin_pool.len(),
         winner_index,
@@ -587,7 +575,11 @@ fn start_spin(
         wheel_labels,
         wheel_background,
         spin_transition,
-    );
+    )
+    .with_mode(SelectionMode::from_toggles(
+        weighted_mode,
+        adaptive_recommendations,
+    ));
     pending_spin.set(Some(operation.clone()));
     display_spin.set(Some(operation));
     winner.set(String::new());

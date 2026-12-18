@@ -16,6 +16,7 @@ pub(crate) fn render_settings_sidebar(
     mut include_steamcharts: Signal<bool>,
     mut include_steamdb: Signal<bool>,
     mut include_twitch: Signal<bool>,
+    mut include_itchio: Signal<bool>,
     mut include_steam_import: Signal<bool>,
     mut include_manual: Signal<bool>,
     mut include_scanned: Signal<bool>,
@@ -27,12 +28,14 @@ pub(crate) fn render_settings_sidebar(
     mut steamcharts_weight: Signal<f64>,
     mut steamdb_weight: Signal<f64>,
     mut twitch_weight: Signal<f64>,
+    mut itchio_weight: Signal<f64>,
     mut steam_import_weight: Signal<f64>,
     mut manual_weight: Signal<f64>,
     mut scanned_weight: Signal<f64>,
     steamcharts_games: Signal<Vec<GameItem>>,
     steamdb_games: Signal<Vec<GameItem>>,
     twitch_games: Signal<Vec<GameItem>>,
+    itchio_games: Signal<Vec<GameItem>>,
     mut steam_import_games: Signal<Vec<GameItem>>,
     scanned_games: Signal<Vec<crate::provenance::ScanCandidate>>,
     scan: crate::scan::ScanState,
@@ -127,6 +130,7 @@ pub(crate) fn render_settings_sidebar(
                                 include_steamcharts.set(true);
                                 include_steamdb.set(true);
                                 include_twitch.set(true);
+                                include_itchio.set(true);
                                 include_steam_import.set(true);
                                 include_manual.set(true);
                                 include_scanned.set(true);
@@ -135,6 +139,7 @@ pub(crate) fn render_settings_sidebar(
                                 steamcharts_weight.set(1.2);
                                 steamdb_weight.set(1.15);
                                 twitch_weight.set(1.0);
+                                itchio_weight.set(1.0);
                                 steam_import_weight.set(1.35);
                                 manual_weight.set(0.9);
                                 scanned_weight.set(1.0);
@@ -147,6 +152,7 @@ pub(crate) fn render_settings_sidebar(
                                 include_steamcharts.set(true);
                                 include_steamdb.set(true);
                                 include_twitch.set(true);
+                                include_itchio.set(true);
                                 include_steam_import.set(true);
                                 include_manual.set(true);
                                 include_scanned.set(true);
@@ -161,6 +167,7 @@ pub(crate) fn render_settings_sidebar(
                                 include_steamcharts.set(true);
                                 include_steamdb.set(true);
                                 include_twitch.set(true);
+                                include_itchio.set(true);
                                 include_steam_import.set(true);
                                 include_manual.set(true);
                                 include_scanned.set(true);
@@ -175,6 +182,7 @@ pub(crate) fn render_settings_sidebar(
                                 include_steamcharts.set(false);
                                 include_steamdb.set(false);
                                 include_twitch.set(false);
+                                include_itchio.set(false);
                                 include_steam_import.set(true);
                                 include_manual.set(true);
                                 include_scanned.set(true);
@@ -288,6 +296,22 @@ pub(crate) fn render_settings_sidebar(
                             strong { "{twitch_weight_label}" }
                         }
                         label { class: "control-row",
+                            span { "itch.io" }
+                            input {
+                                r#type: "range",
+                                min: "0.1",
+                                max: "3",
+                                step: "0.1",
+                                value: "{itchio_weight}",
+                                oninput: move |event| {
+                                    if let Ok(weight) = event.value().parse::<f64>() {
+                                        itchio_weight.set(weight);
+                                    }
+                                }
+                            }
+                            strong { "{itchio_weight():.1}x" }
+                        }
+                        label { class: "control-row",
                             span { "{tr(lang, \"Steam import weight\", \"Peso importacion Steam\")}" }
                             input {
                                 r#type: "range",
@@ -384,7 +408,7 @@ pub(crate) fn render_settings_sidebar(
                             strong { "{suggested_scanned_weight_label}" }
                         }
                     }
-                    p { class: "muted", "{tr(lang, \"Adaptive mode uses recent spin history to bias sources you consistently land on. Apply suggested weights for a persistent baseline.\", \"El modo adaptativo usa historial reciente para sesgar fuentes en las que sueles caer. Aplica sugerencias para una base persistente.\")}" }
+                    p { class: "muted", "{tr(lang, \"Adaptive mode uses explicit played or completed game signals to adjust source weights. Apply suggested weights for a persistent baseline.\", \"El modo adaptativo usa tus marcas de juegos jugados o completados para ajustar los pesos. Aplica sugerencias para una base persistente.\")}" }
                 }
             }
             if active_settings_section() == "sources" {
@@ -396,6 +420,7 @@ pub(crate) fn render_settings_sidebar(
                                 let mut steamcharts_games = steamcharts_games;
                                 let mut steamdb_games = steamdb_games;
                                 let mut twitch_games = twitch_games;
+                                let mut itchio_games = itchio_games;
                                 let mut status = status;
                                 let mut steamdb_note = steamdb_note;
                                 spawn(async move {
@@ -405,6 +430,7 @@ pub(crate) fn render_settings_sidebar(
                                             steamcharts_games.set(data.steamcharts);
                                             steamdb_games.set(data.steamdb);
                                             twitch_games.set(data.twitchmetrics);
+                                            itchio_games.set(data.itchio);
                                             steamdb_note.set(data.steamdb_note);
                                             status.set(tr(lang, "Loaded online sources.", "Fuentes online cargadas.").to_string());
                                         }
@@ -436,11 +462,16 @@ pub(crate) fn render_settings_sidebar(
                         }
                         button {
                             class: "ghost",
+                            onclick: move |_| include_itchio.set(!include_itchio()),
+                            {format!("itch.io: {}", on_off_label(lang, include_itchio()))}
+                        }
+                        button {
+                            class: "ghost",
                             onclick: move |_| include_steam_import.set(!include_steam_import()),
                             {format!("{}: {}", tr(lang, "Steam Import", "Importacion Steam"), on_off_label(lang, include_steam_import()))}
                         }
                     }
-                    p { class: "muted", "{tr(lang, \"SteamCharts\", \"SteamCharts\")}: {steamcharts_games().len()} | {tr(lang, \"SteamDB\", \"SteamDB\")}: {steamdb_games().len()} | {tr(lang, \"TwitchMetrics\", \"TwitchMetrics\")}: {twitch_games().len()} | {tr(lang, \"Steam Import\", \"Importacion Steam\")}: {steam_import_games().len()}" }
+                    p { class: "muted", "{tr(lang, \"SteamCharts\", \"SteamCharts\")}: {steamcharts_games().len()} | {tr(lang, \"SteamDB\", \"SteamDB\")}: {steamdb_games().len()} | {tr(lang, \"TwitchMetrics\", \"TwitchMetrics\")}: {twitch_games().len()} | itch.io: {itchio_games().len()} | {tr(lang, \"Steam Import\", \"Importacion Steam\")}: {steam_import_games().len()}" }
                     if !steamdb_note().is_empty() {
                         p { class: "muted", "{steamdb_note}" }
                     }

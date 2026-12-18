@@ -308,6 +308,7 @@ fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()> {
             settings.theme.as_str(),
             "system" | "light" | "dark" | "high-contrast"
         )
+        || !settings.filters.valid()
         || settings.cooldown_spins > 30
         || !matches!(
             settings.spin_speed_profile.as_str(),
@@ -566,6 +567,7 @@ mod tests {
             ui_lang: UiLang::Es,
             approved_scan_roots: String::new(),
             theme: "dark".into(),
+            filters: crate::filters::LocalFilters::default(),
             include_steamcharts: false,
             include_steamdb: false,
             include_twitch: false,

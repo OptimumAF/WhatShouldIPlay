@@ -6,6 +6,7 @@ use std::collections::HashSet;
 mod contracts;
 mod data;
 mod engine;
+mod filters;
 mod manual_store;
 mod provenance;
 mod scan;
@@ -115,6 +116,7 @@ struct LocalSettings {
     ui_lang: UiLang,
     approved_scan_roots: String,
     theme: String,
+    filters: filters::LocalFilters,
     include_steamcharts: bool,
     include_steamdb: bool,
     include_twitch: bool,
@@ -142,6 +144,7 @@ impl Default for LocalSettings {
             ui_lang: UiLang::En,
             approved_scan_roots: String::new(),
             theme: "system".into(),
+            filters: filters::LocalFilters::default(),
             include_steamcharts: true,
             include_steamdb: true,
             include_twitch: true,
@@ -267,6 +270,7 @@ struct DesktopSettingsState {
     scanned_weight: Signal<f64>,
     spin_speed_profile: Signal<String>,
     theme: Signal<String>,
+    filters: Signal<filters::LocalFilters>,
     reduced_spin_animation: Signal<bool>,
 }
 
@@ -417,6 +421,7 @@ fn App() -> Element {
         scanned_weight: use_signal(|| initial_settings.scanned_weight),
         spin_speed_profile: use_signal(|| initial_settings.spin_speed_profile.clone()),
         theme: use_signal(|| initial_settings.theme.clone()),
+        filters: use_signal(|| initial_settings.filters.clone()),
         reduced_spin_animation: use_signal(|| initial_settings.reduced_spin_animation),
     };
 
@@ -504,7 +509,8 @@ fn App() -> Element {
         &(data.itchio_games)(),
     );
 
-    let catalog = if (layout.active_task)() == "library" {
+    let current_filters = (settings.filters)();
+    let catalog = if (layout.active_task)() == "library" || current_filters.availability != "any" {
         build_weighted_pool_with_itchio(
             true,
             true,
@@ -532,8 +538,16 @@ fn App() -> Element {
     } else {
         Vec::new()
     };
+    let filter_pool: Vec<_> = full_pool
+        .iter()
+        .filter(|game| {
+            current_filters.matches(game, catalog.iter().find(|entry| entry.id == game.id))
+        })
+        .cloned()
+        .collect();
+    let filter_excluded = full_pool.len() - filter_pool.len();
     let derived_wheel = derive_selection_data(
-        &full_pool,
+        &filter_pool,
         &(spin.spin_history)(),
         (settings.cooldown_spins)(),
         (settings.weighted_mode)(),
@@ -706,6 +720,7 @@ fn App() -> Element {
 
                 if (layout.active_task)() == "tonight" {
                     div { class: "content-stack",
+                    {filters::render_filters(lang, settings.filters, filter_excluded)}
                     {render_wheel_panel(
                         lang,
                         derived_wheel.spin_pool.clone(),
@@ -769,6 +784,7 @@ fn capture_local_state(
             ui_lang: (data.ui_lang)(),
             approved_scan_roots: (data.scan.roots)(),
             theme: (settings.theme)(),
+            filters: (settings.filters)(),
             include_steamcharts: (settings.include_steamcharts)(),
             include_steamdb: (settings.include_steamdb)(),
             include_twitch: (settings.include_twitch)(),

@@ -75,3 +75,6 @@ textarea { resize: vertical; margin-top: var(--space-2); }
   .catalog-row, .history-list li { grid-template-columns: 1fr; gap: var(--space-1); }
   .control-row { grid-template-columns: 1fr; }
 }
+.filter-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr)); gap:var(--space-3); align-items:end; }
+.filter-grid label { display:flex; flex-wrap:wrap; gap:var(--space-1); align-items:center; color:var(--muted); }
+.filter-grid label span { width:100%; }

@@ -1,0 +1,125 @@
+/* Shared by React and Dioxus. System follows the OS unless a theme is chosen. */
+:root, [data-theme="light"], [data-theme="system"] {
+  color-scheme: light;
+  --canvas: #f4ebdd;
+  --paper: #fff9ef;
+  --ink: #251e1b;
+  --muted: #65584b;
+  --brand: #5a1f2e;
+  --action: #742c3c;
+  --on-action: #fff9ef;
+  --brass: #d5a44c;
+  --sage: #546750;
+  --well: #352922;
+  --on-well: #fff9ef;
+  --on-brass: #251e1b;
+  --border: #917762;
+  --rule: #d6c4ab;
+  --focus: #244d86;
+  --danger: #962127;
+  --shadow: 0 1px 2px #251e1b1a, 0 7px 16px #251e1b0b;
+  --raised: 0 2px 0 #251e1b47, 0 3px 5px #251e1b0e;
+  --display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --body: "Source Sans 3", "Segoe UI", Arial, sans-serif;
+  --meta: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 10px;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --feedback: 150ms;
+  --slice-a: #742c3c;
+  --slice-b: #d5a44c;
+  --slice-c: #546750;
+  --slice-d: #e7d7c1;
+  --slice-e: #884934;
+  --slice-f: #bba581;
+  --slice-light: #fff9ef;
+  --slice-dark: #251e1b;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #251e1b;
+  --paper: #352922;
+  --ink: #fff9ef;
+  --muted: #decebd;
+  --brand: #ffbbc4;
+  --action: #f0b6bb;
+  --on-action: #251e1b;
+  --sage: #bacfac;
+  --well: #1b1411;
+  --border: #b69d82;
+  --rule: #685244;
+  --focus: #ffe39a;
+  --danger: #ffaca8;
+  --shadow: 0 1px 2px #0007, 0 7px 16px #0003;
+  --raised: 0 2px 0 #140c09, 0 3px 6px #0003;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] {
+  color-scheme: dark;
+  --canvas: #251e1b;
+  --paper: #352922;
+  --ink: #fff9ef;
+  --muted: #decebd;
+  --brand: #ffbbc4;
+  --action: #f0b6bb;
+  --on-action: #251e1b;
+  --sage: #bacfac;
+  --well: #1b1411;
+  --border: #b69d82;
+  --rule: #685244;
+  --focus: #ffe39a;
+  --danger: #ffaca8;
+  --shadow: 0 1px 2px #0007, 0 7px 16px #0003;
+  --raised: 0 2px 0 #140c09, 0 3px 6px #0003;
+}
+}
+[data-theme="high-contrast"] {
+  color-scheme: dark;
+  --canvas: #000;
+  --paper: #000;
+  --ink: #fff;
+  --muted: #fff;
+  --brand: #fff;
+  --action: #ff0;
+  --on-action: #000;
+  --brass: #ff0;
+  --on-brass: #000;
+  --sage: #0ff;
+  --well: #000;
+  --border: #fff;
+  --rule: #fff;
+  --focus: #0ff;
+  --danger: #ffa8a8;
+  --shadow: none;
+  --raised: none;
+  --slice-a: #000;
+  --slice-b: #fff;
+  --slice-c: #000;
+  --slice-d: #fff;
+  --slice-e: #000;
+  --slice-f: #fff;
+  --slice-light: #fff;
+  --slice-dark: #000;
+}
+[data-theme="high-contrast"] *, [data-theme="high-contrast"] *::before,
+[data-theme="high-contrast"] *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --feedback: 0ms; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

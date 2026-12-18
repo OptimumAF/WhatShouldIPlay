@@ -8,7 +8,7 @@ The Pages workflow builds the committed dataset. Review the data-refresh pull re
 
 Build Desktop App runs locked tests and produces CI executables and checksums on integration branches. These are CI artifacts. The authoritative distributable route is the manually dispatched **Package Desktop Installers** workflow (`package-desktop.yml`).
 
-1. Update the desktop Cargo version and lockfile as needed. Add a versioned heading such as `## [0.1.1]` with actual release notes to `CHANGELOG.md`.
+1. Update the desktop Cargo version and lockfile as needed. Add a versioned heading such as `## [0.3.0]` with actual release notes to `CHANGELOG.md`.
 2. Dispatch the package workflow at the exact intended commit. Leave Windows signing off for an unsigned rehearsal. Turn it on only when signing is authorized and the Windows certificate secrets are configured.
 3. Download the three named candidate workflow artifacts. Each contains the final package, a per-package SHA-256 checksum and an attested JSON manifest giving commit, version, platform, architecture, format and signing/notarization status.
 
@@ -23,7 +23,7 @@ Each filename includes version, platform, architecture and format. The candidate
 Verify the downloaded bytes with:
 
 ```powershell
-./scripts/verify-desktop-candidate.ps1 -CandidateDirectory <download-directory> -ExpectedVersion 0.1.1 -ExpectedCommit <40-character-commit>
+./scripts/verify-desktop-candidate.ps1 -CandidateDirectory <download-directory> -ExpectedVersion 0.3.0 -ExpectedCommit <40-character-commit>
 ```
 
 For a local, unpublished Windows portable rehearsal, build the locked release and stage the unsigned executable in a fresh output directory using `prepare-desktop-candidate.ps1`. Verify that single artifact with `verify-desktop-candidate.ps1 -LocalPlatform windows` plus the exact candidate directory, Cargo version and commit. On Windows, both scripts check the executable's actual Authenticode status. Local verification cannot satisfy the publication signing gate, which still requires the complete three-platform set, signed Windows build and workflow attestations. Run `scripts/test-desktop-candidate.ps1` with the unsigned executable, new fixture directory, Cargo version and exact commit to exercise checksum tampering, incompatible metadata and publication rejection. Its Linux and macOS fixtures represent manifest verification only.
@@ -47,7 +47,7 @@ Use independently controlled clean test profiles or machines. Record the package
 
 ## Publish a reviewed candidate
 
-Tagging and package workflow completion do not publish a release. Once the candidate, its platform rehearsal and signing status have been reviewed, create the version tag at the candidate commit with the owner's authorization.
+On the integration branch, packaging runs only by manual dispatch and does not publish. The historical default branch still contains older publishing workflows. Verify that the reviewed workflows are present on the default branch and the intended tag commit before creating any tag. Do not dispatch a historical publisher. Once the candidate, its platform rehearsal and signing status have been reviewed, create the version tag at the candidate commit with the owner's authorization.
 
 Dispatch **Publish Reviewed Desktop Candidate** (`release-desktop-signed.yml`) from the default branch. Enter the existing version tag and successful candidate run ID, and explicitly approve publication. Windows candidates require verified Authenticode signing. A macOS candidate whose signing/notarization is still unverified requires explicit acceptance and disclosure. The workflow checks the exact run, tagged source, Cargo version, versioned changelog, final checksums and workflow attestations. It creates a draft, checks the complete expected asset set, re-downloads and verifies every uploaded byte against the reviewed candidate, and publishes it. If the draft/upload fails, inspect the existing draft before any retry.
 

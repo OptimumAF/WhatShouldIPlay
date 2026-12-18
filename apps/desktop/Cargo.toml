@@ -1,6 +1,6 @@
 [package]
 name = "pick-a-game-desktop"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2021"
 description = "Desktop game picker with a spin wheel and multi-source game pool"
 license = "MIT"
@@ -38,6 +38,8 @@ identifier = "io.optimumaf.whatshouldiplay"
 short_description = "Desktop game picker with a spin wheel and multi-source game pool"
 long_description = "Spin a weighted game wheel using live trend sources, Steam import, and local launcher scans."
 category = "Game"
+icon = ["icons/*.png"]
+deb_depends = ["libwebkit2gtk-4.1-0", "libgtk-3-0t64 | libgtk-3-0", "libayatana-appindicator3-1", "libxdo3"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

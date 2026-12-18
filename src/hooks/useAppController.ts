@@ -130,6 +130,7 @@ export const useAppController = () => {
       );
     },
   });
+  const receiptTrigger = useRef<HTMLElement | null>(null);
   const winnerPopupCloseRef = useRef<HTMLButtonElement | null>(null);
   const winnerPopupRef = useRef<HTMLDivElement | null>(null);
   const onboardingCardRef = useRef<HTMLDivElement | null>(null);
@@ -265,6 +266,7 @@ export const useAppController = () => {
   });
 
   useModalFocusEffects({
+    receiptTrigger,
     showWinnerPopup,
     winnerPopupRef,
     winnerPopupCloseRef,
@@ -533,6 +535,12 @@ export const useAppController = () => {
   });
 
   const handleSpin = (instant = false, chosenId?: string) => {
+    // A spinning button becomes disabled and can lose focus well before
+    // the receipt mounts. Keep the initiating control for keyboard return.
+    if (!spinning) {
+      receiptTrigger.current = document.activeElement instanceof HTMLButtonElement
+        ? document.activeElement : document.querySelector(".play-stage-actions button");
+    }
     spin({
       chosenId,
       activePool,
@@ -743,6 +751,7 @@ export const useAppController = () => {
       outcomes, history: spinHistory, setHistory: setSpinHistory,
       showReceipt: (entry?: SpinHistoryItem) => {
         if (!entry && !winnerMeta) return;
+        receiptTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setPast(entry ?? null);
         setShowWinnerPopup(true);
       },

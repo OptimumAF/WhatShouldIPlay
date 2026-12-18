@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from "react";
 import { getFocusableElements, keepFocusInContainer } from "../lib/appUtils";
 
 interface UseModalFocusEffectsInput {
+  receiptTrigger: RefObject<HTMLElement | null>;
   showWinnerPopup: boolean;
   winnerPopupRef: RefObject<HTMLDivElement | null>;
   winnerPopupCloseRef: RefObject<HTMLButtonElement | null>;
@@ -12,6 +13,7 @@ interface UseModalFocusEffectsInput {
 }
 
 export const useModalFocusEffects = ({
+  receiptTrigger,
   showWinnerPopup,
   winnerPopupRef,
   winnerPopupCloseRef,
@@ -24,8 +26,7 @@ export const useModalFocusEffects = ({
     if (!showWinnerPopup) return;
     const container = winnerPopupRef.current;
     if (!container) return;
-    const previousFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-      ? document.activeElement : null;
+    const previousFocus = receiptTrigger.current;
     const focusable = getFocusableElements(container);
     const initialFocus = winnerPopupCloseRef.current ?? focusable[0] ?? container;
     initialFocus.focus();
@@ -50,7 +51,7 @@ export const useModalFocusEffects = ({
         target?.focus();
       });
     };
-  }, [setShowWinnerPopup, showWinnerPopup, winnerPopupCloseRef, winnerPopupRef]);
+  }, [receiptTrigger, setShowWinnerPopup, showWinnerPopup, winnerPopupCloseRef, winnerPopupRef]);
 
   useEffect(() => {
     if (!showOnboarding) return;

@@ -310,6 +310,7 @@ export const LocalWorkspacePanel = ({
           }} /></label>
           <p role="status" data-testid="collection-result-count">
             {t("collectionPager.results", {
+              count: collectionRows.length,
               start: collectionRows.length ? pageStart + 1 : 0,
               end: pageStart + visibleCollectionRows.length,
               total: collectionRows.length,
@@ -333,7 +334,7 @@ export const LocalWorkspacePanel = ({
       </section>}
       {(!area || area === "journal") && <section className="settings-section">
         <h2>{l("Play journal", "Diario de juego")}</h2>
-        <p>{l("The latest 1,000 journal events and 50 spin results are retained here. Export a backup to keep a longer record.", "Se conservan los últimos 1000 eventos del diario y 50 resultados de giros. Exporta una copia para guardar un registro más amplio.")}</p>
+        <p>{l("The latest 1,000 journal events and 50 spin results are retained here. Export a backup to keep a longer record.", "Se conservan los últimos 1.000 eventos del diario y 50 resultados de giros. Exporta una copia para guardar un registro más amplio.")}</p>
         <label>{l("Search events", "Buscar eventos")} <input type="search" value={journalQuery} onChange={(event) => setJournalQuery(event.target.value)} /></label>
         <div className="button-row">
           <button type="button" onClick={() => exportEvents("whatshouldiplay-journal.json", journal)}>{l("Export journal", "Exportar diario")}</button>

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SourceAccentChips } from "../../components/SourceAccentChips";
 import { AvailabilityNote } from "../../components/AvailabilityNote";
 import type { SourceId } from "../../types";
+import { formatCount } from "../../lib/appUtils";
 
 interface WinnerMeta {
   id?: string;
@@ -93,7 +94,7 @@ export function WinnerModal({
           </div>
         </div>
         <p id="winner-description">{winnerMeta.eligibleCount && <>
-          {i18n.language.startsWith("es") ? "Elegibles" : "Eligible games"} · {winnerMeta.eligibleCount} · {
+          {i18n.language.startsWith("es") ? (winnerMeta.eligibleCount === 1 ? "Elegible" : "Elegibles") : (winnerMeta.eligibleCount === 1 ? "Eligible game" : "Eligible games")} · {formatCount(winnerMeta.eligibleCount, i18n.resolvedLanguage)} · {
             winnerMeta.mode === "adaptive" ? (i18n.language.startsWith("es") ? "Adaptativo" : "Adaptive") :
             winnerMeta.mode === "weighted" ? t("weightedWheel") : t("equalOdds")
           }. </>}

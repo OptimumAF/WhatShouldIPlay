@@ -223,7 +223,7 @@ test("malformed preview is correctable and cancel leaves the accepted revision i
   await expect(button(page, "Add previewed titles")).toBeDisabled();
   await paste.fill('name,notes\n"Twin, Deluxe",ok\nTwin,duplicate');
   await button(page, "Preview paste").click();
-  await expect(page.getByText("2 titles, 1 duplicate names")).toBeVisible();
+  await expect(page.getByText("2 titles, 1 duplicate name")).toBeVisible();
   await button(page, "Cancel preview").click();
   await expect(paste).toBeFocused();
   expect(await raw(page)).toBe(before);
@@ -277,13 +277,13 @@ test("preview 1,000 manual titles, select all results, mark and undo a bulk coll
   await page.getByText("Manual library tools", { exact: true }).click();
   await page.getByRole("textbox", { name: "Paste titles", exact: true }).fill(Array.from({ length: 1000 }, (_, index) => `Synthetic title ${index}`).join("\n"));
   await button(page, "Preview paste").click();
-  await expect(page.getByText("1000 titles, 0 duplicate names")).toBeVisible();
+  await expect(page.getByText("1,000 titles, 0 duplicate names")).toBeVisible();
   await button(page, "Add previewed titles").click();
   await expect.poll(async () => ((await values(page))[recordsKey] as unknown[]).length).toBe(1000);
   await expect(page.locator(".catalog-row")).toHaveCount(40);
   await page.locator(".catalog-row").first().getByRole("checkbox").check();
   await button(page, "Select all matches").click();
-  await expect(bulk(page)).toContainText("1000 selected");
+  await expect(bulk(page)).toContainText("1,000 selected");
   await bulk(page).getByRole("button", { name: "Mark completed", exact: true }).click();
   await expect.poll(async () => ((await values(page))[exclusionsKey] as {completedRecords:unknown[]}).completedRecords.length).toBe(1000);
   await expect.poll(async () => ((await values(page))[journalKey] as unknown[]).length).toBe(1000);

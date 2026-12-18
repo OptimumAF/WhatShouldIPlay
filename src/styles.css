@@ -1901,10 +1901,10 @@ a { color: var(--brand); text-underline-offset: 3px; }
   background: none; box-shadow: none; border: none; font-size: .96rem;
 }
 .pool-list { margin: 0 0 1rem; padding: 0; list-style: none; }
-.pool-list li { display:grid; grid-template-columns: 2.2rem minmax(0,1fr) auto; gap: .8rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
+.pool-list li { display:grid; grid-template-columns: minmax(2.2rem,max-content) minmax(0,1fr) auto; gap: .8rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
 .pool-list small { display: block; color: var(--muted); }
 .spine {
-  display:grid; place-items:center; aspect-ratio: .77; box-shadow: var(--raised); color:var(--on-action);
+  display:grid; place-items:center; aspect-ratio: .77; min-width:max-content; white-space:nowrap; padding-inline:.2em; box-shadow: var(--raised); color:var(--on-action);
   background:var(--action); font: 600 1rem var(--display); border-left: 3px double currentColor;
 }
 .pool-list li:nth-child(odd) .spine { background: var(--sage); color: var(--canvas); }

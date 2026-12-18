@@ -2,6 +2,7 @@ import "./categoryFilters.css";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { genreDefinitions, playModeDefinitions, type CategorySelection, type GenreId, type PlayModeId } from "../lib/categories";
+import { formatCountLabel } from "../lib/appUtils";
 
 export interface CategoryFiltersProps {
   value: CategorySelection;
@@ -18,6 +19,7 @@ export const CategoryFilters = ({ value, onChange, eligibleCount, unknownCount, 
   const id = idPrefix ?? generatedId;
   const spanish = i18n.resolvedLanguage?.startsWith("es");
   const l = (english: string, translated: string) => spanish ? translated : english;
+  const selectedCount = (count: number) => formatCountLabel(count, i18n.resolvedLanguage, "selected", "selected", "seleccionado", "seleccionados");
   const genres = value.genres ?? [];
   const modes = value.playModes ?? [];
   const toggleGenre = (genre: GenreId) =>
@@ -27,7 +29,7 @@ export const CategoryFilters = ({ value, onChange, eligibleCount, unknownCount, 
   return (
     <div className="category-filters">
       <details className="category-filter-group">
-        <summary>{l("Genre", "Género")} · {genres.length ? l(`${genres.length} selected`, `${genres.length} seleccionados`) : l(editor ? "Unknown / provider" : "Any", editor ? "Desconocido / proveedor" : "Cualquiera")}</summary>
+        <summary>{l("Genre", "Género")} · {genres.length ? selectedCount(genres.length) : l(editor ? "Unknown / provider" : "Any", editor ? "Desconocido / proveedor" : "Cualquiera")}</summary>
         <fieldset>
           <legend className="sr-only">{l("Select genres", "Seleccionar géneros")}</legend>
           <div className="category-options">
@@ -42,7 +44,7 @@ export const CategoryFilters = ({ value, onChange, eligibleCount, unknownCount, 
         </fieldset>
       </details>
       <details className="category-filter-group">
-        <summary>{l("Play mode", "Modo de juego")} · {modes.length ? l(`${modes.length} selected`, `${modes.length} seleccionados`) : l(editor ? "Unknown / provider" : "Any", editor ? "Desconocido / proveedor" : "Cualquiera")}</summary>
+        <summary>{l("Play mode", "Modo de juego")} · {modes.length ? selectedCount(modes.length) : l(editor ? "Unknown / provider" : "Any", editor ? "Desconocido / proveedor" : "Cualquiera")}</summary>
         <fieldset>
           <legend className="sr-only">{l("Select play modes", "Seleccionar modos de juego")}</legend>
           <div className="category-options">
@@ -73,8 +75,9 @@ export const CategoryFilters = ({ value, onChange, eligibleCount, unknownCount, 
           onChange={(event) => onChange({ ...value, includeUnknownCategories: event.target.checked })} />
           {l("Include unknown categories", "Incluir categorías desconocidas")}</label>
         <div role="status" aria-live="polite">
-          {eligibleCount !== undefined && <span>{l(`${eligibleCount} eligible games`, `${eligibleCount} juegos elegibles`)}</span>}
-          {unknownCount !== undefined && unknownCount > 0 && <span> · {l(`${unknownCount} excluded for unknown category information`, `${unknownCount} excluidos por categoría desconocida`)}</span>}
+          {eligibleCount !== undefined && <span>{formatCountLabel(eligibleCount, i18n.resolvedLanguage, "eligible game", "eligible games", "juego elegible", "juegos elegibles")}</span>}
+          {unknownCount !== undefined && unknownCount > 0 && <span>{eligibleCount !== undefined && " · "}{formatCountLabel(unknownCount, i18n.resolvedLanguage,
+            "excluded for unknown category information", "excluded for unknown category information", "excluido por categoría desconocida", "excluidos por categoría desconocida")}</span>}
         </div>
       </>}
       {editor && <p>{l("Your classifications override provider data. Multiple choices can apply.", "Tus clasificaciones sustituyen los datos del proveedor. Puedes elegir varias opciones.")}</p>}

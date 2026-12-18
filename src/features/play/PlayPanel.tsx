@@ -13,6 +13,7 @@ import { Wheel } from "../../components/Wheel";
 import { ContinueShelf, OutcomeNotice } from "./OutcomeActions";
 import { WinnerSummaryCard } from "../../components/WinnerSummaryCard";
 import type { SourceId } from "../../types";
+import { formatCount, formatCountLabel } from "../../lib/appUtils";
 
 const DESKTOP_RELEASES_URL = "https://github.com/OptimumAF/WhatShouldIPlay/releases/latest";
 
@@ -83,6 +84,7 @@ export function PlayPanel({
   const { t, i18n } = useTranslation();
   const es = i18n.language.startsWith("es");
   const l = (en: string, translated: string) => es ? translated : en;
+  const number = (value: number) => formatCount(value, i18n.resolvedLanguage);
   const { showReceipt, workspace, attributes, availableTags, previewCount, commitChoice, activePool, adaptivePoolWeights, adaptiveRecommendations, decisionTrace, wheelIndex, instantPick, categoryUnknownExcludedCount } = useRoom();
   const [expanded, setExpanded] = useState(false);
   const [limit, setLimit] = useState(40);
@@ -148,14 +150,14 @@ export function PlayPanel({
         <div className="pool-heading">
           <h3>{drawn ? l("Last draw", "Último sorteo") : l("Tonight’s pool", "Opciones para hoy")}</h3>
           {items.length > 2 && <button type="button" className="text-action ghost" aria-expanded={expanded} onClick={() => { setExpanded(!expanded); setQuery(""); setLimit(40); }}>
-            {expanded ? l("Show less", "Ver menos") : l("Review all", "Ver todos") + " " + items.length}
+            {expanded ? l("Show less", "Ver menos") : l("Review all", "Ver todos") + " " + number(items.length)}
           </button>}
         </div>
         {expanded && <input type="search" aria-label={l("Search pool", "Buscar opciones")} placeholder={l("Find a game", "Buscar un juego")}
           value={query} onChange={event => setQuery(event.target.value)} />}
         <ol className="pool-list">
           {matches.slice(0, expanded ? limit : 2).map(g => <li key={g.id}>
-            <span className="spine">{g.index + 1}</span>
+            <span className="spine">{number(g.index + 1)}</span>
             <div><b>{g.name}</b><small>{formatSourceList(g.sources)}</small></div>
             <span>{formatOdds(g.odds)}</span>
           </li>)}
@@ -166,14 +168,14 @@ export function PlayPanel({
           {drawn ? l("View the next pool", "Ver próximas opciones") : l("Review the wheel’s draw", "Ver el último sorteo")}
         </button>}
         <details><summary>{l("Draw settings", "Opciones de sorteo")}</summary>
-          <p>{mode} · {t("setupCooldown")} {cooldownSpins}</p>
+          <p>{mode} · {t("setupCooldown")} {number(cooldownSpins)}</p>
           <p>{enabledSourceLabels.join(" · ") || t("none")}</p>
           <button className="ghost" onClick={onOpenSettings}>{t("showSettings")}</button>
         </details>
       </div>
       <div className="draw-well">
         <div className="well-title"><span>{decisionTrace ? l("Last draw", "Último sorteo") : l("The evening draw", "Sorteo de hoy")}</span>
-          <span>{games.length} {l("games", "juegos")}</span></div>
+          <span>{formatCountLabel(games.length, i18n.resolvedLanguage, "game", "games", "juego", "juegos")}</span></div>
         <Wheel games={games} rotation={rotation} spinning={spinning} spinDurationMs={spinDurationMs}
           onSpinEnd={onSpinEnd} winnerIndex={wheelIndex}/>
         <div className="play-stage-actions">

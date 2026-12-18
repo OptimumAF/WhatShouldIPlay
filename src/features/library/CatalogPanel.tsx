@@ -5,6 +5,7 @@ import { CATALOG_PAGE_SIZE, canLinkIdentity, catalogGameStatus, catalogStatusInd
 import { categoriesOf, evaluateCategories, genreDefinitions, playModeDefinitions, sanitizeCategorySelection, type CategorySelection } from "../../lib/categories";
 import { canonicalIdentity, safeArtworkUrl, type SelectionAttributeMap, type SelectionAttributes } from "../../lib/selection";
 import { nextSnoozeCheck } from "../../lib/journal";
+import { formatCount, formatCountLabel } from "../../lib/appUtils";
 import { sourceLabels, type GameStatusRecord, type PoolGame, type SourceToggleKey } from "../../lib/appConfig";
 import { createManualRecord, type ManualGameRecord } from "../../lib/manualIdentity";
 import type { Collection, JournalEvent } from "../../lib/appSchemas";
@@ -48,9 +49,10 @@ const initialFilters = (): CatalogViewFilters => {
     return { ...defaultCatalogFilters, ...value, query: typeof value.query === "string" ? value.query : "", ...sanitizeCategorySelection(value) };
   } catch { return defaultCatalogFilters; }
 };
-const displaySource = (source: string) => sourceLabels[source as SourceToggleKey] ?? source;
 const nameKey = (name: string) => name.trim().toLowerCase();
-const labelIdentity = (game: PoolGame) => `${game.name} · ${game.sources.map(displaySource).join(" + ")} · ${game.id}`;
+// Match the Library filter's merge of the original record and its linked target.
+const browsingAttributes = (attributes: SelectionAttributeMap, id: string) =>
+  ({ ...attributes[id], ...attributes[canonicalIdentity(id, attributes)] });
 const CatalogCover = ({ game, override, approved }: { game: PoolGame; override?: string; approved: Set<string> }) => {
   const source = safeArtworkUrl(override ?? game.artworkUrl);
   const [failed, setFailed] = useState<string | null>(null);
@@ -67,6 +69,12 @@ export const CatalogPanel = ({
   const { i18n } = useTranslation();
   const spanish = i18n.resolvedLanguage?.startsWith("es");
   const l = (english: string, translated: string) => spanish ? translated : english;
+  const number = (value: number) => formatCount(value, i18n.resolvedLanguage);
+  const countLabel = (value: number, enOne: string, enMany: string, esOne: string, esMany: string) =>
+    formatCountLabel(value, i18n.resolvedLanguage, enOne, enMany, esOne, esMany);
+  const displaySource = (source: string) => source === "steamImport"
+    ? l("Steam Library", "Biblioteca de Steam") : sourceLabels[source as SourceToggleKey] ?? source;
+  const labelIdentity = (game: PoolGame) => `${game.name} · ${game.sources.map(displaySource).join(" + ")} · ${game.id}`;
   const [filters, setFilters] = useState<CatalogViewFilters>(initialFilters);
   const [view, setView] = useState<"list" | "grid">(() => { try { return sessionStorage.getItem(BROWSE_KEY + ".layout") === "grid" ? "grid" : "list"; } catch { return "list"; } });
   const [page, setPage] = useState(0);
@@ -106,10 +114,10 @@ export const CatalogPanel = ({
   const matches = useMemo(() => filterCatalog(catalog, filters, attributes, catalogStatus, statusIndex), [catalog, filters, attributes, catalogStatus, statusIndex]);
   const withoutCategories = useMemo(() => filterCatalog(catalog, { ...filters, genres: [], playModes: [] }, attributes, catalogStatus, statusIndex),
     [catalog, filters, attributes, catalogStatus, statusIndex]);
-  const unknownCount = withoutCategories.filter((game) => {
-    const result = evaluateCategories(game, filters, attributes[game.id]);
+  const unknownCount = useMemo(() => withoutCategories.filter((game) => {
+    const result = evaluateCategories(game, filters, browsingAttributes(attributes, game.id));
     return (!result.genreMatches && result.genreUnknown) || (!result.modeMatches && result.modeUnknown);
-  }).length;
+  }).length, [withoutCategories, filters, attributes]);
   const pages = Math.max(1, Math.ceil(matches.length / CATALOG_PAGE_SIZE));
   const extraFilterCount = Number(filters.source !== "all") + Number(filters.status !== "all") + Number(filters.platform !== "any") + Number(Boolean(filters.shelfId)) + Number(filters.gamesOnly) + Number(filters.sort !== "name");
   const currentPage = Math.min(page, pages - 1);
@@ -180,8 +188,8 @@ export const CatalogPanel = ({
       const removedNames = new Set(manualRecords.filter(record => idSet.has(record.id)).map(record => nameKey(record.name)));
       const legacyRetained = [...next.playedGames, ...next.completedGames].some(name => removedNames.has(nameKey(name)));
       const count = idSet.size;
-      const removed = count === 1 ? "Removed 1 manual title." : `Removed ${count} manual titles.`;
-      const eliminado = count === 1 ? "Se eliminó 1 título manual." : `Se eliminaron ${count} títulos manuales.`;
+      const removed = `Removed ${formatCountLabel(count, "en", "manual title", "manual titles", "título manual", "títulos manuales")}.`;
+      const eliminado = `${count === 1 ? "Se eliminó" : "Se eliminaron"} ${formatCountLabel(count, "es", "manual title", "manual titles", "título manual", "títulos manuales")}.`;
       say(`${removed} Status, details and collection memberships can be restored with Undo; history stays.${legacyRetained ? " Legacy title-wide exclusions remain in Settings." : ""}`,
         `${eliminado} Sus estados, datos y pertenencias se pueden restaurar al deshacer; se conserva el historial.${legacyRetained ? " Las exclusiones antiguas por título se conservan en Ajustes." : ""}`);
       if (idSet.has(detailId)) { drawerRef.current?.close(); setDetailId(""); }
@@ -242,8 +250,8 @@ export const CatalogPanel = ({
       case "too-large": return l("Input exceeds 10 MB.", "La entrada supera 10 MB.");
       case "malformed-csv": return l("CSV quotes are malformed. Correct the quoted fields.", "Las comillas CSV son incorrectas. Corrige las comillas.");
       case "missing-column": return l("CSV needs a name column.", "El CSV necesita una columna name.");
-      case "invalid-row": return l(`CSV row ${row}: missing name or incorrect number of fields.`, `Fila CSV ${row}: falta el nombre o hay campos incorrectos.`);
-      case "invalid-name": return l(`Row ${row}: invalid game title.`, `Fila ${row}: título de juego no válido.`);
+      case "invalid-row": return l(`CSV row ${row === undefined ? "" : number(row)}: missing name or incorrect number of fields.`, `Fila CSV ${row === undefined ? "" : number(row)}: falta el nombre o hay campos incorrectos.`);
+      case "invalid-name": return l(`Row ${row === undefined ? "" : number(row)}: invalid game title.`, `Fila ${row === undefined ? "" : number(row)}: título de juego no válido.`);
       case "too-many": return l("Too many titles (maximum 10,000 per preview).", "Demasiados títulos (máximo 10.000 por vista previa).");
       case "no-titles": return l("Enter at least one game title.", "Introduce al menos un título de juego.");
     }
@@ -276,7 +284,7 @@ export const CatalogPanel = ({
     <section className="panel catalog-panel" aria-labelledby="catalog-heading">
       <header className="catalog-heading">
         <h2 id="catalog-heading">{l("Game library", "Biblioteca de juegos")}</h2>
-        <span data-testid="catalog-result-count" role="status">{l(`${matches.length} of ${catalog.length} games`, `${matches.length} de ${catalog.length} juegos`)}</span>
+        <span data-testid="catalog-result-count" role="status">{number(matches.length)} {l("of", "de")} {countLabel(catalog.length, "game", "games", "juego", "juegos")}</span>
       </header>
       <div className="catalog-toolbar">
         <label htmlFor="catalog-search" className="sr-only">{l("Search titles or tags", "Buscar títulos o etiquetas")}</label>
@@ -301,10 +309,10 @@ export const CatalogPanel = ({
           {l("Needs details", "Faltan datos")}
         </button>
         <details className="catalog-more-filters">
-          <summary>{l("Filters", "Filtros")}{extraFilterCount > 0 ? ` · ${extraFilterCount}` : ""}</summary>
+          <summary>{l("Filters", "Filtros")}{extraFilterCount > 0 ? ` · ${number(extraFilterCount)}` : ""}</summary>
           <div className="catalog-controls">
             <label>{l("Source", "Fuente")} <select value={filters.source} onChange={(event) => changeFilters({ source: event.target.value })}>
-              <option value="all">{l("All sources", "Todas las fuentes")}</option>{Object.entries(sourceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              <option value="all">{l("All sources", "Todas las fuentes")}</option>{Object.keys(sourceLabels).map(id => <option key={id} value={id}>{displaySource(id)}</option>)}
             </select></label>
             <label>{l("Status", "Estado")} <select value={filters.status} onChange={(event) => changeFilters({ status: event.target.value as CatalogViewFilters["status"] })}>
               <option value="all">{l("Any", "Cualquiera")}</option><option value="unplayed">{l("Unplayed", "No jugado")}</option>
@@ -332,7 +340,7 @@ export const CatalogPanel = ({
         <button className="ghost" type="button" onClick={() => onTransferFilters({ genres: filters.genres, playModes: filters.playModes, includeUnknownCategories: filters.includeUnknownCategories })}>{l("Use these filters for Tonight", "Usar estos filtros para esta noche")}</button>
       </div> : null}
       {selectedGames.length > 0 && <div className="button-row catalog-bulk">
-        <span>{l(`${selectedGames.length} selected`, `${selectedGames.length} seleccionados`)}</span>
+        <span>{countLabel(selectedGames.length, "selected", "selected", "seleccionado", "seleccionados")}</span>
         <button type="button" onClick={() => markStatus(selectedGames, "played")}>{l("Mark played", "Marcar jugados")}</button>
         <button type="button" onClick={() => markStatus(selectedGames, "completed")}>{l("Mark completed", "Marcar completados")}</button>
         <button type="button" className="ghost" onClick={() => markStatus(selectedGames, "clear")}>{l("Clear recorded status", "Borrar estado registrado")}</button>
@@ -355,7 +363,7 @@ export const CatalogPanel = ({
       </div>}
       <ul className={`catalog-results catalog-${view}`}>
         {visible.map((game) => {
-          const attr = { ...attributes[game.id], ...attributes[canonicalIdentity(game.id, attributes)] };
+          const attr = browsingAttributes(attributes, game.id);
           const canonical = canonicalIdentity(game.id, attributes);
           const categories = categoriesOf(game, attr);
           const duplicates = duplicateTitles.get(nameKey(game.name)) ?? [];
@@ -367,7 +375,7 @@ export const CatalogPanel = ({
           const genreLabels = genreDefinitions.filter((entry) => categories.genres.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label);
           const modeLabels = playModeDefinitions.filter((entry) => categories.playModes.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label);
           const sourceLabel = game.sources.map(displaySource).join(" + ");
-          const disambiguation = duplicates.length > 1 ? game.appId ? ` · App ID ${game.appId}` : ` · ${duplicates.indexOf(game.id) + 1}/${duplicates.length}` : "";
+          const disambiguation = duplicates.length > 1 ? game.appId ? ` · ${l("App ID", "ID de aplicación")} ${game.appId}` : ` · ${number(duplicates.indexOf(game.id) + 1)}/${number(duplicates.length)}` : "";
           const ownership = attr.owned === true ? l("Owned · confirmed", "Propio · confirmado") : attr.owned === false ? l("Not owned", "No propio") :
             game.observations.ownership.status === "observed" ? l("Owned · Steam import", "Propio · Steam") : l("Ownership unknown", "Propiedad desconocida");
           const installation = attr.installed === true ? l("Installed · confirmed", "Instalado · confirmado") :
@@ -384,7 +392,7 @@ export const CatalogPanel = ({
             <div className="catalog-evidence">
               <div className="catalog-availability"><span>{ownership}</span><small>{installation}</small></div>
               <div className="catalog-status"><span data-status={stage}>{statusLabels[stage]}{favorite ? " ★" : ""}</span></div>
-              <div className="catalog-session">{attr.sessionMinutes ? <>{attr.sessionMinutes} min <small>{l("Your estimate", "Tu estimación")}</small></> : <>{l("Unknown", "Desconocida")}</>}</div>
+              <div className="catalog-session">{attr.sessionMinutes ? <>{number(attr.sessionMinutes)} min <small>{l("Your estimate", "Tu estimación")}</small></> : <>{l("Unknown", "Desconocida")}</>}</div>
             </div>
             <div className="catalog-actions">
               <button type="button" className="ghost catalog-details-button" onClick={(event) => {
@@ -396,7 +404,7 @@ export const CatalogPanel = ({
       </ul>
       {pages > 1 && <div className="button-row" aria-label={l("Catalog pages", "Páginas del catálogo")}>
         <button type="button" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>{l("Previous", "Anterior")}</button>
-        <span>{l(`Page ${currentPage + 1} of ${pages}`, `Página ${currentPage + 1} de ${pages}`)}</span>
+        <span>{l(`Page ${number(currentPage + 1)} of ${number(pages)}`, `Página ${number(currentPage + 1)} de ${number(pages)}`)}</span>
         <button type="button" disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>{l("Next", "Siguiente")}</button>
       </div>}
       {detail && <dialog className="catalog-detail" ref={drawerRef} onCancel={(event) => { event.preventDefault(); closeDetails(); }} aria-label={l(`Details for ${detail.name}`, `Detalles de ${detail.name}`)}>
@@ -502,11 +510,11 @@ export const CatalogPanel = ({
           catch { say("Unable to read the CSV.", "No se pudo leer el CSV."); }
         }} /></label>
         {importPreview && <div>
-          <p>{l(`${previewNames.length} titles, ${previewNames.length - uniquePreview.length} duplicate names`, `${previewNames.length} títulos, ${previewNames.length - uniquePreview.length} nombres duplicados`)}</p>
+          <p>{countLabel(previewNames.length, "title", "titles", "título", "títulos")}, {countLabel(previewNames.length - uniquePreview.length, "duplicate name", "duplicate names", "nombre duplicado", "nombres duplicados")}</p>
           {importPreview.issues.length > 0 && <div role="alert">
             <p>{l("Correct these input rows before applying.", "Corrige estas filas antes de aplicar.")}</p>
             <ul>{importPreview.issues.slice(0,20).map((issue,index) => <li key={index}>{describeIssue(issue)}</li>)}</ul>
-            {importPreview.issues.length > 20 && <p>{l(`${importPreview.issues.length - 20} more invalid rows`, `${importPreview.issues.length - 20} filas incorrectas más`)}</p>}
+            {importPreview.issues.length > 20 && <p>{countLabel(importPreview.issues.length - 20, "more invalid row", "more invalid rows", "fila incorrecta más", "filas incorrectas más")}</p>}
           </div>}
           <label className="category-option"><input type="checkbox" checked={keepDuplicates} onChange={(event) => setKeepDuplicates(event.target.checked)} />{l("Keep duplicate titles as separate entries", "Conservar títulos duplicados como entradas distintas")}</label>
           <button type="button" disabled={!!importPreview.issues.length || !(keepDuplicates ? previewNames.length : uniquePreview.length)} onClick={applyPreview}>{l("Add previewed titles", "Añadir títulos de la vista previa")}</button>

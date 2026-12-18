@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { defaultFilters, type AdvancedFilters } from "../../lib/appConfig";
 import { tagLabel } from "../../lib/categories";
 import { invalidRangeReason, type FilterReasonCounts } from "../../lib/selection";
+import { formatCount } from "../../lib/appUtils";
 
 export interface PoolRecoveryProps {
   basePoolCount: number;
@@ -23,6 +24,7 @@ export interface PoolRecoveryProps {
 export function PoolRecovery(props: PoolRecoveryProps) {
   const { i18n } = useTranslation();
   const es = i18n.language.startsWith("es");
+  const number = (value: number) => formatCount(value, i18n.resolvedLanguage);
   const { filters, change, basePoolCount, statusExcludedCount, cooldownExcludedCount } = props;
   const reasons: Record<keyof FilterReasonCounts, [string, Partial<AdvancedFilters>]> = {
     collection: [es ? "Colección" : "Collection", { collectionId: undefined }],
@@ -51,12 +53,12 @@ export function PoolRecovery(props: PoolRecoveryProps) {
     {props.filterTagUnavailable && <p>{es ? "Etiqueta no disponible" : "Unavailable tag"} · {tagLabel(filters.tag, es)}
       <button className="ghost" onClick={() => change({tag:"any"})}>{es ? "Quitar etiqueta" : "Clear tag"}</button></p>}
     {excluded + statusExcludedCount + cooldownExcludedCount > 0 && <details open={excluded + statusExcludedCount + cooldownExcludedCount === basePoolCount}>
-      <summary>{es ? "Exclusiones" : "Exclusions"} · {excluded + statusExcludedCount + cooldownExcludedCount} / {basePoolCount}</summary>
-      <p>{es ? "Estado" : "Status"} {statusExcludedCount - props.snoozedCount} · {es ? "Pospuestos" : "Snoozed"} {props.snoozedCount} · {es ? "Pausa" : "Cooldown"} {cooldownExcludedCount}</p>
+      <summary>{es ? "Exclusiones" : "Exclusions"} · {number(excluded + statusExcludedCount + cooldownExcludedCount)} / {number(basePoolCount)}</summary>
+      <p>{es ? "Estado" : "Status"} {number(statusExcludedCount - props.snoozedCount)} · {es ? "Pospuestos" : "Snoozed"} {number(props.snoozedCount)} · {es ? "Pausa" : "Cooldown"} {number(cooldownExcludedCount)}</p>
       <div className="button-row">
         {(Object.keys(reasons) as (keyof FilterReasonCounts)[]).map((reason) =>
           props.filterReasonCounts[reason] > 0 && <button key={reason} className="ghost" onClick={() => change(reasons[reason][1])}>
-            {es ? "Quitar" : "Remove"} · {reasons[reason][0]} ({props.filterReasonCounts[reason]})
+            {es ? "Quitar" : "Remove"} · {reasons[reason][0]} ({number(props.filterReasonCounts[reason])})
           </button>)}
         {props.unknownExcludedCount > 0 && !filters.includeUnknownSession && (filters.sessionMinutes || filters.minPlayers || filters.sessionParty === "solo") &&
           <button className="ghost" onClick={() => change({includeUnknownSession:true})}>

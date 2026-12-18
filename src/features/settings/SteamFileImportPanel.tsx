@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameEntry } from "../../types";
 import { MAX_BACKUP_BYTES } from "../../lib/portableSnapshot";
+import { formatCountLabel } from "../../lib/appUtils";
 import {
   parseSteamFile, previewSteamImport, SteamFileImportError, type ParsedSteamImport, type SteamImportFailure,
 } from "../../lib/steamFileImport";
@@ -26,6 +27,8 @@ const errors: Record<SteamImportFailure, [string, string]> = {
 export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImportPanelProps) => {
   const { i18n } = useTranslation();
   const l = (english: string, translated: string) => i18n.resolvedLanguage?.startsWith("es") ? translated : english;
+  const countLabel = (value: number, enOne: string, enMany: string, esOne: string, esMany: string) =>
+    formatCountLabel(value, i18n.resolvedLanguage, enOne, enMany, esOne, esMany);
   const [incoming, setIncoming] = useState<ParsedSteamImport | null>(null);
   const [reading, setReading] = useState(false);
   const [message, setMessage] = useState("");
@@ -56,10 +59,11 @@ export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImpor
   };
   const apply = (replace: boolean) => {
     if (!preview) return;
-    if (replace && preview.removals.length && !window.confirm(l(
-      `Replace the Steam import and remove ${preview.removals.length} previously imported entries? Shared game history remains.`,
-      `¿Reemplazar la importación y quitar ${preview.removals.length} entradas anteriores? Se conserva el historial.`,
-    ))) return;
+    if (replace && preview.removals.length && !window.confirm(
+      l("Replace the Steam import and remove", "¿Reemplazar la importación y quitar") + " " +
+      countLabel(preview.removals.length, "previously imported entry", "previously imported entries", "entrada anterior", "entradas anteriores") +
+      l("? Shared game history remains.", "? Se conserva el historial.")
+    )) return;
     const result = replace ? preview.replacement : preview.merged;
     try {
       if (onApply(result) === false) {
@@ -67,7 +71,9 @@ export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImpor
         return;
       }
       setIncoming(null);
-      setMessage(l(`Applied ${result.length} Steam entries. Check the workspace save status.`, `Se aplicaron ${result.length} entradas de Steam. Comprueba el estado de guardado.`));
+      setMessage(l("Applied", result.length === 1 ? "Se aplicó" : "Se aplicaron") + " " +
+        countLabel(result.length, "Steam entry", "Steam entries", "entrada de Steam", "entradas de Steam") +
+        l(". Check the workspace save status.", ". Comprueba el estado de guardado."));
     } catch { setMessage(l("The import could not be applied; retry.", "No se pudo aplicar la importación. Reintenta.")); }
   };
   return (
@@ -87,10 +93,10 @@ export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImpor
       {preview && <div>
         <h3>{l("Import preview", "Vista previa de importación")}</h3>
         <ul>
-          <li>{preview.additions.length} {l("new App IDs", "App ID nuevos")}</li>
-          <li>{preview.matches.length} {l("existing App IDs updated", "App ID existentes actualizados")}</li>
-          <li>{preview.removals.length} {l("removed only on replace", "se eliminan solo al reemplazar")}</li>
-          <li>{preview.duplicateRows} {l("duplicate input rows collapsed", "filas duplicadas consolidadas")}</li>
+          <li>{countLabel(preview.additions.length, "new App ID", "new App IDs", "ID de aplicación nuevo", "ID de aplicación nuevos")}</li>
+          <li>{countLabel(preview.matches.length, "existing App ID updated", "existing App IDs updated", "ID de aplicación existente actualizado", "ID de aplicación existentes actualizados")}</li>
+          <li>{countLabel(preview.removals.length, "removed only on replace", "removed only on replace", "se elimina solo al reemplazar", "se eliminan solo al reemplazar")}</li>
+          <li>{countLabel(preview.duplicateRows, "duplicate input row collapsed", "duplicate input rows collapsed", "fila duplicada consolidada", "filas duplicadas consolidadas")}</li>
         </ul>
         {preview.additions.length > 0 && <details><summary>{l("New games", "Juegos nuevos")}</summary><ul>{preview.additions.slice(0, 50).map((game) => <li key={game.appId}>{game.name}</li>)}</ul></details>}
         {preview.removals.length > 0 && <details><summary>{l("Games removed on replace", "Juegos eliminados al reemplazar")}</summary><ul>{preview.removals.slice(0, 50).map((game) => <li key={game.appId ?? game.name}>{game.name}</li>)}</ul></details>}
@@ -99,7 +105,7 @@ export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImpor
           <button type="button" onClick={() => apply(true)}>{l("Replace Steam library", "Reemplazar biblioteca Steam")}</button>
         </div>
       </div>}
-      <p>{games.length} {l("currently imported games", "juegos importados actualmente")}</p>
+      <p>{countLabel(games.length, "currently imported game", "currently imported games", "juego importado actualmente", "juegos importados actualmente")}</p>
       {onClear && games.length > 0 && <button type="button" onClick={() => {
         if (window.confirm(l("Clear the imported Steam list? Shared history remains.", "¿Borrar la lista importada de Steam? Se conserva el historial."))) onClear();
       }}>{l("Clear Steam import", "Borrar importación Steam")}</button>}

@@ -1,3 +1,4 @@
+import { formatCount } from "../lib/appUtils";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -48,7 +49,7 @@ export function Wheel({ games, rotation, spinning, spinDurationMs = 4800, onSpin
         return <div key={i} aria-hidden="true" className="wheel-label"
           style={{ "--label-angle": angle + "deg", "--label-flip": angle > 180 ? "180deg" : "0deg",
             color: i % 2 === 0 ? "var(--slice-light)" : "var(--slice-dark)" } as CSSProperties}>
-          <span>{labels ? games[index] : index + 1}</span>
+          <span>{labels ? games[index] : formatCount(index + 1, i18n.resolvedLanguage)}</span>
         </div>;
       })}
     </div>

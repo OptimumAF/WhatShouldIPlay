@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { PoolGame } from "../lib/appConfig";
 import type { SelectionAttributeMap } from "../lib/selection";
 import { canonicalGroupCatalog, deriveGroupPool, drawGroupResult, MAX_VETO_ROUNDS, type GroupEvidence, type GroupParticipant, type GroupPlatform } from "../lib/groupSelection";
+import { formatCount, formatCountLabel, formatOdds } from "../lib/appUtils";
 import "./socialTools.css";
 
 interface GroupPickPanelProps {
@@ -17,6 +18,9 @@ export const GroupPickPanel = ({ catalog, attributes = {} }: GroupPickPanelProps
   const { i18n } = useTranslation();
   const spanish = i18n.resolvedLanguage?.startsWith("es");
   const l = (english: string, translated: string) => spanish ? translated : english;
+  const number = (value: number) => formatCount(value, i18n.resolvedLanguage);
+  const countLabel = (value: number, enOne: string, enMany: string, esOne: string, esMany: string) =>
+    formatCountLabel(value, i18n.resolvedLanguage, enOne, enMany, esOne, esMany);
   const [participants, setParticipants] = useState<GroupParticipant[]>(() => [createParticipant(1, spanish), createParticipant(2, spanish)]);
   const [evidence, setEvidence] = useState<GroupEvidence>({ capacity: {}, crossplayConfirmedIds: [] });
   const [vetoedIds, setVetoedIds] = useState<string[]>([]);
@@ -71,7 +75,7 @@ export const GroupPickPanel = ({ catalog, attributes = {} }: GroupPickPanelProps
               </select></label>
             </div>
             <details className="social-disclosure">
-              <summary>{l(`Own and can play · ${participant.confirmedGameIds.length} confirmed`, `Posee y puede jugar · ${participant.confirmedGameIds.length} confirmados`)}</summary>
+              <summary>{l("Own and can play", "Posee y puede jugar")} · {countLabel(participant.confirmedGameIds.length, "confirmed", "confirmed", "confirmado", "confirmados")}</summary>
               <div className="social-title-list">
                 {matching.slice(0, limit).map((game) => {
                   const knownPlatforms = attributes[game.id]?.platforms ?? game.platforms;
@@ -125,8 +129,12 @@ export const GroupPickPanel = ({ catalog, attributes = {} }: GroupPickPanelProps
               }} /><span>{l("Cross-platform play confirmed for this group", "Juego multiplataforma confirmado para este grupo")}</span></label>}
           </div>)}
         </fieldset>}
-        <p className="group-pool-summary" role="status"><strong>{l(`${group.eligible.length} common eligible games`, `${group.eligible.length} juegos comunes elegibles`)}</strong> · {l(`${group.unavailableCount} lack all-participant confirmation, ${group.capacityExcludedCount} lack player capacity, ${group.crossplayExcludedCount} lack cross-platform confirmation, ${group.vetoExcludedCount} vetoed.`,
-          `${group.unavailableCount} sin confirmación de todos, ${group.capacityExcludedCount} sin capacidad suficiente, ${group.crossplayExcludedCount} sin confirmación multiplataforma, ${group.vetoExcludedCount} vetados.`)}</p>
+        <p className="group-pool-summary" role="status"><strong>{countLabel(group.eligible.length, "common eligible game", "common eligible games", "juego común elegible", "juegos comunes elegibles")}</strong> · {[
+          countLabel(group.unavailableCount, "lacks all-participant confirmation", "lack all-participant confirmation", "sin confirmación de todos", "sin confirmación de todos"),
+          countLabel(group.capacityExcludedCount, "lacks player capacity", "lack player capacity", "sin capacidad suficiente", "sin capacidad suficiente"),
+          countLabel(group.crossplayExcludedCount, "lacks cross-platform confirmation", "lack cross-platform confirmation", "sin confirmación multiplataforma", "sin confirmación multiplataforma"),
+          countLabel(group.vetoExcludedCount, "vetoed", "vetoed", "vetado", "vetados"),
+        ].join(", ")}.</p>
         {!group.eligible.length && <p>{l("Confirm more titles, correct player or cross-platform evidence, or change participants to recover.", "Confirma más títulos, corrige la capacidad o el juego multiplataforma, o cambia participantes para recuperar opciones.")}</p>}
         {group.eligible.length > 0 && <details className="social-disclosure"><summary>{l("Review common eligible titles", "Revisar títulos comunes elegibles")}</summary>
           <ul className="group-eligible-list">{group.eligible.map((game) => <li key={game.id}>{game.name}</li>)}</ul>
@@ -136,12 +144,12 @@ export const GroupPickPanel = ({ catalog, attributes = {} }: GroupPickPanelProps
         }}>{l("Pick for the group", "Elegir para el grupo")}</button>
         {result && <div className="group-result" role="status">
           <h3>{result.game.name}</h3>
-          <p>{l("Equal odds among all common eligible titles", "Probabilidad igual entre todos los títulos comunes elegibles")} · {(result.trace.candidates.find((candidate) => candidate.id === result.game.id)!.odds * 100).toFixed(1)}%</p>
+          <p>{l("Equal odds among all common eligible titles", "Probabilidad igual entre todos los títulos comunes elegibles")} · {formatOdds(result.trace.candidates.find(candidate => candidate.id === result.game.id)!.odds, i18n.resolvedLanguage)}</p>
           {!accepted && <div className="button-row">
             <button type="button" onClick={() => setAccepted(true)}>{l("Accept group result", "Aceptar resultado grupal")}</button>
             <button type="button" className="ghost" disabled={vetoedIds.length >= MAX_VETO_ROUNDS} onClick={() => {
               setVetoedIds((current) => [...current, result.game.id]); clearReady();
-            }}>{l(`Public veto (${MAX_VETO_ROUNDS - vetoedIds.length} left)`, `Veto público (quedan ${MAX_VETO_ROUNDS - vetoedIds.length})`)}</button>
+            }}>{l(`Public veto (${number(MAX_VETO_ROUNDS - vetoedIds.length)} left)`, `Veto público (${MAX_VETO_ROUNDS - vetoedIds.length === 1 ? "queda" : "quedan"} ${number(MAX_VETO_ROUNDS - vetoedIds.length)})`)}</button>
           </div>}
           {accepted && <p>{l("Group result accepted.", "Resultado grupal aceptado.")}</p>}
         </div>}

@@ -6,7 +6,7 @@ import test from "node:test";
 import i18next from "i18next";
 import { resources } from "../../src/lib/i18n";
 import { runtimeCopy } from "../../src/lib/runtimeCopy";
-import { formatCurrency, formatFeedError, formatOdds, formatRelativeFreshness, formatSyncTimestamp } from "../../src/lib/appUtils";
+import { formatCount, formatCountLabel, formatCurrency, formatFeedError, formatNumber, formatOdds, formatRelativeFreshness, formatSyncTimestamp } from "../../src/lib/appUtils";
 import { CloudSyncError, formatCloudSyncError } from "../../src/lib/cloudSyncClient";
 
 function flatten(values: Record<string, unknown>, prefix = ""): Record<string, string> {
@@ -58,9 +58,13 @@ test("localized counts, status messages, and safe provider error codes retain se
   await instance.init({ lng: "en", fallbackLng: "en", resources });
   assert.equal(instance.t("messages.steamImported", { count: 1 }), "Imported 1 game from Steam.");
   assert.equal(instance.t("messages.steamImported", { count: 2 }), "Imported 2 games from Steam.");
+  assert.equal(instance.t("messages.steamImported", { count: 1000 }), "Imported 1,000 games from Steam.");
   await instance.changeLanguage("es");
   assert.equal(instance.t("messages.steamImported", { count: 1 }), "Se importó 1 juego de Steam.");
   assert.equal(instance.t("messages.steamImported", { count: 2 }), "Se importaron 2 juegos de Steam.");
+  assert.equal(instance.t("messages.steamImported", { count: 1000 }), "Se importaron 1.000 juegos de Steam.");
+  assert.equal(instance.t("collectionPager.page", { current: 1000, total: 1200 }), "Página 1.000 de 1.200");
+  assert.equal(instance.t("statusExcludedSuffix", { count: 1 }), " (1 excluido por estado de juego)");
   assert.match(instance.t("poolSummary", { count: 1, statusExcluded: "", cooldownExcluded: "" }), /^1 juego candidato/);
   const translate = (key: string, options?: Record<string, unknown>) => String(instance.t(key, options));
   assert.equal(formatFeedError(new Error("Unable to load game data (503)"), translate), "No se pudieron cargar los datos de juegos (503).");
@@ -74,6 +78,12 @@ test("localized counts, status messages, and safe provider error codes retain se
 });
 
 test("odds, known currencies, revisions, and relative freshness follow the chosen locale", () => {
+  assert.equal(formatCount(1000, "en"), "1,000");
+  assert.equal(formatCount(1000, "es"), "1.000");
+  assert.equal(formatNumber(1234.5, { maximumFractionDigits: 1 }, "es"), "1.234,5");
+  assert.equal(formatCountLabel(1, "en", "title", "titles", "título", "títulos"), "1 title");
+  assert.equal(formatCountLabel(0, "es", "title", "titles", "título", "títulos"), "0 títulos");
+  assert.equal(formatCountLabel(1000, "es", "title", "titles", "título", "títulos"), "1.000 títulos");
   assert.equal(formatOdds(0.123, "en"), "12.3%");
   assert.match(formatOdds(0.123, "es"), /^12,3\s*%$/);
   assert.match(formatCurrency(9.5, "EUR", "Unknown", "en"), /^EUR\s*9\.50$/);

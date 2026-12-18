@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { PoolSourceObservation } from "../../lib/appConfig";
+import { formatNumber } from "../../lib/appUtils";
 
 const features = new Map<string, [string, string]>([
   ["controller-full", ["Full controller support", "Compatibilidad total con mando"]],
@@ -39,7 +40,7 @@ export function SourceDetails({item}: {item: PoolSourceObservation}) {
   const es = language.startsWith("es");
   const l = (en:string, spanish:string) => es ? spanish : en;
   const price = item.price ?? (item.priceUsd !== undefined && item.priceUsd >= 0 ? {amount:item.priceUsd,currency:"USD"} : undefined);
-  const amount = price && new Intl.NumberFormat(language, {maximumFractionDigits: 6}).format(price.amount);
+  const amount = price && formatNumber(price.amount, {maximumFractionDigits: 6}, language);
   const estimate = item.lengthEstimate;
   const length = estimate?.value ?? item.estimatedLength;
   const method = {

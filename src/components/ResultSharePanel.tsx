@@ -5,6 +5,7 @@ import {
   publicShareText, type PublicGame, type PublicShare,
 } from "../lib/publicShare";
 import type { PoolGame } from "../lib/appConfig";
+import { formatCount } from "../lib/appUtils";
 import "./socialTools.css";
 
 interface ResultSharePanelProps {
@@ -121,13 +122,14 @@ export const ResultSharePanel = ({ winner, catalog = [] }: ResultSharePanelProps
                   localId: game.id, name: game.name, appId: game.appId, manual: game.sources.includes("manual"),
                 }]);
               }} />
-              <span>{game.name}{game.sources.includes("manual") && <small>{l("Manual title", "Título manual")}</small>}{game.appId && <small>Steam App ID {game.appId}</small>}</span>
+              <span>{game.name}{game.sources.includes("manual") && <small>{l("Manual title", "Título manual")}</small>}{game.appId && <small>{l("Steam App ID", "ID de aplicación de Steam")} {game.appId}</small>}</span>
             </label>;
           })}
           {!matching.length && <p>{l("No matching titles.", "No hay títulos coincidentes.")}</p>}
         </div>
         {matching.length > limit && <button type="button" className="ghost" onClick={() => setLimit((value) => value + 24)}>{l("More titles", "Más títulos")}</button>}
-        <p role="status">{selected.length}/12 {l("titles selected, in order", "títulos seleccionados, en orden")}</p>
+        <p role="status">{formatCount(selected.length, i18n.resolvedLanguage)}/12 {selected.length === 1
+          ? l("title selected, in order", "título seleccionado, en orden") : l("titles selected, in order", "títulos seleccionados, en orden")}</p>
         {!!selected.length && <ol className="social-selected">{selected.map((game) => <li key={game.localId}>
           <span>{game.name}</span><button type="button" className="ghost" aria-label={l(`Remove ${game.name} from challenge`, `Quitar ${game.name} del reto`)} onClick={() => { invalidateChallenge(); setSelected((current) => current.filter((entry) => entry.localId !== game.localId)); }}>×</button>
         </li>)}</ol>}

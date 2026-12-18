@@ -39,6 +39,11 @@ for (const size of [0, 1, 2, 6, 12, 50, 500, 5000]) {
     await expect(line.locator("b")).toHaveText(winner!);
     if (size > 6) await expect(line.locator(".spine")).toHaveText(label!);
     expect(await line.innerText()).toContain("%");
+    expect(await line.evaluate(row => {
+      const number = row.querySelector(".spine")!;
+      return number.scrollWidth <= number.clientWidth + 1 &&
+        number.getBoundingClientRect().right < row.querySelector("b")!.getBoundingClientRect().left;
+    })).toBe(true);
   });
 }
 

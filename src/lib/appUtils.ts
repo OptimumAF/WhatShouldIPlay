@@ -17,7 +17,21 @@ const locale = (language?: string): string =>
   (language ?? i18n.resolvedLanguage ?? i18n.language)?.toLowerCase().startsWith("es") ? "es" : "en";
 
 export const formatNumber = (value: number, options?: Intl.NumberFormatOptions, language?: string) =>
-  new Intl.NumberFormat(locale(language), options).format(value);
+  // The ES2022 type library predates the explicit Intl grouping modes.
+  new Intl.NumberFormat(locale(language), { useGrouping: "always", ...options } as Intl.NumberFormatOptions).format(value);
+
+export const formatCount = (value: number, language?: string) =>
+  formatNumber(value, { maximumFractionDigits: 0 }, language);
+
+export const formatCountLabel = (
+  value: number, language: string | undefined,
+  enSingular: string, enPlural: string, esSingular: string, esPlural: string,
+) => {
+  const label = locale(language) === "es"
+    ? (value === 1 ? esSingular : esPlural)
+    : (value === 1 ? enSingular : enPlural);
+  return `${formatCount(value, language)} ${label}`;
+};
 
 export const formatList = (values: string[], language?: string) =>
   new Intl.ListFormat(locale(language), { type: "conjunction", style: "long" }).format(values);

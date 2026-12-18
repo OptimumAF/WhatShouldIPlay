@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { AdvancedFilters } from "../lib/appConfig";
 import { invalidRangeReason } from "../lib/selection";
 import { resetSessionFilters, type SessionSettings } from "../lib/session";
+import { formatCountLabel } from "../lib/appUtils";
 
 interface SessionControlsProps {
   collections: readonly import("../lib/appSchemas").Collection[];
@@ -71,8 +72,8 @@ export const SessionControls = ({ collections, value, onChange, eligibleCount, p
       </div>
       <p>{l("Time and player estimates come from your game details. Unknown estimates require the explicit option above. Owned and installed constraints require evidence.", "Las estimaciones de duración y jugadores provienen de tus detalles del juego. Los datos desconocidos requieren la opción anterior. Propiedad e instalación necesitan confirmación.")}</p>
       <p>{weightedMode ? l("Mood / energy is a preference that raises the weight of matching tags by 25%.", "Ánimo / energía es una preferencia que aumenta un 25% el peso de etiquetas coincidentes.") : l("Equal mode ignores mood weighting.", "El modo igualitario ignora la ponderación de ánimo.")}</p>
-      {invalidSession && <p role="alert">{l("Use a whole-number time budget from 1 to 10080 minutes and player count from 1 to 64.", "Usa minutos enteros de 1 a 10080 y un número de jugadores de 1 a 64.")}</p>}
-      {preview !== undefined && <p role="status">{dirty ? l(`Preview: ${preview} eligible games`, `Vista previa: ${preview} juegos elegibles`) : l(`${preview} eligible games`, `${preview} juegos elegibles`)}</p>}
+      {invalidSession && <p role="alert">{l("Use a whole-number time budget from 1 to 10,080 minutes and player count from 1 to 64.", "Usa minutos enteros de 1 a 10.080 y un número de jugadores de 1 a 64.")}</p>}
+      {preview !== undefined && <p role="status">{dirty && l("Preview: ", "Vista previa: ")}{formatCountLabel(preview, i18n.resolvedLanguage, "eligible game", "eligible games", "juego elegible", "juegos elegibles")}</p>}
       <div className="button-row">
         <button type="button" disabled={!dirty || invalidSession} onClick={() => { onChange({ ...draft, preferenceTag: draft.preferenceTag?.trim() || undefined }); setPatch({}); }}>{l("Apply session choices", "Aplicar opciones de sesión")}</button>
         {dirty && <button type="button" className="ghost" onClick={() => setPatch({})}>{l("Cancel changes", "Cancelar cambios")}</button>}

@@ -129,3 +129,7 @@ textarea { resize: vertical; margin-top: var(--space-2); }
   .nav-tab{padding:.4rem .55rem;}
 }
 @media(max-width:460px){.room-header{grid-template-columns:minmax(0,1fr);}.room-preferences{grid-column:1;grid-row:2;justify-content:flex-start;}.room-header nav{grid-row:3;}.room-brand strong{font-size:1.3rem;}}
+
+.public-exchange { border-top: 1px solid var(--rule); padding-block: .8rem; overflow-wrap: anywhere; }
+.public-exchange summary { min-height: 44px; font-weight: 700; cursor:pointer; }
+.public-exchange textarea { display:block; width:100%; margin-block:.6rem; }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const gameName = z.string().trim().min(1).max(180).refine((name) =>
-  !/[\u0000-\u001f\u007f]/.test(name) && !/(?:^|:)(?:[a-z]:[\\/]|\\\\|file:\/\/|\/)/i.test(name));
+  !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\\]/.test(name) && !/(?:^|:|\s|~)\//.test(name));
 const publicGameSchema = z.object({
   name: gameName,
   appId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),

@@ -19,6 +19,7 @@ mod metadata_details;
 mod portable;
 mod profiles;
 mod provenance;
+mod public_exchange;
 mod scan;
 mod shortlist;
 mod source_health;
@@ -965,6 +966,10 @@ fn App() -> Element {
                         ui_copy.spin_button_label,
                         ui_copy.you_should_play_label,
                     )}
+                    public_exchange::PublicExchange {
+                        lang,
+                        receipt: (spin.spin_history)().first().cloned(),
+                    }
 
                     }
                 }

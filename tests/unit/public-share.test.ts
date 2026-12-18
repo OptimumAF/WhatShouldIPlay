@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { challengeWinnerIndex, createPublicResult, createSeededChallenge, decodePublicShare, encodePublicShare, publicShareLink, publicShareText } from "../../src/lib/publicShare";
 
 test("public result allowlist drops identity, private source, session and path fields", () => {
@@ -33,4 +34,17 @@ test("share decoder rejects hostile shapes, bad encodings and oversized content"
   const hostile = btoa(JSON.stringify({ version: 1, kind: "result", game: { name: "Test", url: "javascript:alert(1)" } })).replace(/=+$/, "");
   assert.throws(() => decodePublicShare("#share=" + hostile));
   assert.equal(decodePublicShare("#other"), null);
+});
+
+test("web and desktop agree on public result, seeded picks and rejected shares", () => {
+  const examples = JSON.parse(readFileSync("tests/fixtures/public-exchange.json", "utf8"));
+  for (const {fragment, winner} of examples) {
+    if (!winner) {
+      assert.throws(() => decodePublicShare(fragment));
+      continue;
+    }
+    const item = decodePublicShare(fragment);
+    assert.ok(item);
+    assert.equal(item.kind === "result" ? item.game.name : item.games[challengeWinnerIndex(item)].name, winner);
+  }
 });

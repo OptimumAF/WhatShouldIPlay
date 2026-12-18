@@ -168,7 +168,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          # The 2025 runner creates a WebView2 profile but publishes no
+          # DevToolsActivePort. See actions/runner-images#14738. Build on
+          # latest, then verify the same final bytes on a separate 2022 VM.
+          - os: windows-2022
             platform: windows
           - os: ubuntu-24.04
             platform: linux

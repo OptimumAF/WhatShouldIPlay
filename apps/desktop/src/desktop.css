@@ -76,6 +76,12 @@ textarea { resize: vertical; margin-top: var(--space-2); }
 .winner { padding: var(--space-4); border: 1px solid var(--brand); border-left: 5px solid var(--brand); background: var(--paper); border-radius: var(--radius-md); box-shadow: var(--shadow); }
 .winner strong { font-family: var(--display); font-size: 2rem; color: var(--brand); }
 .winner .status-choice { max-width: 260px; }
+.winner-rich { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.winner-rich > * { min-width: 0; margin-block: 0; overflow-wrap: anywhere; }
+.winner-rich > button, .winner-rich > a { justify-self: start; }
+.winner-rich > label { display: grid; gap: var(--space-1); }
+.winner-rich input { min-width: 0; max-width: 100%; }
+.winner-rich > strong { line-height: 1.15; }
 .source-chip { display: inline-flex; border: 1px solid var(--border); padding: 2px 7px; color: var(--ink); font-size: .85rem; border-radius: var(--radius-sm); }
 @media (max-width: 600px) {
   .layout { padding: 12px; }

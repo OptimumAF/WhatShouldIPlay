@@ -538,6 +538,10 @@ pub(crate) fn render_wheel_panel(
         .and_then(|entry| entry.spun_at.clone())
         .unwrap_or_default();
     let focus_new_receipt = display.is_some();
+    // A shortlist has no spin button. Use the active mode when a receipt
+    // closes in that view, or if the draw exhausted the eligible pool.
+    const RESTORE_PICKER: &str = "(document.querySelector('[data-couch-pick]:enabled') || document.querySelector('[data-choice-modes] [aria-pressed=true]:enabled') || document.querySelector('.nav-tab.active'))?.focus();";
+
     rsx! {
         section { class: "panel panel-primary",
             h2 { "{tr(lang, \"Wheel\", \"Ruleta\")}" }
@@ -619,8 +623,8 @@ pub(crate) fn render_wheel_panel(
             if !winner().is_empty() && !result_dismissed() {
                 div { key:"{receipt_key}", class: "winner winner-rich", role: "region", tabindex:"-1","data-wsip-result":"true","aria-label":tr(lang,"Chosen game result","Resultado de juego elegido"),
                     onmounted:move |event|async move {if focus_new_receipt{let _=event.data().set_focus(true).await;}},
-                    onkeydown:move |event|{if event.key()==Key::Escape{launch_session.write().cancel();result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");}},
-                    button{class:"ghost",onclick:move |_|{launch_session.write().cancel();result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");},{tr(lang,"Close result","Cerrar resultado")}}
+                    onkeydown:move |event|{if event.key()==Key::Escape{launch_session.write().cancel();result_dismissed.set(true);document::eval(RESTORE_PICKER);}},
+                    button{class:"ghost",onclick:move |_|{launch_session.write().cancel();result_dismissed.set(true);document::eval(RESTORE_PICKER);},{tr(lang,"Close result","Cerrar resultado")}}
                     p { "{you_should_play_label}" }
                     strong { "{winner}" }
                     p { "{tr(lang, \"Sources\", \"Fuentes\")}" }
@@ -664,9 +668,9 @@ pub(crate) fn render_wheel_panel(
                         class: "wheel",
                         style: format!(
                             "--rotation:{}deg;--transition:{};--wheel-bg:{};",
-                            wheel_rotation(),
+                            if visible_count == 0 { 0.0 } else { wheel_rotation() },
                             if spinning() { &visible_transition } else { "none" },
-                            visible_background
+                            if visible_count == 0 { "var(--paper)" } else { &visible_background }
                         ),
                         ontransitionend: move |_| {
                             if let Some(operation) = pending_spin() {
@@ -683,9 +687,15 @@ pub(crate) fn render_wheel_panel(
                                 );
                             }
                         },
-                        div { class: "wheel-hub", ontransitionend: move |event| event.stop_propagation() }
+                        if visible_count > 0 { div { class: "wheel-hub", ontransitionend: move |event| event.stop_propagation() } }
                         if visible_count == 0 {
-                            div { class: "wheel-empty", "{tr(lang, \"Add or load games first\", \"Agrega o carga juegos primero\")}" }
+                            div { class: "wheel-empty",
+                                {if base_count > 0 {
+                                    tr(lang,"No eligible games","Sin juegos elegibles")
+                                } else {
+                                    tr(lang,"Add games to begin","Agrega juegos para empezar")
+                                }}
+                            }
                         } else if visible_count <= 50 {
                             for (index, (label_angle, label_flip, game_name)) in visible_labels.iter().enumerate() {
                                 div {

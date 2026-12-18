@@ -42,7 +42,7 @@ fn sample(weights: &[f64], rng: &mut impl rand::Rng) -> Vec<usize> {
 }
 pub(crate) fn render_switch(lang: UiLang, mut state: ShortlistState, disabled: bool) -> Element {
     rsx! {
-        div {class:"button-row",
+        div {class:"button-row","data-choice-modes":"true",
             button {class:if (state.showing)(){"ghost"}else{"ghost is-active"},"aria-pressed":!(state.showing)(),disabled,onclick:move |_|state.showing.set(false),{tr(lang,"Pick for me","Elige por mí")}}
             button {class:if (state.showing)(){"ghost is-active"}else{"ghost"},"aria-pressed":(state.showing)(),disabled,onclick:move |_|state.showing.set(true),{tr(lang,"Show three","Mostrar tres")}}
         }

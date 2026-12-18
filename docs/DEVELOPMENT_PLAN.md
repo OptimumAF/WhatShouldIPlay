@@ -20,7 +20,7 @@ The December review added #87 for category semantics, #88 for distinct draw and 
 
 ## December 18 roadmap reconciliation
 
-Use roadmap #49 for delivery order, issue dependencies and release scope. The baseline findings and handoffs below are dated historical records. Use the linked issues in this table for current acceptance and the progressive verification log for each milestone. In particular, M10.06 and M10.07 now have a [successful three-platform rehearsal](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396717429). The M11 release review remains open.
+Use roadmap #49 for delivery order, issue dependencies and release scope. The baseline findings and handoffs below are dated historical records. Use the linked issues in this table for current acceptance and the progressive verification log for each milestone. In particular, M10.06 and M10.07 now have a [successful three-platform rehearsal](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401370522). The M11 release review remains open.
 
 | Owning issue | Existing unfinished IDs at December 18 audit |
 |---|---|

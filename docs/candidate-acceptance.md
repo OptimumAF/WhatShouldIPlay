@@ -1,6 +1,6 @@
 # Game Room 0.3.0 candidate assessment
 
-**Decision on December 18, 2026** — Hold public distribution. The reviewed candidate for both clients is [192431626b23eab7623ee9e0eec6fbc93c89ac20](https://github.com/OptimumAF/WhatShouldIPlay/commit/192431626b23eab7623ee9e0eec6fbc93c89ac20). Version 0.3.0 distinguishes this work from the previous public Windows tag v0.2.4. Later integration work on the feed review workflow does not change these package bytes. A new release revision requires its own checks, packages and approval.
+**Decision on December 18, 2026** — Hold public distribution. The reviewed candidate for both clients is [7f30c420aa8caaad42fe0e4d334e082147765a34](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f30c420aa8caaad42fe0e4d334e082147765a34). Version 0.3.0 distinguishes this work from the previous public Windows tag v0.2.4. This build replaces the earlier 1924316 rehearsal. It includes the December feed from [PR #90](https://github.com/OptimumAF/WhatShouldIPlay/pull/90) and protections against replacing good provider observations with older or empty results. A new release revision requires its own checks, packages and approval.
 
 [Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) owns acceptance for all phases. [Client support](feature-parity.md) defines available features. [The log](verification-log.md) records failures as well as passes. The core under review is local choice without an account, explanation of the result, library editing, session rules, shortlist, journal, recovery and portable backup. The web build supports offline reopening after a complete cache. Desktop provides a local workspace, scan review and platform-specific launch controls. No open roadmap item has been waived.
 
@@ -8,18 +8,18 @@
 
 | Target | Evidence | Limits |
 |---|---|---|
-| Production web build | [Web CI](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396657985), [Orca](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396658011) and [visual comparison](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396658088). Desktop and narrow viewports, Chromium, Firefox, WebKit, keyboard, reduced motion, Axe and Lighthouse. | Browser engine coverage excludes actual phones and Safari hardware. Public Pages has a separate deployment gate. |
-| Windows x64 portable | [Clean Server 2022 rehearsal](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396717429/job/155490160722) and local Windows build 26300. First pick, legacy upgrade, receipt, settings and history after restart and rollback. | Unsigned. Server 2025 could build the app but could not expose the test endpoint. No SmartScreen or trusted signing claim. |
-| Linux x64 Debian package | [Ubuntu 24.04](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396717429/job/155490160806). Install, reinstall, remove, restore, native selection and restart on an isolated display. | Package dependencies and desktop entry checked. Other distributions and interactive desktop sessions are outside this evidence. |
-| macOS ARM64 bundle | [macOS 26.7.3](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396717429/job/155490160712). Archive, plist, executable, writer lease, clean and historical profiles, staged replacement, removal and restored saves. | Startup did not write v4 over v3. Interactive migration, Gatekeeper, VoiceOver, signature and notarization need separate verification. |
+| Production web build | [Web CI](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401289413), [Orca](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401289367) and [visual comparison](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401289438). Desktop and narrow viewports, Chromium, Firefox, WebKit, keyboard, reduced motion, Axe and Lighthouse. | Browser engine coverage excludes actual phones and Safari hardware. Public Pages has a separate deployment gate. |
+| Windows x64 portable | [Clean Server 2022 rehearsal](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401370522/job/155508307509) and local Windows build 26300. First pick, legacy upgrade, receipt, settings and history after restart and rollback. | Unsigned. Server 2025 could build the app but could not expose the test endpoint. No SmartScreen or trusted signing claim. |
+| Linux x64 Debian package | [Ubuntu 24.04](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401370522/job/155508307478). Install, reinstall, remove, restore, native selection and restart on an isolated display. | Package dependencies and desktop entry checked. Other distributions and interactive desktop sessions are outside this evidence. |
+| macOS ARM64 bundle | [macOS 26.7.3](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401370522/job/155508307461). Archive, plist, executable, writer lease, clean and historical profiles, staged replacement, removal and restored saves. | Startup did not write v4 over v3. Interactive migration, Gatekeeper, VoiceOver, signature and notarization need separate verification. |
 
-The [nonpublishing run](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50396717429) verifies provenance on the packages, manifests and checksums. Reviewed SHA-256 values follow.
+The [nonpublishing run](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401370522) verifies provenance on the packages, manifests and checksums. Reviewed SHA-256 values follow.
 
 | Candidate | SHA-256 |
 |---|---|
-| Windows portable | `347343259a21c3fb535015a669ad17bc2950d46c75356e04989b9d976a73cc1c` |
-| Linux deb | `60fc651b40cb46fb3b0cf3850e56d752c839cb1c0a5bc8c2ef01489eb4e983ec` |
-| macOS app archive | `9aed051d9fa0f9cf1da4c903cec0542ef612d4885960a8217ea4ccb46f71ddb0` |
+| Windows portable | `8c40e3f315f15f83f882040e7e014a954f1a3a55f557c88621615b57627b356a` |
+| Linux deb | `e92a18563f8326a2e803b4f1bbe3e9c064b6695de13b4ab45a84a89244e7c18c` |
+| macOS app archive | `c2c29e2328206f7ddd8cb59960f01e09753cd3415cf39fe21a507a98f8b94967` |
 
 The last published tag was Windows only. Its older in-memory manual list cannot be recovered after quitting. The local upgrade check used the tag's source build, a genuine v3 save produced by the later b4f8203 writer and the downloaded 0.3.0 Windows candidate. The historical release download had a temporary certificate with an untrusted chain. No trust settings were changed. Linux and macOS used same-candidate replacement. See [the release procedure](RELEASING.md) for the distinctions and rollback instructions.
 

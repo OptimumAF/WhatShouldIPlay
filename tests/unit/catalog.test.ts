@@ -62,3 +62,18 @@ test("known non-game exclusion is explicit, artwork references are validated, un
   assert.equal(pool.find((game) => game.id === "manual:unknown")?.artworkUrl, undefined);
   assert.equal(pool.find((game) => game.id === "manual:game")?.artworkUrl, "https://example.test/cover.png");
 });
+
+test("catalog browsing supports tags, shelves and distinct playing/resting state", () => {
+  const catalog = buildSelectionPool(entries, defaultEnabledSources, defaultSourceWeights);
+  const attributes = {
+    "manual:one": { status: "playing" as const, tags: ["Relaxed"] },
+    "manual:two": { snoozeUntil: "2026-01-01T18:00:00Z" },
+  };
+  const status = { ...emptyStatus, now: Date.parse("2026-01-01T17:00:00Z"),
+    collections: [{ id: "shelf", name: "Weekend", gameIds: ["manual:one"] }] };
+  assert.deepEqual(filterCatalog(catalog, { ...defaultCatalogFilters, query: "relaxed" }, attributes, status).map((game) => game.id), ["manual:one"]);
+  assert.deepEqual(filterCatalog(catalog, { ...defaultCatalogFilters, shelfId: "shelf" }, attributes, status).map((game) => game.id), ["manual:one"]);
+  assert.equal(filterCatalog(catalog, { ...defaultCatalogFilters, shelfId: "missing" }, attributes, status).length, 0);
+  assert.deepEqual(filterCatalog(catalog, { ...defaultCatalogFilters, status: "playing" }, attributes, status).map((game) => game.id), ["manual:one"]);
+  assert.deepEqual(filterCatalog(catalog, { ...defaultCatalogFilters, status: "resting" }, attributes, status).map((game) => game.id), ["manual:two"]);
+});

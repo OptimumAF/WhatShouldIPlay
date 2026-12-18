@@ -35,10 +35,12 @@ test("legacy manual game keeps its identity, history, and played status after re
   }, settings);
   await page.goto("/");
   await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Details for Old Name" }).click();
   const rename = page.getByRole("textbox", { name: "Rename Old Name" });
   await rename.fill("New Name");
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByRole("textbox", { name: "Rename New Name" })).toHaveValue("New Name");
+  await page.getByRole("button", { name: "Close details" }).click();
 
   await expect.poll(async () => page.evaluate(() => {
     const records = JSON.parse(localStorage.getItem("pickagame.manual-records.v1") ?? "[]") as Array<{ id: string; name: string }>;
@@ -58,7 +60,9 @@ test("legacy manual game keeps its identity, history, and played status after re
 
   await page.reload();
   await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Details for New Name" }).click();
   await expect(page.getByRole("textbox", { name: "Rename New Name" })).toHaveValue("New Name");
+  await page.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li").first()).toContainText("New Name");
   await page.getByRole("tab", { name: "Tonight" }).click();
@@ -205,15 +209,19 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
   expect(JSON.stringify(remoteSnapshot)).not.toContain("synthetic-auth-only");
 
   await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Details for Cloud Name" }).click();
   await page.getByRole("textbox", { name: "Rename Cloud Name" }).fill("Local Change");
   await page.getByRole("button", { name: "Save name" }).first().click();
   await expect(page.getByRole("textbox", { name: "Rename Local Change" })).toHaveValue("Local Change");
+  await page.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Backup & sync" }).click();
   await page.getByRole("button", { name: "Pull Sync" }).click();
   await page.getByRole("button", { name: "Replace included sections" }).click();
   await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Details for Cloud Name" }).click();
   await expect(page.getByRole("textbox", { name: "Rename Cloud Name" })).toHaveValue("Cloud Name");
+  await page.getByRole("button", { name: "Close details" }).click();
   await page.reload();
   await page.getByRole("tab", { name: "Journal" }).click();
   await expect(page.locator(".history-list li").first()).toContainText("Cloud Name");

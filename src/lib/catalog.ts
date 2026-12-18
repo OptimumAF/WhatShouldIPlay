@@ -1,3 +1,4 @@
+import type { Collection } from "./appSchemas";
 import type { PoolGame, GameStatusRecord } from "./appConfig";
 import { categoriesOf, matchesCategories, type CategorySelection } from "./categories";
 import { canonicalIdentity, safeArtworkUrl, type SelectionAttributeMap } from "./selection";
@@ -6,7 +7,8 @@ export interface CatalogViewFilters extends CategorySelection {
   query: string;
   source: string;
   availability: "all" | "collection" | "discover" | "owned" | "installed";
-  status: "all" | "played" | "completed" | "unplayed" | "favorite";
+  status: "all" | "played" | "completed" | "unplayed" | "favorite" | "playing" | "resting";
+  shelfId?: string;
   platform: "any" | "windows" | "mac" | "linux";
   missingDetails: boolean;
   gamesOnly: boolean;
@@ -24,6 +26,8 @@ export interface CatalogStatus {
   completedRecords: readonly GameStatusRecord[];
   playedGames?: readonly string[];
   completedGames?: readonly string[];
+  collections?: readonly Collection[];
+  now?: number;
 }
 export const filterCatalog = (
   catalog: readonly PoolGame[],
@@ -36,6 +40,10 @@ export const filterCatalog = (
   const playedNames = new Set((status.playedGames ?? []).map(normalized));
   const completedNames = new Set((status.completedGames ?? []).map(normalized));
   const query = normalized(filters.query);
+  const shelf = status.collections?.find((item) => item.id === filters.shelfId);
+  const shelfIds = shelf ? new Set(shelf.gameIds.map((id) => canonicalIdentity(id, attributes))) : undefined;
+  if (filters.shelfId && !shelf) return [];
+  const now = status.now ?? Date.now();
   const entries = catalog.filter((game) => {
     const canonical = canonicalIdentity(game.id, attributes);
     const attr = { ...attributes[game.id], ...attributes[canonical] };
@@ -46,7 +54,8 @@ export const filterCatalog = (
     const played = completed || playedIds.has(canonical) || playedNames.has(normalized(game.name));
     const categories = categoriesOf(game, attr);
     const platforms = new Set([...(attr.platforms ?? []), ...(game.platforms ?? [])]);
-    if (query && !normalized(game.name).includes(query) && !normalized(game.id).includes(query)) return false;
+    if (query && ![game.name, game.id, ...(game.tags ?? []), ...(attr.tags ?? []), ...categories.genres, ...categories.playModes].some((value) => normalized(value).includes(query))) return false;
+    if (shelfIds && !shelfIds.has(canonical)) return false;
     if (filters.source !== "all" && !game.sources.includes(filters.source as PoolGame["sources"][number])) return false;
     if (filters.availability === "collection" && !collection) return false;
     if (filters.availability === "discover" && collection) return false;
@@ -56,6 +65,8 @@ export const filterCatalog = (
     if (filters.status === "completed" && !completed) return false;
     if (filters.status === "unplayed" && played) return false;
     if (filters.status === "favorite" && !attr.favorite) return false;
+    if (filters.status === "playing" && attr.status !== "playing" && attr.status !== "started") return false;
+    if (filters.status === "resting" && !(attr.snoozeUntil && Date.parse(attr.snoozeUntil) > now)) return false;
     if (filters.platform !== "any" && !platforms.has(filters.platform)) return false;
     if (filters.gamesOnly && game.contentType && game.contentType !== "unknown" && game.contentType !== "game") return false;
     if (filters.missingDetails && categories.genres.length && categories.playModes.length && platforms.size && safeArtworkUrl(attr.cover ?? game.artworkUrl)) return false;

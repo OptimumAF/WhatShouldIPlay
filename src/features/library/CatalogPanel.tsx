@@ -55,7 +55,8 @@ type UndoEntry =
 
 const restoreRecords = (current: ManualGameRecord[], records: { record: ManualGameRecord; index: number }[]) => {
   const restored = [...current];
-  for (const { record, index } of records) if (!restored.some((entry) => entry.id === record.id)) restored.splice(Math.min(index, restored.length), 0, record);
+  const existing = new Set(current.map((record) => record.id));
+  for (const { record, index } of records) if (!existing.has(record.id)) { restored.splice(Math.min(index, restored.length), 0, record); existing.add(record.id); }
   return restored;
 };
 
@@ -68,7 +69,7 @@ export const CatalogPanel = ({
   const spanish = i18n.resolvedLanguage?.startsWith("es");
   const l = (english: string, translated: string) => spanish ? translated : english;
   const [filters, setFilters] = useState<CatalogViewFilters>(initialFilters);
-  const [view, setView] = useState<"list" | "grid">("list");
+  const [view, setView] = useState<"list" | "grid">(() => { try { return sessionStorage.getItem(BROWSE_KEY + ".layout") === "grid" ? "grid" : "list"; } catch { return "list"; } });
   const [page, setPage] = useState(0);
   const [detailId, setDetailId] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -80,18 +81,20 @@ export const CatalogPanel = ({
   const [paste, setPaste] = useState("");
   const [importPreview, setImportPreview] = useState<string[] | null>(null);
   const [keepDuplicates, setKeepDuplicates] = useState(false);
+  const [inputFormat, setInputFormat] = useState<"paste" | "csv">("paste");
   const searchRef = useRef<HTMLInputElement>(null);
-  const drawerRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLDialogElement>(null);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
-  const matches = useMemo(() => filterCatalog(catalog, filters, attributes, { playedRecords, completedRecords, playedGames, completedGames }),
-    [catalog, filters, attributes, playedRecords, completedRecords, playedGames, completedGames]);
-  const withoutCategories = useMemo(() => filterCatalog(catalog, { ...filters, genres: [], playModes: [] }, attributes, { playedRecords, completedRecords, playedGames, completedGames }),
-    [catalog, filters, attributes, playedRecords, completedRecords, playedGames, completedGames]);
+  const matches = useMemo(() => filterCatalog(catalog, filters, attributes, { playedRecords, completedRecords, playedGames, completedGames, collections }),
+    [catalog, filters, attributes, playedRecords, completedRecords, playedGames, completedGames, collections]);
+  const withoutCategories = useMemo(() => filterCatalog(catalog, { ...filters, genres: [], playModes: [] }, attributes, { playedRecords, completedRecords, playedGames, completedGames, collections }),
+    [catalog, filters, attributes, playedRecords, completedRecords, playedGames, completedGames, collections]);
   const unknownCount = withoutCategories.filter((game) => {
     const result = evaluateCategories(game, filters, attributes[game.id]);
     return (!result.genreMatches && result.genreUnknown) || (!result.modeMatches && result.modeUnknown);
   }).length;
   const pages = Math.max(1, Math.ceil(matches.length / CATALOG_PAGE_SIZE));
+  const extraFilterCount = Number(filters.source !== "all") + Number(filters.status !== "all") + Number(filters.platform !== "any") + Number(Boolean(filters.shelfId)) + Number(filters.gamesOnly) + Number(filters.sort !== "name");
   const currentPage = Math.min(page, pages - 1);
   const visible = matches.slice(currentPage * CATALOG_PAGE_SIZE, (currentPage + 1) * CATALOG_PAGE_SIZE);
   const detail = catalog.find((game) => game.id === detailId);
@@ -100,7 +103,9 @@ export const CatalogPanel = ({
   const cover = safeArtworkUrl(detailAttributes.cover ?? detail?.artworkUrl);
   const manualById = new Map(manualRecords.map((record) => [record.id, record]));
   useEffect(() => { try { sessionStorage.setItem(BROWSE_KEY, JSON.stringify(filters)); } catch { /* local view still works */ } }, [filters]);
-  useEffect(() => { if (detailId) drawerRef.current?.focus(); }, [detailId]);
+  useEffect(() => { try { sessionStorage.setItem(BROWSE_KEY + ".layout", view); } catch { /* local view still works */ } }, [view]);
+  useEffect(() => { if (detailId && drawerRef.current && !drawerRef.current.open) drawerRef.current.showModal(); }, [detailId]);
+  const closeDetails = () => { drawerRef.current?.close(); setDetailId(""); detailTrigger.current?.focus(); };
   const changeFilters = (update: Partial<CatalogViewFilters>) => {
     setFilters((current) => ({ ...current, ...update })); setPage(0);
   };
@@ -129,7 +134,7 @@ export const CatalogPanel = ({
     if (removed.length && applyManual(manualRecords.filter((record) => !idSet.has(record.id)), { kind: "restore", records: removed })) {
       setSelected((current) => current.filter((id) => !idSet.has(id)));
       setMessage(l(`Removed ${removed.length} manual titles. History and status are kept.`, `Se eliminaron ${removed.length} títulos manuales. Se conservan historial y estados.`));
-      if (ids.includes(detailId)) setDetailId("");
+      if (ids.includes(detailId)) { drawerRef.current?.close(); setDetailId(""); }
       searchRef.current?.focus();
     }
   };
@@ -147,6 +152,11 @@ export const CatalogPanel = ({
     if (applyManual(next)) { setUndo((current) => current.slice(1)); setMessage(l("Last manual edit undone.", "Última edición manual deshecha.")); }
   };
   const selectedGames = catalog.filter((game) => selected.includes(game.id));
+  const duplicateTitles = useMemo(() => {
+    const titles = new Map<string, string[]>(); for (const game of catalog) { const key = nameKey(game.name); titles.set(key, [...(titles.get(key) ?? []), game.id]); } return titles;
+  }, [catalog]);
+  const resolvedPlayed = new Set(playedRecords.map((record) => canonicalIdentity(record.id, attributes)));
+  const resolvedCompleted = new Set(completedRecords.map((record) => canonicalIdentity(record.id, attributes)));
   const markStatus = (games: readonly PoolGame[], kind: "played" | "completed") => {
     const changes = games.map((game) => ({ id: canonicalIdentity(game.id, attributes), name: game.name }));
     if (kind === "completed") {
@@ -185,38 +195,63 @@ export const CatalogPanel = ({
   };
   return (
     <section className="panel catalog-panel" aria-labelledby="catalog-heading">
-      <h2 id="catalog-heading">{l("Game library", "Biblioteca de juegos")}</h2>
-      <label htmlFor="catalog-search">{l("Search titles", "Buscar títulos")}</label>
-      <input id="catalog-search" ref={searchRef} type="search" value={filters.query} onChange={(event) => changeFilters({ query: event.target.value })} />
-      <div className="catalog-controls">
-        <label>{l("Collection / discovery", "Colección / descubrimiento")} <select value={filters.availability} onChange={(event) => changeFilters({ availability: event.target.value as CatalogViewFilters["availability"] })}>
-          <option value="all">{l("All games", "Todos")}</option><option value="collection">{l("My collection", "Mi colección")}</option><option value="discover">{l("Discover", "Descubrir")}</option>
-          <option value="owned">{l("Owned only", "Solo propios")}</option><option value="installed">{l("Installed only", "Solo instalados")}</option>
-        </select></label>
-        <label>{l("Source", "Fuente")} <select value={filters.source} onChange={(event) => changeFilters({ source: event.target.value })}>
-          <option value="all">{l("All sources", "Todas las fuentes")}</option>{Object.entries(sourceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select></label>
-        <label>{l("Status", "Estado")} <select value={filters.status} onChange={(event) => changeFilters({ status: event.target.value as CatalogViewFilters["status"] })}>
-          <option value="all">{l("Any", "Cualquiera")}</option><option value="unplayed">{l("Unplayed", "No jugado")}</option><option value="played">{l("Played", "Jugado")}</option>
-          <option value="completed">{l("Completed", "Completado")}</option><option value="favorite">{l("Favorites", "Favoritos")}</option>
-        </select></label>
-        <label>{l("Platform", "Plataforma")} <select value={filters.platform} onChange={(event) => changeFilters({ platform: event.target.value as CatalogViewFilters["platform"] })}>
-          <option value="any">{l("Any", "Cualquiera")}</option><option value="windows">Windows</option><option value="mac">Mac</option><option value="linux">Linux</option>
-        </select></label>
-        <label>{l("Sort", "Orden")} <select value={filters.sort} onChange={(event) => changeFilters({ sort: event.target.value as CatalogViewFilters["sort"] })}>
-          <option value="name">A–Z</option><option value="name-desc">Z–A</option>
-        </select></label>
-        <label className="category-option"><input type="checkbox" checked={filters.missingDetails} onChange={(event) => changeFilters({ missingDetails: event.target.checked })} />{l("Missing details", "Datos incompletos")}</label>
-        <label className="category-option"><input type="checkbox" checked={filters.gamesOnly} onChange={(event) => changeFilters({ gamesOnly: event.target.checked })} />{l("Games only", "Solo juegos")}</label>
+      <header className="catalog-heading">
+        <h2 id="catalog-heading">{l("Game library", "Biblioteca de juegos")}</h2>
+        <span data-testid="catalog-result-count" role="status">{l(`${matches.length} of ${catalog.length} games`, `${matches.length} de ${catalog.length} juegos`)}</span>
+      </header>
+      <div className="catalog-toolbar">
+        <label htmlFor="catalog-search" className="sr-only">{l("Search titles or tags", "Buscar títulos o etiquetas")}</label>
+        <input id="catalog-search" ref={searchRef} type="search" placeholder={l("Search titles or tags", "Buscar títulos o etiquetas")} value={filters.query} onChange={(event) => changeFilters({ query: event.target.value })} />
+        <div className="catalog-view-switch">
+          <button className="ghost" type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>{l("List", "Lista")}</button>
+          <button className="ghost" type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>{l("Grid", "Cuadrícula")}</button>
+        </div>
+      </div>
+      <div className="catalog-quick-filters">
+        <label>
+          <span className="sr-only">{l("Collection / discovery", "Colección / descubrimiento")}</span>
+          <select value={filters.availability} onChange={(event) => changeFilters({ availability: event.target.value as CatalogViewFilters["availability"] })}>
+            <option value="all">{l("All games", "Todos los juegos")}</option>
+            <option value="collection">{l("My collection", "Mi colección")}</option>
+            <option value="discover">{l("Discover", "Descubrir")}</option>
+            <option value="owned">{l("Owned only", "Solo propios")}</option>
+            <option value="installed">{l("Installed only", "Solo instalados")}</option>
+          </select>
+        </label>
+        <button className="ghost" type="button" aria-pressed={filters.missingDetails} onClick={() => changeFilters({ missingDetails: !filters.missingDetails })}>
+          {l("Needs details", "Faltan datos")}
+        </button>
+        <details className="catalog-more-filters">
+          <summary>{l("Filters", "Filtros")}{extraFilterCount > 0 ? ` · ${extraFilterCount}` : ""}</summary>
+          <div className="catalog-controls">
+            <label>{l("Source", "Fuente")} <select value={filters.source} onChange={(event) => changeFilters({ source: event.target.value })}>
+              <option value="all">{l("All sources", "Todas las fuentes")}</option>{Object.entries(sourceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select></label>
+            <label>{l("Status", "Estado")} <select value={filters.status} onChange={(event) => changeFilters({ status: event.target.value as CatalogViewFilters["status"] })}>
+              <option value="all">{l("Any", "Cualquiera")}</option><option value="unplayed">{l("Unplayed", "No jugado")}</option>
+              <option value="playing">{l("Playing", "Jugando")}</option><option value="resting">{l("Resting", "En pausa")}</option>
+              <option value="played">{l("Played", "Jugado")}</option><option value="completed">{l("Completed", "Completado")}</option><option value="favorite">{l("Favorites", "Favoritos")}</option>
+            </select></label>
+            <label>{l("Platform", "Plataforma")} <select value={filters.platform} onChange={(event) => changeFilters({ platform: event.target.value as CatalogViewFilters["platform"] })}>
+              <option value="any">{l("Any", "Cualquiera")}</option><option value="windows">Windows</option><option value="mac">Mac</option><option value="linux">Linux</option>
+            </select></label>
+            <label>{l("Saved shelf", "Colección guardada")} <select value={filters.shelfId ?? ""} onChange={(event) => changeFilters({ shelfId: event.target.value || undefined })}>
+              <option value="">{l("Any", "Cualquiera")}</option>{filters.shelfId && !collections.some((item) => item.id === filters.shelfId) && <option value={filters.shelfId}>{l("Unavailable shelf", "Colección no disponible")}</option>}{collections.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select></label>
+            <label>{l("Sort", "Orden")} <select value={filters.sort} onChange={(event) => changeFilters({ sort: event.target.value as CatalogViewFilters["sort"] })}>
+              <option value="name">A–Z</option><option value="name-desc">Z–A</option>
+            </select></label>
+            <label className="category-option"><input type="checkbox" checked={filters.gamesOnly} onChange={(event) => changeFilters({ gamesOnly: event.target.checked })} />{l("Games only", "Solo juegos")}</label>
+          </div>
+          <div className="button-row"><button className="ghost" type="button" onClick={() => changeFilters({ ...defaultCatalogFilters, shelfId: undefined })}>{l("Clear browsing filters", "Borrar filtros de búsqueda")}</button>
+            {!(filters.genres?.length || filters.playModes?.length || filters.includeUnknownCategories) && <button className="ghost" type="button" onClick={() => onTransferFilters({ genres: [], playModes: [], includeUnknownCategories: false })}>{l("Use these filters for Tonight", "Usar estos filtros para esta noche")}</button>}
+          </div>
+        </details>
       </div>
       <CategoryFilters value={filters} onChange={changeFilters} unknownCount={unknownCount} idPrefix="catalog-categories" />
-      <div className="button-row">
-        <button type="button" onClick={() => onTransferFilters({ genres: filters.genres, playModes: filters.playModes, includeUnknownCategories: filters.includeUnknownCategories })}>{l("Use these filters for Tonight", "Usar estos filtros para esta noche")}</button>
-        <button className="ghost" type="button" onClick={() => changeFilters(defaultCatalogFilters)}>{l("Clear browsing filters", "Borrar filtros de búsqueda")}</button>
-        <button className="ghost" type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>{l("List", "Lista")}</button>
-        <button className="ghost" type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>{l("Grid", "Cuadrícula")}</button>
-      </div>
-      <p data-testid="catalog-result-count" role="status">{l(`${matches.length} of ${catalog.length} games`, `${matches.length} de ${catalog.length} juegos`)}</p>
+      {(filters.genres?.length || filters.playModes?.length || filters.includeUnknownCategories) ? <div className="catalog-transfer">
+        <button className="ghost" type="button" onClick={() => onTransferFilters({ genres: filters.genres, playModes: filters.playModes, includeUnknownCategories: filters.includeUnknownCategories })}>{l("Use these filters for Tonight", "Usar estos filtros para esta noche")}</button>
+      </div> : null}
       {selectedGames.length > 0 && <div className="button-row catalog-bulk">
         <span>{l(`${selectedGames.length} selected`, `${selectedGames.length} seleccionados`)}</span>
         <button type="button" onClick={() => markStatus(selectedGames, "played")}>{l("Mark played", "Marcar jugados")}</button>
@@ -231,36 +266,51 @@ export const CatalogPanel = ({
         <button type="button" className="ghost" onClick={() => setSelected([])}>{l("Clear selection", "Borrar selección")}</button>
       </div>}
       {message && <p role="status">{message}</p>}
-      {manualRecords.length > 0 && <button className="ghost" type="button" onClick={() => {
-        if (window.confirm(l("Clear all manual titles? History, status and collection references are kept.", "¿Borrar todos los títulos manuales? Se conservan historial, estados y referencias de colecciones."))) removeManual(manualRecords.map((record) => record.id));
-      }}>{l("Clear Manual", "Limpiar manual")}</button>}
       {undo.length > 0 && <button type="button" onClick={undoLatest}>{l("Undo last manual edit", "Deshacer última edición manual")}</button>}
-      {!visible.length && <p>{l("No matching games. Clear filters or add titles.", "No hay juegos que coincidan. Borra filtros o añade títulos.")}</p>}
+      {!visible.length && <div><p>{l("No matching games. Clear filters or add titles.", "No hay juegos que coincidan. Borra filtros o añade títulos.")}</p><button className="ghost" type="button" onClick={() => changeFilters({ ...defaultCatalogFilters, shelfId: undefined })}>{l("Clear browsing filters", "Borrar filtros de búsqueda")}</button></div>}
+      {visible.length > 0 && view === "list" && <div className="catalog-table-head" aria-hidden="true">
+        <span></span><span></span><span>{l("Game", "Juego")}</span><span>{l("Availability evidence", "Disponibilidad")}</span><span>{l("Status", "Estado")}</span><span>{l("Session", "Sesión")}</span><span></span>
+      </div>}
       <ul className={`catalog-results catalog-${view}`}>
         {visible.map((game) => {
-          const attr = attributes[game.id] ?? {};
-          const record = manualById.get(game.id);
+          const attr = { ...attributes[game.id], ...attributes[canonicalIdentity(game.id, attributes)] };
+          const canonical = canonicalIdentity(game.id, attributes);
           const categories = categoriesOf(game, attr);
+          const duplicates = duplicateTitles.get(nameKey(game.name)) ?? [];
+          const completed = resolvedCompleted.has(canonical) || completedGames?.some((name) => nameKey(name) === nameKey(game.name));
+          const played = resolvedPlayed.has(canonical) || playedGames?.some((name) => nameKey(name) === nameKey(game.name));
+          const resting = attr.snoozeUntil && Date.parse(attr.snoozeUntil) > Date.now();
+          const stage = completed ? "completed" : resting ? "resting" : attr.status === "playing" || attr.status === "started" ? "playing" : played ? "played" : attr.status === "saved" ? "saved" : "unplayed";
+          const statusLabels = {
+            completed: l("Completed", "Completado"), resting: l("Resting", "En pausa"), playing: l("Playing", "Jugando"),
+            played: l("Played", "Jugado"), saved: l("Saved", "Guardado"), unplayed: l("Unplayed", "No jugado"),
+          };
+          const genreLabels = genreDefinitions.filter((entry) => categories.genres.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label);
+          const modeLabels = playModeDefinitions.filter((entry) => categories.playModes.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label);
+          const sourceLabel = game.sources.map(displaySource).join(" + ");
+          const disambiguation = duplicates.length > 1 ? game.appId ? ` · App ID ${game.appId}` : ` · ${duplicates.indexOf(game.id) + 1}/${duplicates.length}` : "";
+          const ownership = attr.owned === true ? l("Owned · confirmed", "Propio · confirmado") : attr.owned === false ? l("Not owned", "No propio") :
+            game.observations.ownership.status === "observed" ? l("Owned · Steam import", "Propio · Steam") : l("Ownership unknown", "Propiedad desconocida");
+          const installation = attr.installed === true ? l("Installed · confirmed", "Instalado · confirmado") :
+            attr.installed === false ? l("Not installed", "No instalado") : l("Installation unknown", "Instalación desconocida");
           return <li className="catalog-row" key={game.id}>
-            <label className="catalog-select"><input type="checkbox" aria-label={l(`Select ${game.name}`, `Seleccionar ${game.name}`)} checked={selected.includes(game.id)}
+            <label className="catalog-select"><input type="checkbox" aria-label={l(`Select ${game.name}${disambiguation}`, `Seleccionar ${game.name}${disambiguation}`)} checked={selected.includes(game.id)}
               onChange={() => setSelected((current) => current.includes(game.id) ? current.filter((id) => id !== game.id) : [...current, game.id])} /></label>
             <CatalogCover approved={approved} game={game} override={attr.cover} />
             <div className="catalog-game-info">
               <strong>{game.name}</strong>
-              <span>{game.sources.map(displaySource).join(" + ")} · {game.id}</span>
-              <span>{attr.owned === true ? l("Owned · confirmed", "Propio · confirmado") : attr.owned === false ? l("Not owned", "No propio") : game.observations.ownership.status === "observed" ? l("Owned · Steam import", "Propio · Steam") : l("Ownership unknown", "Propiedad desconocida")}
-                {" · "}{attr.installed === true ? l("Installed · confirmed", "Instalado · confirmado") : attr.installed === false ? l("Not installed", "No instalado") : l("Installation unknown", "Instalación desconocida")}</span>
-              <span>{genreDefinitions.filter((entry) => categories.genres.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label).join(", ")} {playModeDefinitions.filter((entry) => categories.playModes.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label).join(", ")}</span>
-              {record && <form className="catalog-rename" onSubmit={(event) => { event.preventDefault(); renameManual(record, String(new FormData(event.currentTarget).get("name") ?? "")); }}>
-                <input name="name" key={`${record.id}:${record.name}`} defaultValue={record.name} aria-label={l(`Rename ${record.name}`, `Renombrar ${record.name}`)} />
-                <button type="submit" className="ghost compact">{l("Save name", "Guardar nombre")}</button>
-              </form>}
+              <span className="catalog-source">{sourceLabel}{disambiguation}</span>
+              {(genreLabels.length > 0 || modeLabels.length > 0) && <span className="catalog-category-text">{[...genreLabels, ...modeLabels].join(" · ")}</span>}
+            </div>
+            <div className="catalog-evidence">
+              <div className="catalog-availability"><span>{ownership}</span><small>{installation}</small></div>
+              <div className="catalog-status"><span data-status={stage}>{statusLabels[stage]}{attr.favorite ? " ★" : ""}</span></div>
+              <div className="catalog-session">{attr.sessionMinutes ? <>{attr.sessionMinutes} min <small>{l("Your estimate", "Tu estimación")}</small></> : <>{l("Unknown", "Desconocida")}</>}</div>
             </div>
             <div className="catalog-actions">
-              <button type="button" className="ghost compact" onClick={(event) => {
+              <button type="button" className="ghost catalog-details-button" onClick={(event) => {
                 detailTrigger.current = event.currentTarget; setDetailId(game.id); setLinkQuery(""); setLinkTarget("");
-              }} aria-label={l(`Details for ${game.name}`, `Detalles de ${game.name}`)}>{l("Details", "Detalles")}</button>
-              {record && <button type="button" className="ghost compact" onClick={() => removeManual([record.id])} aria-label={l(`Remove ${record.name}`, `Quitar ${record.name}`)}>{l("Remove", "Quitar")}</button>}
+              }} aria-label={l(`Details for ${game.name}${disambiguation}`, `Detalles de ${game.name}${disambiguation}`)} title={l("Details", "Detalles")}>…</button>
             </div>
           </li>;
         })}
@@ -270,9 +320,13 @@ export const CatalogPanel = ({
         <span>{l(`Page ${currentPage + 1} of ${pages}`, `Página ${currentPage + 1} de ${pages}`)}</span>
         <button type="button" disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>{l("Next", "Siguiente")}</button>
       </div>}
-      {detail && <aside className="catalog-detail" ref={drawerRef} tabIndex={-1} aria-label={l(`Details for ${detail.name}`, `Detalles de ${detail.name}`)}>
-        <div className="button-row"><h3>{detail.name}</h3><button type="button" onClick={() => { setDetailId(""); detailTrigger.current?.focus(); }}>{l("Close details", "Cerrar detalles")}</button></div>
-        <p>{labelIdentity(detail)}</p>
+      {detail && <dialog className="catalog-detail" ref={drawerRef} onCancel={(event) => { event.preventDefault(); closeDetails(); }} aria-label={l(`Details for ${detail.name}`, `Detalles de ${detail.name}`)}>
+        <header className="catalog-detail-header"><h3>{detail.name}</h3><button type="button" className="ghost" onClick={closeDetails}>{l("Close details", "Cerrar detalles")}</button></header>
+        <p className="catalog-detail-identity">{detail.sources.map(displaySource).join(" + ")} · {detail.id}</p>
+        {manualById.has(detail.id) && <form className="catalog-rename" onSubmit={(event) => { event.preventDefault(); renameManual(manualById.get(detail.id)!, String(new FormData(event.currentTarget).get("name") ?? "")); }}>
+          <label>{l("Title", "Título")}<input name="name" key={`${detail.id}:${detail.name}`} defaultValue={detail.name} aria-label={l(`Rename ${detail.name}`, `Renombrar ${detail.name}`)} /></label>
+          <button type="submit" className="ghost">{l("Save name", "Guardar nombre")}</button>
+        </form>}
         {cover && <div>
           <p>{detailAttributes.cover ? l("Your artwork", "Tu portada") : l("Provider artwork", "Portada del proveedor")} · {l("Loading reveals your IP address to this site.", "Al cargar, este sitio recibe tu dirección IP.")}</p>
           <button type="button" onClick={() => setApproved(previous => {
@@ -342,14 +396,20 @@ export const CatalogPanel = ({
             }}>{l("Confirm identity link", "Confirmar vínculo")}</button>
           </>}
         </details>
-      </aside>}
-      <details><summary>{l("Batch manual import with preview", "Importación manual por lotes con vista previa")}</summary>
-        <label>{l("Paste titles", "Pegar títulos")} <textarea value={paste} onChange={(event) => setPaste(event.target.value)} rows={4} /></label>
-        <button type="button" onClick={() => previewManual(paste)}>{l("Preview paste", "Vista previa de texto")}</button>
+        {manualById.has(detail.id) && <button type="button" className="ghost catalog-danger" onClick={() => removeManual([detail.id])}>{l("Remove manual title", "Eliminar título manual")}</button>}
+      </dialog>}
+      <details className="catalog-management"><summary>{l("Manual library tools", "Herramientas de biblioteca manual")}</summary>
+        <h3>{l("Batch manual import with preview", "Importación manual por lotes con vista previa")}</h3>
+
+        <label>{l("Import text format", "Formato del texto")} <select value={inputFormat} onChange={(event) => { setInputFormat(event.target.value as "paste" | "csv"); setImportPreview(null); }}>
+          <option value="paste">{l("One title per line or comma", "Un título por línea o coma")}</option><option value="csv">{l("CSV with name column", "CSV con columna name")}</option>
+        </select></label>
+        <label>{l("Paste titles", "Pegar títulos")} <textarea value={paste} onChange={(event) => { setPaste(event.target.value); setImportPreview(null); }} rows={4} /></label>
+        <button type="button" onClick={() => previewManual(paste, inputFormat === "csv")}>{l("Preview paste", "Vista previa de texto")}</button>
         <label>{l("Choose name-column CSV", "Elegir CSV con columna name")} <input type="file" accept=".csv,text/csv" onChange={async (event) => {
           const file = event.target.files?.[0]; event.target.value = "";
-          if (!file || file.size > MAX_BACKUP_BYTES) return;
-          try { const text = await file.text(); setPaste(text); previewManual(text, true); }
+          if (!file) return; if (file.size > MAX_BACKUP_BYTES) { setMessage(l("CSV exceeds 10 MB.", "El CSV supera 10 MB.")); return; }
+          try { const text = await file.text(); setInputFormat("csv"); setPaste(text); previewManual(text, true); }
           catch { setMessage(l("Unable to read the CSV.", "No se pudo leer el CSV.")); }
         }} /></label>
         {importPreview && <div>
@@ -358,6 +418,9 @@ export const CatalogPanel = ({
           <button type="button" onClick={applyPreview}>{l("Add previewed titles", "Añadir títulos de la vista previa")}</button>
           <button type="button" className="ghost" onClick={() => setImportPreview(null)}>{l("Cancel preview", "Cancelar vista previa")}</button>
         </div>}
+      {manualRecords.length > 0 && <button className="ghost" type="button" onClick={() => {
+        if (window.confirm(l("Clear all manual titles? History, status and collection references are kept.", "¿Borrar todos los títulos manuales? Se conservan historial, estados y referencias de colecciones."))) removeManual(manualRecords.map((record) => record.id));
+      }}>{l("Clear Manual", "Limpiar manual")}</button>}
       </details>
     </section>
   );

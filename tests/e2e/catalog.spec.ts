@@ -77,7 +77,7 @@ test("manual details persist and remote cover requests require approval", async 
   await page.locator("#game-edit-genre-rpg").check();
   await page.reload();
   await page.getByRole("tab", { name: "Library" }).click();
-  await page.locator(".catalog-panel summary").first().click();
+  await page.locator("#catalog-categories-genre-rpg").locator("xpath=ancestor::details[1]/summary").click();
   await page.locator("#catalog-categories-genre-rpg").check();
   await expect(page.locator(".catalog-row")).toHaveCount(2);
 });
@@ -147,4 +147,58 @@ test("collections constrain Tonight, persist through profile switches and recove
   await expect(button("Pick my game")).toBeDisabled();
   await page.getByRole("button",{name:/Remove collection · Unavailable/}).click();
   await expect(page.locator(".wheel-label")).toHaveCount(4);
+});
+
+test("manual batch duplicate preview, removal and undo preserve explicit distinct IDs", async ({ page }) => {
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByText("Manual library tools", { exact: true }).click();
+  const paste = page.getByLabel("Paste titles", { exact: true });
+  await paste.fill("Alpha\nNew Title\nNew Title");
+  await page.getByRole("button", { name: "Preview paste" }).click();
+  await expect(page.getByText("3 titles, 2 duplicate names")).toBeVisible();
+  await page.getByRole("button", { name: "Add previewed titles" }).click();
+  await expect(page.locator(".catalog-row").filter({ hasText: "New Title" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo last manual edit" }).click();
+  await expect(page.locator(".catalog-row").filter({ hasText: "New Title" })).toHaveCount(0);
+  await paste.fill("New Title\nNew Title");
+  await page.getByRole("button", { name: "Preview paste" }).click();
+  await page.getByLabel("Keep duplicate titles as separate entries").check();
+  await page.getByRole("button", { name: "Add previewed titles" }).click();
+  const rows = page.locator(".catalog-row").filter({ hasText: "New Title" });
+  await expect(rows).toHaveCount(2);
+  const manualIds = async () => await page.evaluate(() => (JSON.parse(localStorage.getItem("pickagame.manual-records.v1") ?? "[]") as { id: string; name: string }[]).filter((record) => record.name === "New Title").map((record) => record.id).sort());
+  await expect.poll(manualIds).toHaveLength(2);
+  const originalIds = await manualIds();
+  expect(new Set(originalIds).size).toBe(2);
+  await rows.first().getByRole("checkbox").check();
+  await rows.last().getByRole("checkbox").check();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Remove selected manual titles" }).click();
+  await expect(rows).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo last manual edit" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect.poll(manualIds).toEqual(originalIds);
+});
+
+test("compact catalog fits mobile and desktop and native detail dialog returns keyboard focus", async ({ page }) => {
+  await page.getByRole("tab", { name: "Library" }).click();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(async () => { await document.fonts.ready; window.scrollTo(0, 0); });
+    const row = page.locator(".catalog-row").first();
+    const box = await row.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeLessThan(844);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const details = row.getByRole("button", { name: "Details for Alpha" });
+    await expect.poll(async () => (await details.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await details.press("Enter");
+    const modal = page.getByRole("dialog");
+    await expect(modal).toBeVisible();
+    const modalBox = await modal.boundingBox();
+    expect(modalBox!.width).toBeLessThanOrEqual(width);
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+    await expect(details).toBeFocused();
+  }
 });

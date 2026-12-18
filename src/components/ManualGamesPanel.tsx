@@ -1,4 +1,4 @@
-import { List, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { ManualGameRecord } from "../lib/manualIdentity";
 
 interface ManualGamesPanelProps {
@@ -27,32 +27,24 @@ export function ManualGamesPanel({
   placeholder,
 }: ManualGamesPanelProps) {
   return (
-    <section className="panel secondary-panel" aria-labelledby="manual-heading">
-      <h2 id="manual-heading" className="section-heading">
-        <span className="heading-label">
-          <List className="ui-icon" aria-hidden="true" />
-          {title}
-        </span>
-      </h2>
-      <p className="muted">{description}</p>
-      <label htmlFor="manual-input" className="sr-only">
-        {title}
-      </label>
+    <section className="library-quick-add" aria-labelledby="manual-heading">
+      <div className="library-quick-copy">
+        <h2 id="manual-heading">{title}</h2>
+        <span id="manual-description">{description}</span>
+      </div>
+      <label htmlFor="manual-input" className="sr-only">{title}</label>
       <textarea
         id="manual-input"
-        rows={5}
+        rows={1}
+        aria-describedby="manual-description"
         value={inputValue}
         onChange={(event) => onInputChange(event.target.value)}
-        placeholder={placeholder}
+        placeholder={placeholder.split(/\r?\n/)[0]}
       />
-      <div className="button-row">
-        <button type="button" onClick={onAdd}>
-          <span className="button-label">
-            <Plus className="ui-icon" aria-hidden="true" />
-            {addLabel}
-          </span>
-        </button>
-      </div>
+      <button type="button" onClick={onAdd}>
+        <Plus size={17} aria-hidden="true" />
+        {addLabel}
+      </button>
     </section>
   );
 }

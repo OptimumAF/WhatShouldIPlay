@@ -34,7 +34,8 @@ test("fresh tab does not revise accepted workspace; a stale tab cannot overwrite
   await second.getByRole("tab", { name: "Backup & sync" }).click();
   await expect(second.getByText("Saved on this device.")).toBeVisible();
   await second.getByRole("tab", { name: "Library" }).click();
-  await expect(second.getByRole("textbox", { name: "Rename First tab accepted" })).toBeVisible();
+  await second.getByRole("button", { name: "Details for First tab accepted" }).click();
+  await expect(second.getByRole("textbox", { name: "Rename First tab accepted" })).toHaveValue("First tab accepted");
 });
 
 test("backup input validates before mutation and quota failure rolls back a replacement", async ({ page }) => {
@@ -68,7 +69,8 @@ test("backup input validates before mutation and quota failure rolls back a repl
   await expect(page.getByText("Changes are unsaved.", { exact: false })).toBeVisible();
   expect(await raw()).toBe(before);
   await page.getByRole("tab", { name: "Library" }).click();
-  await expect(page.getByRole("textbox", { name: "Rename Before import" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Rename Replacement" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Details for Replacement" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Details for Before import" }).click();
+  await expect(page.getByRole("textbox", { name: "Rename Before import" })).toHaveValue("Before import");
   expect(await page.evaluate((key) => localStorage.getItem(key), manualKey)).toContain("Before import");
 });

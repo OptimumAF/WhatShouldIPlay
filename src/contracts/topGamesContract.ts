@@ -6,6 +6,7 @@ export const sourceIdSchema = z.enum([...topGameSourceIds, "manual", "scan", "st
 
 export const gamePlatformSchema = z.enum(["windows", "mac", "linux"]);
 export const gameLengthSchema = z.enum(["short", "medium", "long"]);
+export const gameContentTypeSchema = z.enum(["game", "software", "dlc", "demo", "unknown"]);
 export const gamePriceSchema = z.object({
   amount: z.number().finite().nonnegative(),
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -25,6 +26,11 @@ export const gameMetadataSchema = z.object({
   url: z.string().optional(),
   platforms: z.array(gamePlatformSchema).optional(),
   tags: z.array(z.string()).optional(),
+  genres: z.array(z.string().min(1)).optional(),
+  playModes: z.array(z.string().min(1)).optional(),
+  features: z.array(z.string().min(1)).optional(),
+  contentType: gameContentTypeSchema.optional(),
+  artworkUrl: z.string().url().regex(/^https:\/\//i).optional(),
   releaseDate: z.string().optional(),
   priceUsd: z.number().optional(),
   price: gamePriceSchema.optional(),
@@ -62,6 +68,7 @@ export const topGamesPayloadSchema = z.object({
 export type TopGameSourceId = z.infer<typeof topGameSourceSchema>;
 export type GamePlatform = z.infer<typeof gamePlatformSchema>;
 export type GameLength = z.infer<typeof gameLengthSchema>;
+export type GameContentType = z.infer<typeof gameContentTypeSchema>;
 export type GamePrice = z.infer<typeof gamePriceSchema>;
 export type GameLengthEstimate = z.infer<typeof gameLengthEstimateSchema>;
 export type ContractGameMetadata = z.infer<typeof gameMetadataSchema>;

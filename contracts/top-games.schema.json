@@ -71,6 +71,11 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "genres": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "playModes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "features": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "contentType": { "type": "string", "enum": ["game", "software", "dlc", "demo", "unknown"] },
+        "artworkUrl": { "type": "string", "pattern": "^https://" },
         "releaseDate": { "type": "string" },
         "priceUsd": { "type": "number" },
         "price": { "$ref": "#/$defs/price" },

@@ -84,6 +84,16 @@ pub struct GameContract {
     #[serde(default)]
     pub tags: Option<Vec<String>>,
     #[serde(default)]
+    pub genres: Option<Vec<String>>,
+    #[serde(default, rename = "playModes")]
+    pub play_modes: Option<Vec<String>>,
+    #[serde(default)]
+    pub features: Option<Vec<String>>,
+    #[serde(default, rename = "contentType")]
+    pub content_type: Option<GameContentTypeContract>,
+    #[serde(default, rename = "artworkUrl")]
+    pub artwork_url: Option<String>,
+    #[serde(default)]
     #[serde(rename = "releaseDate")]
     pub release_date: Option<String>,
     #[serde(default)]
@@ -103,6 +113,16 @@ pub struct GameContract {
     #[serde(default)]
     #[serde(rename = "metadataObservedAt")]
     pub metadata_observed_at: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum GameContentTypeContract {
+    Game,
+    Software,
+    Dlc,
+    Demo,
+    Unknown,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

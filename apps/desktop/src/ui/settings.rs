@@ -441,7 +441,7 @@ pub(crate) fn render_settings_sidebar(
                                 let mut steamdb_note = steamdb_note;
                                 let mut source_health=source_health;
                                 spawn(async move {
-                                    status.set(tr(lang, "Loading online sources...", "Cargando fuentes online...").to_string());
+                                    status.set("loading".into());
                                     match fetch_online_sources().await {
                                         Ok(data) => {
                                             use crate::provenance::SourceId;
@@ -456,14 +456,9 @@ pub(crate) fn render_settings_sidebar(
                                             let bundled=merged.iter().any(|item|item.status==crate::source_health::HealthStatus::Bundled);
                                             let retained=merged.iter().any(|item|item.status==crate::source_health::HealthStatus::Retained);
                                             source_health.set(merged);
-                                            status.set(if retained{tr(lang,"Some earlier observations were retained.","Se conservaron algunas observaciones anteriores.")}else if bundled{tr(lang,"Shared feed unavailable; bundled snapshot loaded.","Fuente compartida no disponible; instantánea incluida cargada.")}else{tr(lang,"Loaded online sources.","Fuentes online cargadas.")}.to_string());
+                                            status.set(if retained{"retained"}else if bundled{"bundled"}else{"loaded"}.into());
                                         }
-                                        Err(err) => {
-                                            status.set(format!(
-                                                "{}: {err}",
-                                                tr(lang, "Online load failed", "Fallo la carga online")
-                                            ));
-                                        }
+                                        Err(_) => status.set("failed".into()),
                                     }
                                 });
                             },

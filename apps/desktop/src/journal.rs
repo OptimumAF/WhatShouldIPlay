@@ -353,7 +353,7 @@ pub(crate) fn render_journal(
                 for event in events.iter().filter(|item|item.name.to_lowercase().contains(&query)||item.kind.label(lang).to_lowercase().contains(&query)).take(100){
                     {
                         let event_id=event.id.clone();
-                        rsx!{li {div {strong {"{event.name}"} small {"{event.kind.label(lang)} · {event.at}"} if let Some(reason)=&event.reason{small {"{reason}"}} if let Some(enjoyed)=event.enjoyed{small {{if enjoyed{tr(lang,"Enjoyed","Me gustó")}else{tr(lang,"Did not enjoy","No me gustó")}}}}}
+                        rsx!{li {div {strong {"{event.name}"} small {"{event.kind.label(lang)} · {crate::localization::timestamp(lang,&event.at)}"} if let Some(reason)=&event.reason{small {"{reason}"}} if let Some(enjoyed)=event.enjoyed{small {{if enjoyed{tr(lang,"Enjoyed","Me gustó")}else{tr(lang,"Did not enjoy","No me gustó")}}}}}
                             button {class:"ghost",onclick:move |_|{
                                 if let Some(event)=(journal.events)().iter().find(|item|item.id==event_id).cloned(){journal.removed_event.set(Some(event));journal.events.write().retain(|item|item.id!=event_id);}
                             },{tr(lang,"Remove entry","Eliminar entrada")}}

@@ -626,7 +626,7 @@ pub(crate) fn render_wheel_panel(
                         }
                     }
                     p { class: "muted", "{winner_availability}" }
-                    p { {format!("{}: {}", if selected_shortlist{tr(lang,"Wheel odds (your shortlist choice)","Probabilidad de ruleta (tu elección de lista)")}else{tr(lang,"Odds this spin","Probabilidad en este giro")}, format_odds(winner_odds()))} }
+                    p { {format!("{}: {}", if selected_shortlist{tr(lang,"Wheel odds (your shortlist choice)","Probabilidad de ruleta (tu elección de lista)")}else{tr(lang,"Odds this spin","Probabilidad en este giro")}, format_odds(lang,winner_odds()))} }
                     if let Some(id) = result_id {
                         if id.starts_with("manual:")&&!manual_records().iter().any(|record|record.id==id){p{class:"muted",{tr(lang,"This manual game was removed from your library. Restore it to edit outcomes.","Este juego manual se eliminó de tu biblioteca. Restáuralo para editar resultados.")}}}else{
                         {game_status_actions(lang, &id,&winner_name,journal,attributes,played_ids,completed_ids)}
@@ -697,7 +697,7 @@ pub(crate) fn render_wheel_panel(
             }
             if !current_candidates.is_empty(){
                 details {class:"pool-preview",summary { {format!("{} ({})",tr(lang,"Eligible games and odds","Juegos disponibles y probabilidades"),eligible_count)} }
-                    ol {for (name,odds) in current_candidates{li {"{name} · {format_odds(odds)}"}}}
+                    ol {for (name,odds) in current_candidates{li {"{name} · {format_odds(lang,odds)}"}}}
                     if eligible_count>60{p {class:"muted",{tr(lang,"First 60 shown. Every eligible candidate participates in the draw.","Se muestran los primeros 60. Todos los candidatos participan en la elección.")}}}
                 }
             }
@@ -726,7 +726,7 @@ pub(crate) fn render_spin_history_panel(
                                 small { "{localize_source_chain(lang, &entry.sources)}" }
                                 small { "{availability_summary(lang, &entry.source_ids, &[])}" }
                             }
-                            span { "{format_odds(entry.odds)}" }
+                            span { "{format_odds(lang,entry.odds)}" }
                         }
                     }
                 }

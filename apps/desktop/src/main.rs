@@ -13,6 +13,7 @@ mod filters;
 mod identity;
 mod journal;
 mod library_edit;
+mod localization;
 mod manual_store;
 mod metadata_details;
 mod portable;
@@ -468,7 +469,7 @@ fn App() -> Element {
         steam_id: use_signal(String::new),
         steam_import_status: use_signal(String::new),
         steam_controls,
-        status: use_signal(|| tr(initial_settings.ui_lang, "Idle", "En espera").to_string()),
+        status: use_signal(|| "idle".to_string()),
         steamdb_note: use_signal(String::new),
         source_health: use_signal(Vec::new),
         scan,
@@ -797,7 +798,7 @@ fn App() -> Element {
         style { "{desktop_font_css()}" }
         style { "{DESKTOP_CSS}" }
         main { class: format!("layout {}", platform_class), "data-theme": (settings.theme)(), "data-couch": if couch_mode() {"true"}else{"false"},
-            {render_task_header(lang, platform_label, &(data.status)(), data.ui_lang, settings.theme, layout.active_task, layout.active_settings_section)}
+            {render_task_header(lang, platform_label, localization::source_status(lang,&(data.status)()), data.ui_lang, settings.theme, layout.active_task, layout.active_settings_section)}
             {couch::render_control(lang,couch_mode)}
 
             if let Some(error) = storage_error() {
@@ -1190,16 +1191,12 @@ fn make_ui_copy(
             tr(lang, "Ready", "Listo")
         },
         you_should_play_label: tr(lang, "You should play:", "Deberias jugar:"),
-        spin_duration_label: format!("{:.1}s", spin_duration_ms / 1000.0),
+        spin_duration_label: localization::decimal(lang, spin_duration_ms / 1000.0, 1) + " s",
     }
 }
 
-fn format_odds(odds: f64) -> String {
-    if odds < 0.01 {
-        format!("{:.2}%", odds * 100.0)
-    } else {
-        format!("{:.1}%", odds * 100.0)
-    }
+fn format_odds(lang: UiLang, odds: f64) -> String {
+    localization::decimal(lang, odds * 100.0, if odds < 0.01 { 2 } else { 1 }) + "%"
 }
 
 fn source_label_for_lang(lang: UiLang, label: &str) -> &'static str {

@@ -121,3 +121,11 @@ textarea { resize: vertical; margin-top: var(--space-2); }
   .room-status{margin:0;}
   .workspace,.content-stack{gap:var(--space-2);}
 }
+@media(max-width:700px){
+  .room-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;}
+  .room-brand{grid-column:1;grid-row:1;}
+  .room-preferences{grid-column:2;grid-row:1;justify-content:flex-end;}
+  .room-header nav{grid-column:1/-1;grid-row:2;justify-content:space-between;}
+  .nav-tab{padding:.4rem .55rem;}
+}
+@media(max-width:460px){.room-header{grid-template-columns:minmax(0,1fr);}.room-preferences{grid-column:1;grid-row:2;justify-content:flex-start;}.room-header nav{grid-row:3;}.room-brand strong{font-size:1.3rem;}}

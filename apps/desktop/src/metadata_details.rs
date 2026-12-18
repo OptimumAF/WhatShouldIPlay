@@ -80,12 +80,16 @@ fn content_label(lang: UiLang, value: Option<GameContentTypeContract>) -> &'stat
 }
 fn price_label(lang: UiLang, metadata: &GameMetadata) -> String {
     if let Some(price) = &metadata.price {
-        return format!("{} {:.2}", price.currency, price.amount);
+        return format!(
+            "{} {}",
+            price.currency,
+            crate::localization::decimal(lang, price.amount, 2)
+        );
     }
     if let Some(price) = metadata.price_usd {
         return format!(
-            "USD {:.2} ({})",
-            price,
+            "USD {} ({})",
+            crate::localization::decimal(lang, price, 2),
             tr(lang, "legacy observation", "observación antigua")
         );
     }
@@ -256,10 +260,10 @@ pub(crate) fn render_details(
                             p {class:"muted",{content_label(lang,metadata.content_type)}}
                             p {"{price_label(lang,metadata)}"}
                             p {"{length_label(lang,metadata)}"}
-                            if let Some(date)=metadata.release_date.as_deref().filter(|value|valid_date(value)){p {{format!("{} {date}",tr(lang,"Release","Lanzamiento"))}}}else{p{class:"muted",{tr(lang,"Release date unknown","Fecha de lanzamiento desconocida")}}}
+                            if let Some(date)=metadata.release_date.as_deref().filter(|value|valid_date(value)){p {{format!("{} {}",tr(lang,"Release","Lanzamiento"),crate::localization::date(lang,date))}}}else{p{class:"muted",{tr(lang,"Release date unknown","Fecha de lanzamiento desconocida")}}}
                             if !features.is_empty(){p {class:"muted",{features.join(" · ")}}}
-                            if let Some(at)=&metadata.metadata_observed_at{small {{format!("{} {at}",tr(lang,"Metadata observed","Datos observados"))}}}
-                            if let Some(at)=&metadata.source_fetched_at{small {{format!("{} {at}",tr(lang,"Source fetched","Fuente consultada"))}}}
+                            if let Some(at)=&metadata.metadata_observed_at{small {{format!("{} {}",tr(lang,"Metadata observed","Datos observados"),crate::localization::timestamp(lang,at))}}}
+                            if let Some(at)=&metadata.source_fetched_at{small {{format!("{} {}",tr(lang,"Source fetched","Fuente consultada"),crate::localization::timestamp(lang,at))}}}
                         }
                     }
                 }

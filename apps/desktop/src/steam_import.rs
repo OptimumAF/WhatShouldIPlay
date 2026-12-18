@@ -149,6 +149,66 @@ pub(crate) fn parse_steam_file(text: &str) -> Result<SteamPreview> {
     Ok(deduplicate(items))
 }
 
+fn localized_status(lang: UiLang, status: &str) -> String {
+    if matches!(lang, UiLang::En) || status.is_empty() {
+        return status.to_string();
+    }
+    match status {
+        "CSV requires appid and name columns." => "El CSV requiere las columnas appid y name.",
+        "Cannot read Steam file." => "No se pudo leer el archivo de Steam.",
+        "Check API key and SteamID64." => "Comprueba la clave API y el SteamID64.",
+        "Could not start the Steam request." => "No se pudo iniciar la solicitud a Steam.",
+        "File ready to preview." => "Archivo listo para revisar.",
+        "Game count does not match the Steam rows." => {
+            "La cantidad de juegos difiere de los registros de Steam."
+        }
+        "Game names unavailable. Export owned games with include_appinfo=1." => {
+            "Nombres de juegos no disponibles. Exporta con include_appinfo=1."
+        }
+        "GetOwnedGames response missing." => "Falta la respuesta de GetOwnedGames.",
+        "Invalid Steam App ID." => "ID de aplicación de Steam inválido.",
+        "Invalid Steam CSV row." => "Fila del CSV de Steam inválida.",
+        "Invalid Steam CSV." => "CSV de Steam inválido.",
+        "Invalid Steam JSON." => "JSON de Steam inválido.",
+        "Invalid Steam playtime." => "Tiempo de juego de Steam inválido.",
+        "Invalid game ID or title." => "ID o título del juego inválido.",
+        "Library is private, hidden, or missing games." => {
+            "La biblioteca es privada, está oculta o faltan juegos."
+        }
+        "Missing name." => "Falta el nombre.",
+        "Portable backup has no Steam game list." => {
+            "La copia portátil carece de lista de juegos de Steam."
+        }
+        "Previous Steam library restored." => "Biblioteca Steam anterior restaurada.",
+        "Requesting Steam library…" => "Solicitando biblioteca de Steam…",
+        "Review the proposed changes." => "Revisa los cambios propuestos.",
+        "Steam App ID missing or invalid." => "Falta el ID de aplicación de Steam o es inválido.",
+        "Steam authentication or library access failed." => {
+            "Falló la autenticación o el acceso a la biblioteca."
+        }
+        "Steam file must be UTF-8." => "El archivo de Steam debe estar en UTF-8.",
+        "Steam import cleared." => "Importación eliminada.",
+        "Steam import exceeds 10 MiB." => "La importación de Steam supera 10 MiB.",
+        "Steam import merged." => "Importación combinada.",
+        "Steam import replaced." => "Importación reemplazada.",
+        "Steam network request failed or timed out." => {
+            "Falló la solicitud a Steam o se agotó el tiempo de espera."
+        }
+        "Steam rate limited the request; retry later." => {
+            "Steam limitó la solicitud; vuelve a intentar más tarde."
+        }
+        "Steam response exceeds 10 MiB." => "La respuesta de Steam supera 10 MiB.",
+        "Steam response interrupted." => "Se interrumpió la respuesta de Steam.",
+        "Steam returned an unsuccessful response." => "Steam devolvió una respuesta de error.",
+        "Steam returned invalid UTF-8." => "Steam devolvió UTF-8 inválido.",
+        "Unsupported portable Steam backup version." => {
+            "Versión de copia portátil de Steam no compatible."
+        }
+        _ => "No se pudo completar la importación de Steam.",
+    }
+    .into()
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct SteamImportControls {
     text: Signal<String>,
@@ -183,37 +243,37 @@ pub(crate) fn render_import(
             textarea {rows:"4","aria-label":tr(lang,"Steam JSON or CSV","JSON o CSV de Steam"),value:"{text}",disabled:busy,oninput:move |event|{controls.text.set(event.value());controls.preview.set(None);}}
             div {class:"button-row",
                 button {class:"ghost",disabled:busy,onclick:move |_|{
-                    if let Some(path)=rfd::FileDialog::new().add_filter("Steam JSON or CSV",&["json","csv"]).pick_file(){
+                    if let Some(path)=rfd::FileDialog::new().add_filter(tr(lang,"Steam JSON or CSV","JSON o CSV de Steam"),&["json","csv"]).pick_file(){
                         let result=(||->Result<String>{
                             let mut bytes=Vec::new();
                             std::fs::File::open(path).map_err(|_|"Cannot read Steam file.")?.take((MAX_STEAM_BYTES+1) as u64).read_to_end(&mut bytes).map_err(|_|"Cannot read Steam file.")?;
                             if bytes.len()>MAX_STEAM_BYTES{return Err("Steam import exceeds 10 MiB.".into());}
                             String::from_utf8(bytes).map_err(|_|"Steam file must be UTF-8.".into())
                         })();
-                        match result{Ok(value)=>{controls.text.set(value);controls.preview.set(None);status.set(tr(lang,"File ready to preview.","Archivo listo para revisar.").into());},Err(error)=>status.set(error)}
+                        match result{Ok(value)=>{controls.text.set(value);controls.preview.set(None);status.set("File ready to preview.".into());},Err(error)=>status.set(error)}
                     }
                 },{tr(lang,"Open Steam file","Abrir archivo de Steam")}}
                 button {class:"ghost",disabled:busy,onclick:move |_|{
-                    match parse_steam_file(&(controls.text)()){Ok(value)=>{controls.preview.set(Some(value));status.set(tr(lang,"Review the proposed changes.","Revisa los cambios propuestos.").into());},Err(error)=>{controls.preview.set(None);status.set(error);}}
+                    match parse_steam_file(&(controls.text)()){Ok(value)=>{controls.preview.set(Some(value));status.set("Review the proposed changes.".into());},Err(error)=>{controls.preview.set(None);status.set(error);}}
                 },{tr(lang,"Preview Steam file","Revisar archivo de Steam")}}
             }
             details {summary { {tr(lang,"Import directly with Steam Web API","Importar con Steam Web API")} }
                 p {class:"muted",{tr(lang,"Enter your 32-character API key and numeric SteamID64. The library must be publicly accessible.","Introduce tu clave API de 32 caracteres y SteamID64 numérico. La biblioteca debe ser pública.")}}
                 div {class:"input-grid",
-                    label {span {"Steam Web API key"} input {r#type:"password",value:"{key}",autocomplete:"off",oninput:move |event|key.set(event.value())}}
+                    label {span {{tr(lang,"Steam Web API key","Clave de Steam Web API")}} input {r#type:"password",value:"{key}",autocomplete:"off",oninput:move |event|key.set(event.value())}}
                     label {span {"SteamID64"} input {value:"{steam_id}",autocomplete:"off",oninput:move |event|steam_id.set(event.value())}}
                 }
                 div {class:"button-row",
                     button {disabled:busy,onclick:move |_|{
                         let api_key=key().trim().to_string();let id=steam_id().trim().to_string();
                         if api_key.len()!=32 || !api_key.bytes().all(|byte|byte.is_ascii_hexdigit()) || id.len()!=17 || id.parse::<u64>().is_err(){
-                            status.set(tr(lang,"Check API key and SteamID64.","Comprueba la clave API y el SteamID64.").into());return;
+                            status.set("Check API key and SteamID64.".into());return;
                         }
                         controls.busy.set(true);controls.preview.set(None);
-                        status.set(tr(lang,"Requesting Steam library…","Solicitando biblioteca de Steam…").into());
+                        status.set("Requesting Steam library…".into());
                         spawn(async move{
                             match fetch_steam_owned_games(&api_key,&id).await{
-                                Ok(value)=>{controls.preview.set(Some(value));status.set(tr(lang,"Review the proposed changes.","Revisa los cambios propuestos.").into());}
+                                Ok(value)=>{controls.preview.set(Some(value));status.set("Review the proposed changes.".into());}
                                 Err(error)=>status.set(error.to_string())
                             }
                             controls.busy.set(false);
@@ -236,10 +296,10 @@ pub(crate) fn render_import(
                             button {onclick:move |_|{
                                 let previous=games();let mut merged:BTreeMap<_,_>=previous.iter().filter_map(|game|game.app_id.map(|id|(id,game.clone()))).collect();
                                 for item in &merge_preview.games{if let Some(id)=item.app_id{merged.insert(id,item.clone());}}
-                                controls.undo.set(Some(previous));games.set(merged.into_values().collect());controls.preview.set(None);status.set(tr(lang,"Steam import merged.","Importación combinada.").into());
+                                controls.undo.set(Some(previous));games.set(merged.into_values().collect());controls.preview.set(None);status.set("Steam import merged.".into());
                             },{tr(lang,"Merge Steam games","Combinar juegos Steam")}}
                             button {class:"ghost",onclick:move |_|{
-                                controls.undo.set(Some(games()));games.set(preview.games.clone());controls.preview.set(None);status.set(tr(lang,"Steam import replaced.","Importación reemplazada.").into());
+                                controls.undo.set(Some(games()));games.set(preview.games.clone());controls.preview.set(None);status.set("Steam import replaced.".into());
                             },{tr(lang,"Replace imported games","Reemplazar juegos importados")}}
                             button {class:"ghost",onclick:move |_|controls.preview.set(None),{tr(lang,"Cancel preview","Cancelar vista previa")}}
                         }
@@ -247,10 +307,10 @@ pub(crate) fn render_import(
                 }
             }
             div {class:"button-row",
-                button {class:"ghost",disabled:busy||current.is_empty(),onclick:move |_|{controls.undo.set(Some(games()));games.set(Vec::new());controls.preview.set(None);status.set(tr(lang,"Steam import cleared.","Importación eliminada.").into());},{tr(lang,"Clear Steam import","Borrar importación de Steam")}}
-                if (controls.undo)().is_some(){button {class:"ghost",disabled:busy,onclick:move |_|{if let Some(previous)=(controls.undo)(){games.set(previous);controls.undo.set(None);status.set(tr(lang,"Previous Steam library restored.","Biblioteca Steam anterior restaurada.").into());}},{tr(lang,"Undo Steam change","Deshacer cambio de Steam")}}}
+                button {class:"ghost",disabled:busy||current.is_empty(),onclick:move |_|{controls.undo.set(Some(games()));games.set(Vec::new());controls.preview.set(None);status.set("Steam import cleared.".into());},{tr(lang,"Clear Steam import","Borrar importación de Steam")}}
+                if (controls.undo)().is_some(){button {class:"ghost",disabled:busy,onclick:move |_|{if let Some(previous)=(controls.undo)(){games.set(previous);controls.undo.set(None);status.set("Previous Steam library restored.".into());}},{tr(lang,"Undo Steam change","Deshacer cambio de Steam")}}}
             }
-            p {role:"status","{status}"}
+            p {role:"status","{localized_status(lang, &status())}"}
         }
     }
 }

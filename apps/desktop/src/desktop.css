@@ -111,7 +111,8 @@ textarea { resize: vertical; margin-top: var(--space-2); }
 .layout[data-couch="true"] button, .layout[data-couch="true"] select {min-height:54px;font-size:1em;}
 .layout[data-couch="true"] .room-header, .layout[data-couch="true"] .panel {padding:var(--space-5);}
 .layout[data-couch="true"] .muted, .layout[data-couch="true"] small {font-size:.9em;}
-.layout[data-couch="true"] :focus-visible {outline-width:5px;outline-offset:5px;}
+.layout[data-couch="true"] :focus {outline:5px solid var(--focus);outline-offset:3px;scroll-margin:12px;}
+.layout[data-couch="true"] .wheel-stage :focus {outline-color:var(--on-well);}
 .layout[data-couch="true"] .wheel-shell {width:min(100%,490px);}
 .pool-preview {margin-top:var(--space-3);padding:var(--space-2);border:1px solid var(--rule);border-radius:var(--radius-md);}
 .pool-preview summary {cursor:pointer;font-weight:600;color:var(--brand);}

@@ -23,7 +23,7 @@ pub(crate) fn render_control(lang: UiLang, mut active: Signal<bool>) -> Element 
         }
         if active() {
             section {class:"couch-help",
-                p { {tr(lang,"Arrow keys move focus • Enter confirms • Escape exits. A standard-mapping controller uses the D-pad or left stick, A to confirm and B to exit.","Las flechas mueven el foco • Intro confirma • Esc sale. Un mando estándar usa la cruceta o el stick izquierdo, A confirma y B sale.")} }
+                p { {tr(lang,"Move with arrow keys, the D-pad or left stick. Enter or A confirms. Escape or B goes back, then exits couch mode.","Usa las flechas, la cruceta o el stick izquierdo. Intro o A confirma. Esc o B vuelve atrás y luego sale del modo sofá.")} }
                 p {role:"status","data-couch-controller":"true",
                     "data-status-connected":tr(lang,"Standard controller connected","Mando estándar conectado"),
                     "data-status-disconnected":tr(lang,"No standard controller detected. Keyboard remains available.","No se detecta mando estándar. El teclado sigue disponible."),

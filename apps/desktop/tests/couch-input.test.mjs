@@ -142,3 +142,49 @@ test('enter and exit before initial focus cancels all scheduled input work', () 
   assert.equal(view.pendingFrames, 0);
   assert.equal(view.listening, false);
 });
+
+test('a dialog owns spatial focus and Back until its close action returns focus', () => {
+  const view = fixture();
+  const find = view.document.querySelector;
+  let open = true;
+  const close = { ...view.next, click() { open = false; view.picker.focus(); } };
+  const dialog = {querySelectorAll: () => [close], querySelector: () => close};
+  view.document.querySelector = selector => selector === 'dialog[open]' && open ? dialog : find(selector);
+  view.tick();
+  assert.equal(view.document.activeElement, close);
+  view.key('ArrowLeft');
+  assert.equal(view.document.activeElement, close);
+  view.gamepad([]); view.tick();
+  view.gamepad([1]); view.tick(); view.tick();
+  assert.equal(open, false);
+  assert.equal(view.exits, 0);
+  assert.equal(view.document.activeElement, view.picker);
+  view.gamepad([]); view.tick();
+  view.gamepad([1]); view.tick();
+  assert.equal(view.exits, 1);
+});
+
+test('Back cancels a launch before dismissing a receipt or exiting', () => {
+  const view = fixture();
+  view.tick();
+  const find = view.document.querySelector;
+  let pending = true;
+  let dismissed = false;
+  const cancel = {click() {pending = false;}};
+  view.document.querySelector = selector => selector === '[data-cancel-launch]:enabled' && pending ? cancel : find(selector);
+  const close = {...view.next, click() {dismissed = true; view.picker.focus();}};
+  const receipt = {querySelector: () => close};
+  view.document.activeElement = {matches: () => false, closest: () => receipt};
+  view.key('ArrowDown');
+  assert.equal(view.document.activeElement, close);
+  close.closest = selector => selector === '[data-wsip-result]' ? receipt : null;
+  view.key('Escape');
+  view.key('Escape', true);
+  assert.equal(pending, false);
+  assert.equal(dismissed, false);
+  assert.equal(view.exits, 0);
+  view.key('Escape');
+  assert.equal(dismissed, true);
+  assert.equal(view.exits, 0);
+  assert.equal(view.document.activeElement, view.picker);
+});

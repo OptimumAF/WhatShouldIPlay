@@ -588,7 +588,7 @@ pub(crate) fn render_wheel_panel(
                 div { key:"{receipt_key}", class: "winner winner-rich", role: "region", tabindex:"-1","data-wsip-result":"true","aria-label":tr(lang,"Chosen game result","Resultado de juego elegido"),
                     onmounted:move |event|async move {if focus_new_receipt{let _=event.data().set_focus(true).await;}},
                     onkeydown:move |event|{if event.key()==Key::Escape{launch_session.write().cancel();result_dismissed.set(true);document::eval(RESTORE_PICKER);}},
-                    button{class:"ghost",onclick:move |_|{launch_session.write().cancel();result_dismissed.set(true);document::eval(RESTORE_PICKER);},{tr(lang,"Close result","Cerrar resultado")}}
+                    button{class:"ghost","data-close-result":"true",onclick:move |_|{launch_session.write().cancel();result_dismissed.set(true);document::eval(RESTORE_PICKER);},{tr(lang,"Close result","Cerrar resultado")}}
                     p { "{you_should_play_label}" }
                     strong { "{winner}" }
                     p { "{tr(lang, \"Sources\", \"Fuentes\")}" }

@@ -3,11 +3,15 @@
 window.__wsipCouchCleanup?.();
 (() => {
   const actionable = 'button:not([disabled]),a[href],summary,input:not([disabled]),select:not([disabled]),textarea:not([disabled])';
-  const visible = element => element.getClientRects().length > 0 && !element.closest('[hidden]');
-  const targets = () => [...document.querySelectorAll(actionable)].filter(visible);
+  const dialog = () => document.querySelector('dialog[open]');
+  const visible = element => element.getClientRects().length > 0 &&
+    !element.closest('[hidden],[inert]') && (element.checkVisibility?.({visibilityProperty:true}) ?? true);
+  const targets = () => [...(dialog() || document).querySelectorAll(actionable)].filter(visible);
   const current = () => document.activeElement;
   const chooseInitial = () => {
-    const target = document.querySelector('[data-couch-pick]:not([disabled])') || document.querySelector('.nav-tab.active');
+    const target = dialog() ? targets()[0] :
+      current()?.closest('[data-wsip-result]')?.querySelector('[data-close-result]') ||
+      document.querySelector('[data-couch-pick]:not([disabled])') || document.querySelector('.nav-tab.active');
     if (target && visible(target)) target.focus();
   };
 
@@ -45,11 +49,28 @@ window.__wsipCouchCleanup?.();
 
   function confirm() {
     const target = current();
-    if (target?.matches('button:not([disabled]),a[href],summary,input[type=checkbox]:not([disabled]),input[type=radio]:not([disabled])')) {
+    if (target && targets().includes(target) && target.matches('button:not([disabled]),a[href],summary,input[type=checkbox]:not([disabled]),input[type=radio]:not([disabled])')) {
       target.click();
     }
   }
-  const back = () => document.querySelector('[data-couch-exit="true"]')?.click();
+  function back() {
+    const modal = dialog();
+    if (modal) {
+      modal.querySelector('#native-close-detail')?.click();
+      return;
+    }
+    const pending = document.querySelector('[data-cancel-launch]:enabled');
+    if (pending) {
+      pending.click();
+      return;
+    }
+    const receipt = current()?.closest('[data-wsip-result]');
+    if (receipt) {
+      receipt.querySelector('[data-close-result]')?.click();
+      return;
+    }
+    document.querySelector('[data-couch-exit="true"]')?.click();
+  }
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function keyboard(event) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;

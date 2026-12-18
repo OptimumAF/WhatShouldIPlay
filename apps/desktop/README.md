@@ -39,7 +39,7 @@ Choose English or Español from the top of the Game Room. The selected language 
 
 ## Couch mode
 
-Couch mode is an opt-in fullscreen layout. Arrow keys move focus, Enter confirms and Escape exits. If the standard Gamepad API detects a controller, D-pad or left stick moves focus, A confirms and B exits. Text and selection controls retain their native keyboard behavior. Controller absence or disconnect leaves the keyboard path available. Physical controller and platform combinations remain to be verified.
+Couch mode is an opt-in fullscreen layout. Arrow keys move focus and Enter confirms. Escape goes back from a pending Steam confirmation, detail dialog or focused result before exiting couch mode. If the standard Gamepad API detects a controller, D-pad or left stick moves focus, A confirms and B follows the same path as Escape. Text and selection controls retain their native keyboard behavior. Controller absence or disconnect leaves the keyboard path available. Physical controller and platform combinations remain to be verified.
 
 ## Run and build
 

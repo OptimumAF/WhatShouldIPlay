@@ -143,11 +143,17 @@ pub(crate) struct ProfileState {
 }
 
 pub(crate) fn use_profile_state(items: Vec<LocalProfile>, active: Option<String>) -> ProfileState {
+    let selected = active.clone().unwrap_or_default();
+    let name = items
+        .iter()
+        .find(|profile| profile.id == selected)
+        .map(|profile| profile.name.clone())
+        .unwrap_or_default();
     ProfileState {
         items: use_signal(|| items),
-        selected: use_signal(|| active.clone().unwrap_or_default()),
+        selected: use_signal(|| selected),
         active: use_signal(|| active),
-        name: use_signal(String::new),
+        name: use_signal(|| name),
         deleted: use_signal(|| None),
         message: use_signal(String::new),
     }
@@ -201,8 +207,8 @@ pub(crate) fn render_profiles(
                             profiles.selected.set(id);
                             profiles.name.set(name);
                         },
-                        option {value:"", {tr(lang,"Choose profile","Elegir perfil")} }
-                        for profile in records.iter() { option {value:"{profile.id}", {profile_display_name(profile, &records)}} }
+                        option {value:"", selected:selected.is_empty(), {tr(lang,"Choose profile","Elegir perfil")} }
+                        for profile in records.iter() { option {value:"{profile.id}", selected:profile.id==selected, {profile_display_name(profile, &records)}} }
                     }
                 }
                 label {

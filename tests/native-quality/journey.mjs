@@ -260,6 +260,7 @@ try {
     const result = page.getByRole("region", {name: "Chosen game result"});
     await expect(result).toContainText(chosen);
     await expect(result).toContainText("Wheel odds (your shortlist choice)");
+    await expect(result).toHaveAccessibleDescription(chosen + " Wheel odds (your shortlist choice): 25.0%");
     await expect.poll(() => state().history[0]?.choice_method).toBe("shortlist");
     assert.equal(state().history.length, 1);
     await shot("journey-shortlist-receipt", result);
@@ -348,6 +349,7 @@ try {
     await button("Elegir al instante").click();
     const receipt=page.getByRole("region",{name:"Resultado de juego elegido"});
     await expect(receipt).toContainText("Mi juego sintético inicial");
+    await expect(receipt).toHaveAccessibleDescription("Mi juego sintético inicial Probabilidad en este giro: 100,0%");
     report.measurements.automatedFirstUsefulPickMs=Math.round(performance.now()-start);
     await shot("empty-first-pick-es",receipt);
     await nav("Ajustes").click();

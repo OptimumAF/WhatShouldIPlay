@@ -74,9 +74,9 @@ export const CategoryFilters = ({ value, onChange, eligibleCount, unknownCount, 
         <label className="category-option"><input type="checkbox" checked={value.includeUnknownCategories === true}
           onChange={(event) => onChange({ ...value, includeUnknownCategories: event.target.checked })} />
           {l("Include unknown categories", "Incluir categorías desconocidas")}</label>
-        <div role="status" aria-live="polite">
-          {eligibleCount !== undefined && <span>{formatCountLabel(eligibleCount, i18n.resolvedLanguage, "eligible game", "eligible games", "juego elegible", "juegos elegibles")}</span>}
-          {unknownCount !== undefined && unknownCount > 0 && <span>{eligibleCount !== undefined && " · "}{formatCountLabel(unknownCount, i18n.resolvedLanguage,
+        <div role="status" aria-live="polite" aria-atomic="true">
+          {eligibleCount !== undefined && <span className="sr-only">{formatCountLabel(eligibleCount, i18n.resolvedLanguage, "eligible game", "eligible games", "juego elegible", "juegos elegibles")}. </span>}
+          {unknownCount !== undefined && unknownCount > 0 && <span>{formatCountLabel(unknownCount, i18n.resolvedLanguage,
             "excluded for unknown category information", "excluded for unknown category information", "excluido por categoría desconocida", "excluidos por categoría desconocida")}</span>}
         </div>
       </>}

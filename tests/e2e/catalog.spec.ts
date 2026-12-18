@@ -39,6 +39,7 @@ test("keyboard filters stay strict on reload and only transfer from Library expl
   await expect(page.locator(".category-filters")).toContainText("1 excluded for unknown");
   await page.getByLabel("Include unknown categories").check();
   await expect(wheel).toHaveCount(2);
+  await expect(page.locator(".category-filters").getByRole("status")).toContainText("2 eligible games");
   await page.getByLabel("Include unknown categories").uncheck();
   // Playwright accepts beforeunload automatically. Verify the asynchronous
   // Web Lock write actually committed before forcing a navigation.
@@ -50,6 +51,7 @@ test("keyboard filters stay strict on reload and only transfer from Library expl
   await expect(wheel).toHaveCount(1);
   await page.getByRole("button", { name: "Instant pick" }).click();
   await expect(page.locator("#winner-title")).toHaveText("Alpha");
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/100\.0%.*Equal odds/);
   await page.keyboard.press("Escape");
   const library = page.getByRole("tab", { name: "Library" });
   await library.click();
@@ -105,6 +107,7 @@ test("session preview doesn't change the pool until apply, and shortlist uses on
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.getByRole("button", { name: "Choose Alpha" }).press("Enter");
   await expect(page.locator("#winner-title")).toHaveText("Alpha");
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/Wheel odds 50\.0%.*Equal odds/);
   await expect(page.locator(".winner-tag")).toHaveText("Your shortlist choice");
   await expect(page.locator(".winner-moment-grid")).toContainText(/50(?:\.0+)?%/);
   await page.keyboard.press("Escape");

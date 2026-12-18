@@ -108,7 +108,7 @@ export function PlayPanel({
       </div>
       <div className="evening-controls">
         <CategoryFilters value={recovery.filters} onChange={next => recovery.change(next)}
-          unknownCount={categoryUnknownExcludedCount} idPrefix="tonight"/>
+          eligibleCount={activePoolCount} unknownCount={categoryUnknownExcludedCount} idPrefix="tonight"/>
         {recovery.filters.collectionId && <button className="ghost" type="button" onClick={() => recovery.change({ collectionId: undefined })}>
           {l("Remove collection", "Quitar colección")} · {workspace.collections.find(item => item.id === recovery.filters.collectionId)?.name ?? l("Unavailable", "No disponible")} ×
         </button>}

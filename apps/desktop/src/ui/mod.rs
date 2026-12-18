@@ -585,12 +585,12 @@ pub(crate) fn render_wheel_panel(
                 button{class:"ghost",onclick:move |_|result_dismissed.set(false),{tr(lang,"Show last result","Mostrar último resultado")}}
             }
             if !winner().is_empty() && !result_dismissed() {
-                div { key:"{receipt_key}", class: "winner winner-rich", role: "region", tabindex:"-1","data-wsip-result":"true","aria-label":tr(lang,"Chosen game result","Resultado de juego elegido"),
+                div { key:"{receipt_key}", class: "winner winner-rich", role: "region", tabindex:"-1","data-wsip-result":"true","aria-describedby":"receipt-game receipt-odds","aria-label":tr(lang,"Chosen game result","Resultado de juego elegido"),
                     onmounted:move |event|async move {if focus_new_receipt{let _=event.data().set_focus(true).await;}},
                     onkeydown:move |event|{if event.key()==Key::Escape{launch_session.write().cancel();result_dismissed.set(true);document::eval(RESTORE_PICKER);}},
                     button{class:"ghost","data-close-result":"true",onclick:move |_|{launch_session.write().cancel();result_dismissed.set(true);document::eval(RESTORE_PICKER);},{tr(lang,"Close result","Cerrar resultado")}}
                     p { "{you_should_play_label}" }
-                    strong { "{winner}" }
+                    strong { id:"receipt-game", "{winner}" }
                     p { "{tr(lang, \"Sources\", \"Fuentes\")}" }
                     div { class: "source-chip-row",
                         for source in winner_sources().split('+') {
@@ -602,7 +602,7 @@ pub(crate) fn render_wheel_panel(
                         }
                     }
                     p { class: "muted", "{winner_availability}" }
-                    p { {format!("{}: {}", if selected_shortlist{tr(lang,"Wheel odds (your shortlist choice)","Probabilidad de ruleta (tu elección de lista)")}else{tr(lang,"Odds this spin","Probabilidad en este giro")}, format_odds(lang,winner_odds()))} }
+                    p { id:"receipt-odds", {format!("{}: {}", if selected_shortlist{tr(lang,"Wheel odds (your shortlist choice)","Probabilidad de ruleta (tu elección de lista)")}else{tr(lang,"Odds this spin","Probabilidad en este giro")}, format_odds(lang,winner_odds()))} }
                     if let Some(id) = result_id {
                         if id.starts_with("manual:")&&!manual_records().iter().any(|record|record.id==id){p{class:"muted",{tr(lang,"This manual game was removed from your library. Restore it to edit outcomes.","Este juego manual se eliminó de tu biblioteca. Restáuralo para editar resultados.")}}}else{
                         {game_status_actions(lang, &id,&winner_name,journal,attributes,played_ids,completed_ids)}

@@ -110,7 +110,13 @@ async function type(text) {
 }
 async function focus(locator, label, spoken = label) {
   const offset = mark();
-  if (await locator.evaluate(element => element === document.activeElement)) await key("Tab");
+  if (await locator.evaluate(element => element === document.activeElement)) {
+    await key("Tab");
+    await expect(locator).not.toBeFocused();
+    // Allow the reader to process the intervening focus change rather
+    // than coalescing two transitions onto the same Retry button.
+    if (!keyboardOnly) await pause(500);
+  }
   await locator.focus();
   await expect(locator).toBeFocused();
   await speech(label, offset, [spoken]);

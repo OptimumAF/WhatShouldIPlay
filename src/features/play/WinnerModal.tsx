@@ -69,7 +69,7 @@ export function WinnerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="winner-title"
-        aria-describedby="winner-description"
+        aria-describedby="winner-odds winner-description"
         onClick={(event) => event.stopPropagation()}
         tabIndex={-1}
       >
@@ -84,7 +84,7 @@ export function WinnerModal({
         <SourceAccentChips sources={winnerMeta.sources} formatSourceLabel={formatSourceList} />
         <AvailabilityNote gameId={winnerMeta.id} sources={winnerMeta.sources} />
         <div className="winner-moment-grid">
-          <div>
+          <div id="winner-odds">
             <span>{winnerMeta.choiceMethod ? (i18n.language.startsWith("es") ? "Probabilidad en ruleta" : "Wheel odds") : t("spinOdds")}</span>
             <strong>{formatOdds(winnerMeta.odds)}</strong>
           </div>

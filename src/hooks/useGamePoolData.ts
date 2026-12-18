@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import {
   sourceKeys, type AdvancedFilters, type EnabledSources, type GameStatusRecord,
   type SourceWeights, type SpinHistoryItem,
@@ -60,7 +60,7 @@ export const useGamePoolData = ({
     const timer = window.setTimeout(() => setNow(new Date().toISOString()), Math.max(1, Math.min(next - Date.now() + 1, 60_000)));
     return () => window.clearTimeout(timer);
   }, [attributes, now]);
-  const previewSelection = (filters: AdvancedFilters) => deriveSelection({ pool: basePool, catalog, attributes, now: new Date().toISOString(), ...rules, filters });
-  const selection = previewSelection(rules.filters);
+  const previewSelection = useCallback((filters: AdvancedFilters) => deriveSelection({ pool: basePool, catalog, attributes, now: new Date().toISOString(), ...rules, filters }), [basePool, catalog, attributes, rules.adaptiveRecommendations, rules.weightedMode, rules.playedGames, rules.completedGames, rules.playedRecords, rules.completedRecords, rules.spinHistory, rules.excludePlayed, rules.excludeCompleted, rules.cooldownSpins]);
+  const selection = useMemo(() => previewSelection(rules.filters), [previewSelection, rules.filters, now]);
   return { ...selection, allEntries, catalog, previewSelection };
 };

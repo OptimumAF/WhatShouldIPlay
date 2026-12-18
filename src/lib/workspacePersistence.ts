@@ -59,12 +59,8 @@ export const loadWorkspace = (storage: StorageReader) => {
   return { current, recovery, corrupted: raw !== null && current === null, raw };
 };
 
-export const readWorkspaceValue = <T>(storage: StorageReader, key: string, fallback: T): T => {
-  if (isWorkspaceKey(key)) {
-    const { current, recovery } = loadWorkspace(storage);
-    const values = (current ?? recovery)?.values as Record<string, unknown> | undefined;
-    if (values && Object.hasOwn(values, key)) return values[key] as T;
-  }
+const readValue = <T>(storage: StorageReader, values: Record<string, unknown> | undefined, key: string, fallback: T): T => {
+  if (isWorkspaceKey(key) && values && Object.hasOwn(values, key)) return values[key] as T;
   const raw = storage.getItem(key);
   if (raw === null) return fallback;
   const parsed = JSON.parse(raw) as unknown;
@@ -73,6 +69,21 @@ export const readWorkspaceValue = <T>(storage: StorageReader, key: string, fallb
   return parsed as T;
 };
 
+// A hydration reader captures one consistent canonical revision and parses it
+// only once, even when a large library has many separately managed fields.
+export const createWorkspaceReader = (storage: StorageReader) => {
+  const { current, recovery } = loadWorkspace(storage);
+  const values = (current ?? recovery)?.values as Record<string, unknown> | undefined;
+  return <T>(key: string, fallback: T): T => {
+    try { return readValue(storage, values, key, fallback); }
+    catch { return fallback; }
+  };
+};
+
+export const readWorkspaceValue = <T>(storage: StorageReader, key: string, fallback: T): T => {
+  if (!isWorkspaceKey(key)) return readValue(storage, undefined, key, fallback);
+  return createWorkspaceReader(storage)(key, fallback);
+};
 export const workspaceValuesEqual = (a: unknown, b: unknown): boolean => {
   const left = valuesSchema.safeParse(a);
   const right = valuesSchema.safeParse(b);

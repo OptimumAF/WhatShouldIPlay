@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { attributesSchema, collectionsSchema, journalSchema, spinHistorySchema, type Collection, type JournalEvent, type CloudSyncSnapshot } from "../lib/appSchemas";
 import type { SelectionAttributeMap } from "../lib/selection";
-import { readStorage } from "../lib/appUtils";
+import { createWorkspaceReader } from "../lib/workspacePersistence";
 import {
   sanitizeAccountProfiles,
   sanitizeCloudRestorePoints,
@@ -54,10 +54,42 @@ import {
 import type { GameEntry } from "../types";
 
 export const useAppState = () => {
-  const initialSettings = sanitizeSettings(readStorage<StoredSettings | null>(SETTINGS_STORAGE_KEY, null));
-  const initialManualGames = normalizeGames(readStorage<unknown[]>(MANUAL_GAMES_STORAGE_KEY, []).filter((value): value is string => typeof value === "string"));
-  const [manualRecords, setManualRecords] = useState<ManualGameRecord[]>(() =>
-    sanitizeManualRecords(readStorage<unknown>(MANUAL_RECORDS_STORAGE_KEY, null), initialManualGames));
+  const [hydrated] = useState(() => {
+    let read = <T,>(_key: string, fallback: T): T => fallback;
+    try { read = createWorkspaceReader(localStorage); } catch { /* unavailable storage starts in memory */ }
+    const initialSettings = sanitizeSettings(read<StoredSettings | null>(SETTINGS_STORAGE_KEY, null));
+    const initialManualGames = normalizeGames(read<unknown[]>(MANUAL_GAMES_STORAGE_KEY, []).filter((value): value is string => typeof value === "string"));
+    const manual = sanitizeManualRecords(read<unknown>(MANUAL_RECORDS_STORAGE_KEY, null), initialManualGames);
+    const initialHistory = attachLegacyManualHistoryIds(
+      read<SpinHistoryItem[]>(HISTORY_STORAGE_KEY, []).flatMap((entry) => {
+        const parsed = spinHistorySchema.element.safeParse(entry);
+        return parsed.success ? [parsed.data] : [];
+      }), manual);
+    const initialSteamImport = { ...sanitizeSteamImport(read<StoredSteamImport | null>(STEAM_IMPORT_STORAGE_KEY, null)), steamApiKey: "" };
+    const rawExclusions = read<StoredExclusions | null>(EXCLUSION_STORAGE_KEY, null);
+    const initialExclusions = migrateLegacyManualExclusions(sanitizeExclusions(rawExclusions), manual, rawExclusions);
+    const initialNotifications = sanitizeNotificationSettings(read<StoredNotificationSettings | null>(NOTIFICATION_STORAGE_KEY, null));
+    const initialCloudSync = { ...sanitizeCloudSync(read<StoredCloudSync | null>(CLOUD_SYNC_STORAGE_KEY, null)), gistToken: "" };
+    const initialAccountProfiles = sanitizeAccountProfiles(read<AccountProfilePreset[] | null>(ACCOUNT_PROFILES_STORAGE_KEY, null));
+    const requestedProfileId = read<string | null>(ACTIVE_ACCOUNT_PROFILE_STORAGE_KEY, null) ?? "";
+    const normalizedInitialActiveProfileId = initialAccountProfiles.some((profile) => profile.id === requestedProfileId)
+      ? requestedProfileId : initialAccountProfiles[0]?.id ?? "";
+    return {
+      manual, initialSettings, initialHistory, initialSteamImport, initialExclusions, initialNotifications,
+      initialCloudSync, initialAccountProfiles, normalizedInitialActiveProfileId,
+      initialCloudRestorePoints: sanitizeCloudRestorePoints(read<CloudRestorePoint[] | null>(CLOUD_SYNC_RESTORE_POINTS_STORAGE_KEY, null)),
+      initialCloudSyncReference: read<string | null>(CLOUD_SYNC_REFERENCE_STORAGE_KEY, null) ?? "",
+      initialThemeMode: sanitizeThemeMode(read<ThemeMode | null>(THEME_STORAGE_KEY, null)),
+      initialOnboardingDone: read<boolean | null>(ONBOARDING_STORAGE_KEY, null) === true,
+      initialAttributes: attributesSchema.catch({}).parse(read(ATTRIBUTES_STORAGE_KEY, {})),
+      initialCollections: collectionsSchema.catch([]).parse(read(COLLECTIONS_STORAGE_KEY, [])),
+      initialJournal: journalSchema.catch([]).parse(read(JOURNAL_STORAGE_KEY, [])),
+    };
+  });
+  const { initialSettings, initialHistory, initialSteamImport, initialExclusions, initialNotifications, initialCloudSync,
+    initialAccountProfiles, normalizedInitialActiveProfileId, initialCloudRestorePoints, initialCloudSyncReference,
+    initialThemeMode, initialOnboardingDone, initialAttributes, initialCollections, initialJournal } = hydrated;
+  const [manualRecords, setManualRecords] = useState<ManualGameRecord[]>(hydrated.manual);
   const manualGames = useMemo(() => manualRecords.map((record) => record.name), [manualRecords]);
   const setManualGames = useCallback<Dispatch<SetStateAction<string[]>>>((next) => {
     setManualRecords((current) => {
@@ -66,33 +98,6 @@ export const useAppState = () => {
       return reconcileManualNames(current, names);
     });
   }, []);
-  const initialHistory = attachLegacyManualHistoryIds(
-    readStorage<SpinHistoryItem[]>(HISTORY_STORAGE_KEY, []).flatMap((entry) => {
-      const parsed = spinHistorySchema.element.safeParse(entry);
-      return parsed.success ? [parsed.data] : [];
-    }), manualRecords);
-  const initialSteamImport = sanitizeSteamImport(readStorage<StoredSteamImport | null>(STEAM_IMPORT_STORAGE_KEY, null));
-  const rawExclusions = readStorage<StoredExclusions | null>(EXCLUSION_STORAGE_KEY, null);
-  const initialExclusions = migrateLegacyManualExclusions(
-    sanitizeExclusions(rawExclusions), manualRecords, rawExclusions);
-  const initialNotifications = sanitizeNotificationSettings(
-    readStorage<StoredNotificationSettings | null>(NOTIFICATION_STORAGE_KEY, null),
-  );
-  const initialCloudSync = sanitizeCloudSync(readStorage<StoredCloudSync | null>(CLOUD_SYNC_STORAGE_KEY, null));
-  const initialAccountProfiles = sanitizeAccountProfiles(
-    readStorage<AccountProfilePreset[] | null>(ACCOUNT_PROFILES_STORAGE_KEY, null),
-  );
-  const initialActiveAccountProfileId = readStorage<string | null>(ACTIVE_ACCOUNT_PROFILE_STORAGE_KEY, null) ?? "";
-  const normalizedInitialActiveProfileId = initialAccountProfiles.some((profile) => profile.id === initialActiveAccountProfileId)
-    ? initialActiveAccountProfileId
-    : initialAccountProfiles[0]?.id ?? "";
-  const initialCloudRestorePoints = sanitizeCloudRestorePoints(
-    readStorage<CloudRestorePoint[] | null>(CLOUD_SYNC_RESTORE_POINTS_STORAGE_KEY, null),
-  );
-  const initialCloudSyncReference = readStorage<string | null>(CLOUD_SYNC_REFERENCE_STORAGE_KEY, null) ?? "";
-  const initialThemeMode = sanitizeThemeMode(readStorage<ThemeMode | null>(THEME_STORAGE_KEY, null));
-  const initialOnboardingDone = readStorage<boolean | null>(ONBOARDING_STORAGE_KEY, null) === true;
-
   const [enabledSources, setEnabledSources] = useState<EnabledSources>(initialSettings.enabledSources);
   const [sourceWeights, setSourceWeights] = useState<SourceWeights>(initialSettings.sourceWeights);
   const [weightedMode, setWeightedMode] = useState(initialSettings.weightedMode);
@@ -101,11 +106,11 @@ export const useAppState = () => {
   const [spinSpeedProfile, setSpinSpeedProfile] = useState<SpinSpeedProfile>(initialSettings.spinSpeedProfile);
   const [reducedSpinAnimation, setReducedSpinAnimation] = useState(initialSettings.reducedSpinAnimation);
   const [activePreset, setActivePreset] = useState(initialSettings.activePreset);
-  const [filters, setFilters] = useState<AdvancedFilters>(sanitizeFilters(initialSettings.filters));
+  const [filters, setFilters] = useState<AdvancedFilters>(() => sanitizeFilters(initialSettings.filters));
 
-  const [attributes, setAttributes] = useState<SelectionAttributeMap>(() => attributesSchema.catch({}).parse(readStorage(ATTRIBUTES_STORAGE_KEY, {})));
-  const [collections, setCollections] = useState<Collection[]>(() => collectionsSchema.catch([]).parse(readStorage(COLLECTIONS_STORAGE_KEY, [])));
-  const [journal, setJournal] = useState<JournalEvent[]>(() => journalSchema.catch([]).parse(readStorage(JOURNAL_STORAGE_KEY, [])));
+  const [attributes, setAttributes] = useState<SelectionAttributeMap>(initialAttributes);
+  const [collections, setCollections] = useState<Collection[]>(initialCollections);
+  const [journal, setJournal] = useState<JournalEvent[]>(initialJournal);
   const [manualInput, setManualInput] = useState("");
   const [steamImportGames, setSteamImportGames] = useState<GameEntry[]>(initialSteamImport.steamImportGames);
   // Legacy stored credentials are intentionally not loaded into a new browser session.

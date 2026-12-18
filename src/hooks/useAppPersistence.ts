@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACCOUNT_PROFILES_STORAGE_KEY, ACTIVE_ACCOUNT_PROFILE_STORAGE_KEY, ATTRIBUTES_STORAGE_KEY,
   CLOUD_SYNC_REFERENCE_STORAGE_KEY, CLOUD_SYNC_RESTORE_POINTS_STORAGE_KEY, CLOUD_SYNC_STORAGE_KEY,
@@ -58,7 +58,7 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
   const rollback = useRef<(() => void) | null>(null);
   const allowRecovery = useRef(false);
   const [retryVersion, setRetryVersion] = useState(0);
-  const values = JSON.stringify({
+  const values = useMemo(() => JSON.stringify({
     [SETTINGS_STORAGE_KEY]: input.settings,
     [HISTORY_STORAGE_KEY]: input.spinHistory.slice(0, 50),
     [MANUAL_GAMES_STORAGE_KEY]: input.manualGames,
@@ -75,7 +75,7 @@ export const useAppPersistence = (input: AppPersistenceInput): WorkspacePersiste
     [ATTRIBUTES_STORAGE_KEY]: input.attributes ?? {},
     [COLLECTIONS_STORAGE_KEY]: input.collections ?? [],
     [JOURNAL_STORAGE_KEY]: (input.journal ?? []).slice(0, MAX_JOURNAL_EVENTS),
-  });
+  }), [input.settings, input.spinHistory, input.manualGames, input.manualRecords, input.steamImport, input.exclusions, input.notifications, input.cloudSync, input.accountProfiles, input.activeAccountProfileId, input.cloudRestorePoints, input.cloudSyncReferenceAt, input.themeMode, input.attributes, input.collections, input.journal]);
   desired.current = values;
   const updateStatus = useCallback((next: PersistenceStatus) => {
     statusRef.current = next;

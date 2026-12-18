@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultFilters, fallbackSettings } from "../../src/lib/appConfig";
 import { parseManualCsv, parsePortableBackup, mergePortableBackups, MAX_BACKUP_BYTES } from "../../src/lib/portableSnapshot";
-import { commitWorkspace, loadWorkspace, readWorkspaceValue, WorkspaceConflict } from "../../src/lib/workspacePersistence";
+import { commitWorkspace, createWorkspaceReader, loadWorkspace, readWorkspaceValue, WorkspaceConflict } from "../../src/lib/workspacePersistence";
 import * as keys from "../../src/lib/storageKeys";
 
 const canary = "synthetic-secret";
@@ -28,7 +28,8 @@ const values = () => ({
 class MemoryStorage {
   readonly data = new Map<string, string>();
   failKey: string | undefined;
-  getItem(key: string) { return this.data.get(key) ?? null; }
+  readonly reads = new Map<string, number>();
+  getItem(key: string) { this.reads.set(key, (this.reads.get(key) ?? 0) + 1); return this.data.get(key) ?? null; }
   setItem(key: string, value: string) {
     if (key === this.failKey) throw new Error("quota");
     this.data.set(key, value);
@@ -94,4 +95,17 @@ test("canonical local commit, recovery, conflict and quota failure preserve prio
   assert.deepEqual(readWorkspaceValue(storage, keys.MANUAL_GAMES_STORAGE_KEY, []), ["A"]);
   assert.throws(() => commitWorkspace(storage, "{broken", "retry", values()), /recovery/);
   assert.notEqual(second, first);
+});
+
+test("workspace hydration captures one canonical revision even for several field reads", () => {
+  const storage = new MemoryStorage();
+  const first = commitWorkspace(storage, null, "first", values());
+  storage.reads.clear();
+  const read = createWorkspaceReader(storage);
+  assert.deepEqual(read(keys.MANUAL_GAMES_STORAGE_KEY, []), ["A"]);
+  assert.equal(read(keys.THEME_STORAGE_KEY, "none"), "system");
+  assert.equal(storage.reads.get(keys.WORKSPACE_STORAGE_KEY), 1);
+  commitWorkspace(storage, first, "second", { ...values(), [keys.MANUAL_GAMES_STORAGE_KEY]: ["B"] });
+  assert.deepEqual(read(keys.MANUAL_GAMES_STORAGE_KEY, []), ["A"]);
+  assert.deepEqual(createWorkspaceReader(storage)(keys.MANUAL_GAMES_STORAGE_KEY, []), ["B"]);
 });

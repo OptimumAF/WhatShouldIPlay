@@ -11,6 +11,7 @@ mod data;
 mod engine;
 mod filters;
 mod journal;
+mod library_edit;
 mod manual_store;
 mod portable;
 mod profiles;
@@ -534,6 +535,7 @@ fn App() -> Element {
     let backup = portable::use_backup_state();
     let couch_mode = couch::use_couch_mode();
     let shortlist_state = shortlist::use_shortlist_state();
+    let manual_controls = library_edit::use_manual_controls();
     use_effect(move || {
         let _ = retry_save();
         let snapshot = capture_local_state(data, settings, spin);
@@ -793,7 +795,7 @@ fn App() -> Element {
                         let mut destination=settings.filters;
                         destination.set((layout.library_filters)());
                     }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
-                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal,data.collections)}
+                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal,data.collections,manual_controls,data)}
                 }
                 if (layout.active_task)() == "settings" {
                     {portable::render_backup(lang,backup,data,settings,spin,last_saved,storage_blocked)}
@@ -909,6 +911,7 @@ fn App() -> Element {
                         data.completed_ids,
                         data.journal,
                         data.category_overrides,
+                        data.manual_games,
                         spin.result_dismissed,
                         shortlist_state,
                         layout.active_task,

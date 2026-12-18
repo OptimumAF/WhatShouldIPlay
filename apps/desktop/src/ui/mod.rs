@@ -313,6 +313,8 @@ pub(crate) fn render_library_catalog(
     mut editing: Signal<Option<String>>,
     journal: crate::journal::JournalState,
     collections: crate::collections::CollectionState,
+    manual_controls: crate::library_edit::ManualControls,
+    data: crate::DesktopDataState,
 ) -> Element {
     let search = query().to_lowercase();
     let matching: Vec<_> = games
@@ -336,6 +338,7 @@ pub(crate) fn render_library_catalog(
                 input { r#type: "search", value: "{query}", oninput: move |event| {query.set(event.value());page.set(0);} }
             }
             p { class: "muted", {format!("{} / {}", matching.len(), games.len())} }
+            {crate::library_edit::render_bulk(lang,manual_controls,data,&matching)}
             if matching.is_empty() {
                 p { class: "muted", {tr(lang, "No games match. Add titles or import a source below.", "No hay coincidencias. Añade títulos o importa una fuente.")} }
             }
@@ -350,6 +353,7 @@ pub(crate) fn render_library_catalog(
                         div {
                             {game_status_actions(lang, &game.id,&game.name,journal,overrides,played,completed)}
                             {crate::collections::render_membership(lang,collections,&game.id)}
+                            {crate::library_edit::render_manual_row(lang,manual_controls,data,game)}
                             {
                                 let id=game.id.clone();
                                 rsx!{button{class:"ghost",onclick:move |_|editing.set(Some(id.clone())),{tr(lang,"Edit categories","Editar categorías")}}}
@@ -420,6 +424,7 @@ pub(crate) fn render_wheel_panel(
     completed_ids: Signal<Vec<String>>,
     journal: crate::journal::JournalState,
     attributes: Signal<std::collections::BTreeMap<String, crate::categories::GameAttributes>>,
+    manual_records: Signal<Vec<crate::ManualGameRecord>>,
     mut result_dismissed: Signal<bool>,
     shortlist: crate::shortlist::ShortlistState,
     mut active_task: Signal<String>,
@@ -667,8 +672,10 @@ pub(crate) fn render_wheel_panel(
                     p { class: "muted", "{winner_availability}" }
                     p { {format!("{}: {}", if selected_shortlist{tr(lang,"Wheel odds (your shortlist choice)","Probabilidad de ruleta (tu elección de lista)")}else{tr(lang,"Odds this spin","Probabilidad en este giro")}, format_odds(winner_odds()))} }
                     if let Some(id) = result_id {
+                        if id.starts_with("manual:")&&!manual_records().iter().any(|record|record.id==id){p{class:"muted",{tr(lang,"This manual game was removed from your library. Restore it to edit outcomes.","Este juego manual se eliminó de tu biblioteca. Restáuralo para editar resultados.")}}}else{
                         {game_status_actions(lang, &id,&winner_name,journal,attributes,played_ids,completed_ids)}
                         {crate::journal::render_result_actions(lang,journal,attributes,&id,&winner_name)}
+                        }
                         p { class: "muted", {tr(lang, "Open the game in your launcher when ready.", "Abre el juego en tu plataforma cuando quieras.")} }
                         if let Some(url)=result_url {
                             a {href:"{url}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Open game page","Abrir página del juego")}}

@@ -83,6 +83,17 @@ pub(crate) fn render_settings_sidebar(
     suggested_scanned_weight_label: String,
 ) -> Element {
     let manual_choices = manual_games();
+    let names: std::collections::HashSet<_> = manual_choices
+        .iter()
+        .map(|record| record.name.to_lowercase())
+        .collect();
+    let mut seen = names;
+    let duplicate_names = manual_text()
+        .split(['\n', ','])
+        .map(crate::normalize_name)
+        .filter(|name| !name.is_empty())
+        .filter(|name| !seen.insert(name.to_lowercase()))
+        .count();
     let selected_manual_id = manual_edit_id();
     let selected_status_label = if completed_ids().iter().any(|id| id == &selected_manual_id) {
         tr(
@@ -490,6 +501,7 @@ pub(crate) fn render_settings_sidebar(
                         oninput: move |evt| manual_text.set(evt.value()),
                         placeholder: "{tr(lang, \"Hades II\\nHelldivers 2\\nMonster Hunter Wilds\", \"Hades II\\nHelldivers 2\\nMonster Hunter Wilds\")}"
                     }
+                    if duplicate_names>0{p {class:"muted",{format!("{} {}",duplicate_names,tr(lang,"matching names. New records retain distinct IDs; review linked identities in Library.","nombres coincidentes. Los registros mantienen IDs distintos; revisa identidades vinculadas en Biblioteca."))}}}
                     div { class: "button-row",
                         button {
 
@@ -501,7 +513,7 @@ pub(crate) fn render_settings_sidebar(
                                     manual_text.set(String::new());
                                 }
                             },
-                            {tr(lang, "Add Manual Games", "Agregar juegos manuales")}
+                            {if duplicate_names>0{tr(lang,"Add distinct manual IDs","Agregar IDs manuales distintos")}else{tr(lang,"Add Manual Games","Agregar juegos manuales")}}
                         }
                         button {
                             class: "ghost",
@@ -542,6 +554,7 @@ pub(crate) fn render_settings_sidebar(
                         if !manual_edit_id().is_empty() {
                             div { class: "control-row",
                                 input {
+                                    "data-manual-rename": "true",
                                     value: "{manual_edit_text}",
                                     oninput: move |evt| manual_edit_text.set(evt.value()),
                                     placeholder: "{tr(lang, \"New name\", \"Nuevo nombre\")}",

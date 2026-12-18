@@ -277,9 +277,20 @@ impl RootKind {
 struct ScanReport {
     candidates: Vec<ScanCandidate>,
     roots: Vec<RootSummary>,
+    launch_evidence: Vec<SteamLaunchEvidence>,
     skipped_roots: usize,
     skipped_entries: usize,
     limited: bool,
+}
+
+impl ScanReport {
+    fn selected_launch_evidence(&self, checked: &BTreeSet<String>) -> Vec<SteamLaunchEvidence> {
+        self.launch_evidence
+            .iter()
+            .filter(|evidence| checked.contains(&format!("steam:{}", evidence.app_id())))
+            .cloned()
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -326,6 +337,7 @@ impl ScanMessage {
 #[derive(Clone, Copy)]
 pub(crate) struct ScanState {
     pub(crate) roots: Signal<String>,
+    pub(crate) launch_evidence: Signal<Vec<SteamLaunchEvidence>>,
     active: Signal<Option<Arc<Progress>>>,
     report: Signal<Option<ScanReport>>,
     checked: Signal<BTreeSet<String>>,
@@ -336,6 +348,7 @@ pub(crate) struct ScanState {
 pub(crate) fn use_scan_state(initial_roots: String) -> ScanState {
     ScanState {
         roots: use_signal(|| initial_roots),
+        launch_evidence: use_signal(Vec::new),
         active: use_signal(|| None),
         report: use_signal(|| None),
         checked: use_signal(BTreeSet::new),
@@ -387,6 +400,13 @@ fn directory_issue(path: &Path) -> Result<(), RootOutcome> {
 
 fn approved_directory(path: &Path) -> bool {
     directory_issue(path).is_ok()
+}
+
+#[cfg(windows)]
+pub(crate) fn local_regular_file(path: &Path) -> bool {
+    path.is_absolute()
+        && path.parent().is_some_and(approved_directory)
+        && fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file() && !linked(&metadata))
 }
 
 fn read_manifest(path: &Path) -> Result<String, EntryIssue> {
@@ -451,20 +471,32 @@ fn display_candidate(
     })
 }
 
-fn install_kind(path: Option<&Path>) -> ScanEvidenceKind {
-    if path.is_some_and(approved_directory) {
-        ScanEvidenceKind::Manifest
-    } else {
-        ScanEvidenceKind::ManifestMissingInstall
+struct SteamPatterns {
+    appid: Regex,
+    name: Regex,
+    install: Regex,
+}
+
+impl Default for SteamPatterns {
+    fn default() -> Self {
+        Self {
+            appid: Regex::new(r#""appid"\s+"([0-9]+)""#).unwrap(),
+            name: Regex::new(r#""name"\s+"([^"]+)""#).unwrap(),
+            install: Regex::new(r#""installdir"\s+"([^"]+)""#).unwrap(),
+        }
     }
 }
 
-fn steam_candidate(
+struct SteamManifest {
+    app_id: u32,
+    name: String,
+    install_path: Option<PathBuf>,
+}
+
+fn parse_steam_manifest(
     path: &Path,
-    appid_regex: &Regex,
-    name_regex: &Regex,
-    install_regex: &Regex,
-) -> Result<ScanCandidate, EntryIssue> {
+    patterns: &SteamPatterns,
+) -> Result<SteamManifest, EntryIssue> {
     let app_id = path
         .file_name()
         .and_then(|value| value.to_str())
@@ -474,7 +506,7 @@ fn steam_candidate(
         .filter(|id| *id > 0)
         .ok_or(EntryIssue::InvalidId)?;
     let text = read_manifest(path)?;
-    let mut declarations = appid_regex.captures_iter(&text);
+    let mut declarations = patterns.appid.captures_iter(&text);
     let declared_id = declarations
         .next()
         .and_then(|capture| capture.get(1))
@@ -483,12 +515,13 @@ fn steam_candidate(
     if app_id != declared_id || declarations.next().is_some() {
         return Err(EntryIssue::InvalidId);
     }
-    let name = name_regex
+    let name = patterns
+        .name
         .captures(&text)
         .and_then(|value| value.get(1))
         .ok_or(EntryIssue::InvalidManifest)?
         .as_str();
-    let mut install_declarations = install_regex.captures_iter(&text);
+    let mut install_declarations = patterns.install.captures_iter(&text);
     let install = install_declarations
         .next()
         .and_then(|captures| captures.get(1))
@@ -503,13 +536,105 @@ fn steam_candidate(
                 && *folder != "."
                 && *folder != ".."
         })
-        .map(|folder| path.parent().unwrap().join("common").join(folder));
-    display_candidate(
-        format!("steam:{app_id}"),
-        name,
+        .map(|folder| {
+            path.parent()
+                .expect("manifest parent")
+                .join("common")
+                .join(folder)
+        });
+    Ok(SteamManifest {
+        app_id,
+        name: normalize_name(name),
+        install_path,
+    })
+}
+
+/// Session-only corroborating evidence from a selected scan. Never implements
+/// serialization and deliberately redacts every path from Debug.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct SteamLaunchEvidence {
+    app_id: u32,
+    root: PathBuf,
+    manifest: PathBuf,
+    install: PathBuf,
+    name: String,
+}
+impl std::fmt::Debug for SteamLaunchEvidence {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteamLaunchEvidence")
+            .field("app_id", &self.app_id)
+            .finish_non_exhaustive()
+    }
+}
+impl SteamLaunchEvidence {
+    pub(crate) fn app_id(&self) -> u32 {
+        self.app_id
+    }
+
+    /// Confirm the exact observation is still in an approved, local root, with
+    /// the same manifest identity and corroborating nonlinked directory.
+    pub(crate) fn validate(&self, approved_roots: &str) -> bool {
+        let Ok(roots) = parse_roots(approved_roots) else {
+            return false;
+        };
+        if !roots
+            .iter()
+            .any(|root| matches!(root.kind, RootKind::Steam) && root.path == self.root)
+            || self.manifest.parent() != Some(self.root.as_path())
+            || !approved_directory(&self.root)
+            || !approved_directory(&self.install)
+        {
+            return false;
+        }
+        parse_steam_manifest(&self.manifest, &SteamPatterns::default()).is_ok_and(|manifest| {
+            manifest.app_id == self.app_id
+                && manifest.name == self.name
+                && manifest.install_path.as_deref() == Some(self.install.as_path())
+        })
+    }
+}
+
+fn steam_candidate(
+    path: &Path,
+    patterns: &SteamPatterns,
+    launch_evidence: &mut Vec<SteamLaunchEvidence>,
+) -> Result<ScanCandidate, EntryIssue> {
+    let manifest = parse_steam_manifest(path, patterns)?;
+    let install = manifest
+        .install_path
+        .filter(|path| approved_directory(path));
+    let candidate = display_candidate(
+        format!("steam:{}", manifest.app_id),
+        &manifest.name,
         LauncherId::Steam,
-        install_kind(install_path.as_deref()),
+        if install.is_some() {
+            ScanEvidenceKind::Manifest
+        } else {
+            ScanEvidenceKind::ManifestMissingInstall
+        },
+    )?;
+    if let Some(install) = install {
+        let evidence = SteamLaunchEvidence {
+            app_id: manifest.app_id,
+            root: path.parent().expect("manifest parent").to_path_buf(),
+            manifest: path.to_path_buf(),
+            install,
+            name: manifest.name,
+        };
+        if !launch_evidence.contains(&evidence) {
+            launch_evidence.push(evidence);
+        }
+    }
+    Ok(candidate)
+}
+
+#[cfg(test)]
+pub(crate) fn reviewed_steam_fixture(roots: &str) -> Vec<SteamLaunchEvidence> {
+    run_scan(
+        &parse_roots(roots).expect("synthetic roots"),
+        &Progress::default(),
     )
+    .launch_evidence
 }
 
 fn epic_candidate(path: &Path) -> Result<ScanCandidate, EntryIssue> {
@@ -571,9 +696,7 @@ fn insert_candidate(candidates: &mut BTreeMap<String, ScanCandidate>, candidate:
 fn run_scan(roots: &[ScanRoot], progress: &Progress) -> ScanReport {
     let mut report = ScanReport::default();
     let mut candidates = BTreeMap::new();
-    let appid = Regex::new(r#""appid"\s+"([0-9]+)""#).unwrap();
-    let name = Regex::new(r#""name"\s+"([^"]+)""#).unwrap();
-    let install = Regex::new(r#""installdir"\s+"([^"]+)""#).unwrap();
+    let steam_patterns = SteamPatterns::default();
     for (index, root) in roots.iter().enumerate() {
         let mut summary = RootSummary {
             number: index + 1,
@@ -621,7 +744,11 @@ fn run_scan(roots: &[ScanRoot], progress: &Progress) -> ScanReport {
                                     if metadata.is_file()
                                         && path.extension().is_some_and(|ext| ext == "acf") =>
                                 {
-                                    steam_candidate(&path, &appid, &name, &install)
+                                    steam_candidate(
+                                        &path,
+                                        &steam_patterns,
+                                        &mut report.launch_evidence,
+                                    )
                                 }
                                 RootKind::Epic
                                     if metadata.is_file()
@@ -880,6 +1007,8 @@ pub(crate) fn render_scan_controls(
                     onclick: move |_| {
                         let checked = (state.checked)();
                         let selected: Vec<_> = report.candidates.iter().filter(|candidate| candidate.stable_id.as_ref().is_some_and(|id| checked.contains(id))).cloned().collect();
+                        let reviewed=report.selected_launch_evidence(&checked);
+                        state.launch_evidence.set(reviewed);
                         scanned_games.set(selected);
                         state.report.set(None);
                         state.message.set(ScanMessage::Applied);
@@ -952,7 +1081,20 @@ mod tests {
                 .any(|candidate| candidate.stable_id.as_deref() == Some(id)
                     && candidate.evidence[0].kind == kind));
         }
+        assert_eq!(report.launch_evidence.len(), 1);
+        assert_eq!(report.launch_evidence[0].app_id(), 101);
+        assert!(report.launch_evidence[0].validate(&input));
+        assert!(report
+            .selected_launch_evidence(&BTreeSet::from(["steam:102".into()]))
+            .is_empty());
+        assert_eq!(
+            report
+                .selected_launch_evidence(&BTreeSet::from(["steam:101".into()]))
+                .len(),
+            1
+        );
         assert!(!format!("{report:?}").contains(&fixture.path().to_string_lossy().to_string()));
+        assert!(!format!("{report:?}").contains(&physical.display().to_string()));
     }
 
     #[test]

@@ -25,6 +25,7 @@ mod scan;
 mod shortlist;
 mod source_health;
 mod steam_import;
+mod steam_launch;
 mod ui;
 use contracts::TopGamesPayloadContract;
 #[cfg(test)]
@@ -559,6 +560,14 @@ fn App() -> Element {
         let _ = (data.profiles.active)();
         session_draft.set(None);
     });
+    let mut launch_session = use_signal(steam_launch::LaunchSession::default);
+    use_effect(move || {
+        if ((layout.active_task)() != "tonight" || (spin.spinning)() || (spin.result_dismissed)())
+            && launch_session.peek().has_request()
+        {
+            launch_session.write().cancel();
+        }
+    });
     let group_session = use_signal(|| None::<group::Group>);
     let manual_controls = library_edit::use_manual_controls();
     let link_target = use_signal(String::new);
@@ -1008,6 +1017,8 @@ fn App() -> Element {
                         spin.result_dismissed,
                         shortlist_state,
                         &observed_catalog,
+                        data.scan,
+                        launch_session,
                         layout.active_task,
                         layout.active_settings_section,
                         ui_copy.spin_button_label,

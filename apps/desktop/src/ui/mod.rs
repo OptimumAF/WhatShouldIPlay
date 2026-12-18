@@ -437,6 +437,8 @@ pub(crate) fn render_wheel_panel(
     mut result_dismissed: Signal<bool>,
     shortlist: crate::shortlist::ShortlistState,
     catalog: &[WeightedPoolGame],
+    scan: crate::scan::ScanState,
+    mut launch_session: Signal<crate::steam_launch::LaunchSession>,
     mut active_task: Signal<String>,
     mut active_settings_section: Signal<String>,
     spin_button_label: &'static str,
@@ -617,8 +619,8 @@ pub(crate) fn render_wheel_panel(
             if !winner().is_empty() && !result_dismissed() {
                 div { key:"{receipt_key}", class: "winner winner-rich", role: "region", tabindex:"-1","data-wsip-result":"true","aria-label":tr(lang,"Chosen game result","Resultado de juego elegido"),
                     onmounted:move |event|async move {if focus_new_receipt{let _=event.data().set_focus(true).await;}},
-                    onkeydown:move |event|{if event.key()==Key::Escape{result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");}},
-                    button{class:"ghost",onclick:move |_|{result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");},{tr(lang,"Close result","Cerrar resultado")}}
+                    onkeydown:move |event|{if event.key()==Key::Escape{launch_session.write().cancel();result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");}},
+                    button{class:"ghost",onclick:move |_|{launch_session.write().cancel();result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");},{tr(lang,"Close result","Cerrar resultado")}}
                     p { "{you_should_play_label}" }
                     strong { "{winner}" }
                     p { "{tr(lang, \"Sources\", \"Fuentes\")}" }
@@ -638,11 +640,13 @@ pub(crate) fn render_wheel_panel(
                         {game_status_actions(lang, &id,&winner_name,journal,attributes,played_ids,completed_ids)}
                         {crate::journal::render_result_actions(lang,journal,attributes,&id,&winner_name)}
                         }
-                        p { class: "muted", {tr(lang, "Open the game in your launcher when ready.", "Abre el juego en tu plataforma cuando quieras.")} }
-                        if let Some(url)=result_url {
-                            a {href:"{url}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Open game page","Abrir página del juego")}}
-                        }else if let Some(app_id)=id.strip_prefix("steam:").and_then(|value|value.parse::<u64>().ok()).filter(|id|*id>0){
+                        {crate::steam_launch::render_steam_launch(lang,scan,launch_session,spin_history,active_task,spinning,result_dismissed)}
+                        if let Some(app_id)=id.strip_prefix("steam:").and_then(|value|value.parse::<u32>().ok()).filter(|app_id|*app_id>0&&id==format!("steam:{app_id}")){
                             a {href:"https://store.steampowered.com/app/{app_id}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Steam game page","Página del juego en Steam")}}
+                        }else if let Some(url)=result_url {
+                            a {href:"{url}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Open game page","Abrir página del juego")}}
+                        }else{
+                            p { class: "muted", {tr(lang, "Open the game in your launcher when ready.", "Abre el juego en tu plataforma cuando quieras.")} }
                         }
                     }
                 }

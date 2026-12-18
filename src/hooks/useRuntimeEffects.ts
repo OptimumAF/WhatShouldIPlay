@@ -158,7 +158,10 @@ export const useRuntimeEffects = ({
       const replacedActiveWorker = Boolean(previousController && nextController && previousController !== nextController);
       previousController = nextController;
       if (replacedActiveWorker) {
-        window.location.reload();
+        // A worker is shared by all tabs. Keep existing UI state intact even
+        // when a different tab activates the update.
+        setSwUpdateReady(false);
+        setUpdateInProgress(false);
       }
     };
 

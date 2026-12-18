@@ -37,7 +37,7 @@ test("activation preserves sibling caches and caches this app's data under its s
   expect(result.cached).toBe(true);
 });
 
-test("first service-worker claim does not reload the active app page", async ({ page }) => {
+test("first service-worker claim and later replacement preserve the active page and draft", async ({ page }) => {
   await page.addInitScript(() => {
     const serviceWorker = navigator.serviceWorker;
     const addListener = serviceWorker.addEventListener.bind(serviceWorker);
@@ -58,6 +58,10 @@ test("first service-worker claim does not reload the active app page", async ({ 
     }
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("tab", { name: "Library" }).click();
+  const draft = page.locator("#manual-input");
+  await draft.fill("Unsaved draft");
   await page.waitForFunction(() => (window as any).__controllerListenerCount > 0);
   await page.evaluate(() => {
     (window as any).__setTestController(1);
@@ -66,11 +70,36 @@ test("first service-worker claim does not reload the active app page", async ({ 
   await page.waitForTimeout(300);
   expect(appNavigations).toBe(1);
 
-  const replacementNavigation = page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame());
   await page.evaluate(() => {
     (window as any).__setTestController(2);
     navigator.serviceWorker.dispatchEvent(new Event("controllerchange"));
   });
-  await replacementNavigation;
-  expect(appNavigations).toBe(2);
+  await expect(page.getByText("New version activated. Reload when you have saved your work.")).toBeVisible();
+  await expect(draft).toHaveValue("Unsaved draft");
+  expect(appNavigations).toBe(1);
+});
+
+test("an online installation can reopen and pick from a saved manual library offline", async ({ page, context }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.locator(".settings-section-switcher").getByRole("tab", { name: "Rules" }).click();
+  await page.getByRole("button", { name: /My collection/ }).click();
+  await page.getByLabel("Reduced spin animation").check();
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.locator("#manual-input").fill("Offline orchard, Offline harbor");
+  await page.getByRole("button", { name: "Add Games" }).click();
+  await expect(page.getByText("Ready for offline use with saved trends and your library.")).toBeVisible();
+  const origin = new URL(page.url()).origin;
+  await page.close();
+  await context.setOffline(true);
+  const reopened = await context.newPage();
+  reopened.on("pageerror", (error) => console.error("Offline page error", error.message));
+  reopened.on("requestfailed", (request) => console.error("Offline request", request.url(), request.failure()?.errorText));
+  await reopened.goto(origin + "/");
+  await expect(reopened.getByText(/Offline\. Saved games and cached trends remain available/)).toBeVisible();
+  await reopened.getByRole("tab", { name: "Play" }).click();
+  await expect(reopened.locator(".wheel-label span")).toHaveCount(2);
+  await reopened.getByRole("button", { name: "Spin The Wheel" }).click();
+  await expect(reopened.locator(".winner.winner-rich")).toBeVisible({ timeout: 10_000 });
 });

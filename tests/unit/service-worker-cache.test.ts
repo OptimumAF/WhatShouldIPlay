@@ -7,16 +7,26 @@ const scope = "https://example.test/WhatShouldIPlay/";
 const scopePath = "/WhatShouldIPlay/";
 const namespace = `pickagame:${encodeURIComponent(scope)}:`;
 const script = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
+const firstFeed = JSON.parse(readFileSync(new URL("../fixtures/top-games-identity.json", import.meta.url), "utf8"));
+const secondFeed = structuredClone(firstFeed);
+secondFeed.generatedAt = "2026-01-02T00:00:00.000Z";
+secondFeed.sources.steamcharts.games[0].name = "Updated title";
 
 const requestKey = (request: string | { url: string }) => typeof request === "string" ? request : request.url;
 
-const createWorker = () => {
+const createWorker = (options: {
+  revision?: string;
+  shellFiles?: string[];
+  sharedStores?: Map<string, Map<string, Response>>;
+  failedResource?: string;
+} = {}) => {
   const listeners = new Map<string, (event: any) => void>();
-  const stores = new Map<string, Map<string, Response>>();
+  const stores = options.sharedStores ?? new Map<string, Map<string, Response>>();
   const deleted: string[] = [];
   const messages: Array<{ client: string; type: string }> = [];
   const network: string[] = [];
-  let topGamesBody = "first";
+  let topGamesBody = JSON.stringify(firstFeed);
+  let topGamesStatus = 200;
   const cacheStorage = {
     keys: async () => [...stores.keys()],
     delete: async (name: string) => {
@@ -47,19 +57,33 @@ const createWorker = () => {
     addEventListener: (type: string, listener: (event: any) => void) => listeners.set(type, listener),
     skipWaiting: () => undefined,
   };
-  runInNewContext(script, {
+  const workerScript = script
+    .replace('"__SHELL_REVISION__"', JSON.stringify(options.revision ?? "__SHELL_REVISION__"))
+    .replace("/*__SHELL_FILES__*/[]", JSON.stringify(options.shellFiles ?? []));
+  runInNewContext(workerScript, {
     self: worker,
     caches: cacheStorage,
     URL,
+    Request,
+    TextDecoder,
+    AbortSignal,
     Response,
     fetch: async (request: { url: string }) => {
       network.push(request.url);
-      return new Response(request.url.endsWith("top-games.json") ? topGamesBody : "app asset");
+      if (options.failedResource && request.url.endsWith(options.failedResource)) return new Response("missing", { status: 404 });
+      return request.url.endsWith("top-games.json")
+        ? new Response(topGamesBody, { status: topGamesStatus })
+        : new Response(`app asset ${options.revision ?? ""}`);
     },
   });
   const activate = async () => {
     let completion: Promise<unknown> | undefined;
     listeners.get("activate")!({ waitUntil: (promise: Promise<unknown>) => { completion = promise; } });
+    await completion;
+  };
+  const install = async () => {
+    let completion: Promise<unknown> | undefined;
+    listeners.get("install")!({ waitUntil: (promise: Promise<unknown>) => { completion = promise; } });
     await completion;
   };
   const fetchRequest = async (pathname: string, mode = "same-origin", destination = "") => {
@@ -70,7 +94,10 @@ const createWorker = () => {
     });
     return response ? await response : undefined;
   };
-  return { stores, deleted, messages, network, activate, fetchRequest, setTopGamesBody: (body: string) => { topGamesBody = body; } };
+  return {
+    stores, deleted, messages, network, install, activate, fetchRequest,
+    setTopGamesBody: (body: string, status = 200) => { topGamesBody = body; topGamesStatus = status; },
+  };
 };
 
 test("activation deletes only obsolete caches owned by this deployment scope", async () => {
@@ -105,10 +132,50 @@ test("fetch only handles this app's navigation, data, and asset paths", async ()
 test("a changed app data response updates its cache and only alerts this app's clients", async () => {
   const worker = createWorker();
   const path = `${scopePath}data/top-games.json`;
-  assert.equal(await (await worker.fetchRequest(path))?.text(), "first");
-  worker.setTopGamesBody("second");
-  assert.equal(await (await worker.fetchRequest(path))?.text(), "second");
+  assert.deepEqual(await (await worker.fetchRequest(path))?.json(), firstFeed);
+  worker.setTopGamesBody(JSON.stringify(secondFeed));
+  assert.deepEqual(await (await worker.fetchRequest(path))?.json(), secondFeed);
   const cache = worker.stores.get(`${namespace}data-v2`);
-  assert.equal(await cache?.get(`https://example.test${path}`)?.text(), "second");
-  assert.deepEqual(worker.messages, [{ client: "app", type: "TOP_GAMES_UPDATED" }]);
+  assert.deepEqual(await cache?.get(`https://example.test${path}`)?.json(), secondFeed);
+  assert.deepEqual(worker.messages.filter((message) => message.type === "TOP_GAMES_UPDATED"), [{ client: "app", type: "TOP_GAMES_UPDATED" }]);
+});
+
+test("unsupported versions, malformed data, and HTTP errors preserve the last valid feed", async () => {
+  const worker = createWorker();
+  const path = `${scopePath}data/top-games.json`;
+  await worker.fetchRequest(path);
+  for (const [body, status] of [
+    ["<html>unavailable</html>", 200],
+    [JSON.stringify({ ...firstFeed, schemaVersion: 99 }), 200],
+    [JSON.stringify(firstFeed), 503],
+    [JSON.stringify({ generatedAt: firstFeed.generatedAt, sources: {} }), 200],
+  ] as const) {
+    worker.setTopGamesBody(body, status);
+    assert.deepEqual(await (await worker.fetchRequest(path))?.json(), firstFeed);
+  }
+  assert.deepEqual(worker.messages.filter((message) => message.type === "TOP_GAMES_UPDATED"), []);
+  const invalidOnly = createWorker();
+  invalidOnly.setTopGamesBody("oops");
+  await assert.rejects(invalidOnly.fetchRequest(path), /Network and cache both unavailable/);
+});
+
+test("a complete shell installs before activation, and one previous shell survives an update and rollback", async () => {
+  const shellFiles = ["index.html", "assets/index.js", "assets/font.woff2"];
+  const first = createWorker({ revision: "first", shellFiles });
+  await first.install();
+  await first.activate();
+  assert.equal(await (await first.fetchRequest(scopePath, "navigate"))?.text(), "app asset first");
+  const failed = createWorker({ revision: "failed", shellFiles, sharedStores: first.stores, failedResource: "font.woff2" });
+  await assert.rejects(failed.install(), /Offline shell resource failed/);
+  assert.equal(await (await first.fetchRequest(scopePath, "navigate"))?.text(), "app asset first");
+  const second = createWorker({ revision: "second", shellFiles, sharedStores: first.stores });
+  await second.install();
+  await second.activate();
+  assert.equal(await (await second.fetchRequest(scopePath, "navigate"))?.text(), "app asset second");
+  // A failed partial shell must not displace the previous known-complete build.
+  assert.equal(first.stores.has(`${namespace}shell-first`), true);
+  const rollback = createWorker({ revision: "first", shellFiles, sharedStores: first.stores });
+  await rollback.install();
+  await rollback.activate();
+  assert.equal(await (await rollback.fetchRequest(scopePath, "navigate"))?.text(), "app asset first");
 });

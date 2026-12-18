@@ -5,42 +5,108 @@ const CACHE_VERSION = `${CACHE_NAMESPACE}runtime-v2`;
 const NAVIGATION_CACHE = `${CACHE_NAMESPACE}navigation-v2`;
 const DATA_CACHE = `${CACHE_NAMESPACE}data-v2`;
 const META_CACHE = `${CACHE_NAMESPACE}meta-v2`;
-const CURRENT_CACHES = new Set([CACHE_VERSION, NAVIGATION_CACHE, DATA_CACHE, META_CACHE]);
+// Vite replaces these placeholders with the actual production shell revision and file paths.
+const SHELL_REVISION = "__SHELL_REVISION__";
+const SHELL_FILES = /*__SHELL_FILES__*/[];
+const SHELL_DIGESTS = /*__SHELL_DIGESTS__*/{};
+const SHELL_CACHE_PREFIX = `${CACHE_NAMESPACE}shell-`;
+const SHELL_CACHE = `${SHELL_CACHE_PREFIX}${SHELL_REVISION}`;
+const SHELL_COMPLETE = new URL("__meta/shell-complete", SCOPE_URL).href;
+const CURRENT_CACHES = new Set([CACHE_VERSION, NAVIGATION_CACHE, DATA_CACHE, META_CACHE, SHELL_CACHE]);
 const TOP_GAMES_PATH = `${SCOPE_PATH}data/top-games.json`;
+const TOP_GAMES_URL = new URL("data/top-games.json", SCOPE_URL).href;
+const INDEX_URL = new URL("index.html", SCOPE_URL).href;
 const isAppNavigation = (url) =>
   url.origin === SCOPE_URL.origin &&
   (url.pathname === SCOPE_PATH || url.pathname === `${SCOPE_PATH}index.html`);
 const isAppAsset = (url, destination) =>
   (url.pathname.startsWith(`${SCOPE_PATH}assets/`) && ["script", "style", "image", "font"].includes(destination)) ||
+  (url.pathname.startsWith(`${SCOPE_PATH}fonts/`) && destination === "font") ||
   (url.pathname.startsWith(`${SCOPE_PATH}icons/`) && destination === "image") ||
   (url.pathname === `${SCOPE_PATH}manifest.webmanifest` && destination === "manifest");
 const SKIP_WAITING_MESSAGE = "SKIP_WAITING";
 const UPDATE_NOTIFICATION_PREFS_MESSAGE = "UPDATE_NOTIFICATION_PREFS";
 const TOP_GAMES_UPDATED_MESSAGE = "TOP_GAMES_UPDATED";
+const GET_OFFLINE_STATUS_MESSAGE = "GET_OFFLINE_STATUS";
+const OFFLINE_STATUS_MESSAGE = "OFFLINE_STATUS";
 const NOTIFICATION_PREFS_KEY = new URL("__meta/notification-prefs", SCOPE_URL).href;
 const DEFAULT_NOTIFICATION_PREFS = {
   enabled: false,
   newTrends: false,
 };
 
-self.addEventListener("install", () => {
-  // Wait for explicit user confirmation before activating a new service worker.
+const notifyClients = async (message) => {
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  clients.filter((client) => isAppNavigation(new URL(client.url)))
+    .forEach((client) => client.postMessage(message));
+};
+
+const precacheShell = async () => {
+  if (!SHELL_FILES.length) return;
+  const cache = await caches.open(SHELL_CACHE);
+  for (const path of SHELL_FILES) {
+    const request = new Request(new URL(path, SCOPE_URL), { cache: "reload" });
+    const response = await fetch(request);
+    if (!response.ok) throw new Error(`Offline shell resource failed: ${path}`);
+    const contentType = response.headers.get("content-type") ?? "";
+    if (path !== "index.html" && /text\/html/i.test(contentType)) {
+      throw new Error(`Offline shell resource returned HTML: ${path}`);
+    }
+    if (SHELL_DIGESTS[path]) {
+      const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
+      const received = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      if (received !== SHELL_DIGESTS[path]) throw new Error(`Offline shell resource revision mismatch: ${path}`);
+    }
+    await cache.put(request, response);
+  }
+  await cache.put(SHELL_COMPLETE, new Response("complete"));
+};
+
+self.addEventListener("install", (event) => {
+  // A failed shell installation leaves the existing worker controlling clients.
+  event.waitUntil(precacheShell());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const names = await caches.keys();
+      // Retain one complete previous shell for tabs that keep their live state
+      // during an update. Legacy v2 runtime assets remain available for migration.
+      const previousShells = names.filter((name) => name.startsWith(SHELL_CACHE_PREFIX) && name !== SHELL_CACHE).reverse();
+      let previousShell;
+      for (const name of previousShells) {
+        if (await (await caches.open(name)).match(SHELL_COMPLETE)) {
+          previousShell = name;
+          break;
+        }
+      }
       await Promise.all(names
-        .filter((name) => name.startsWith(CACHE_NAMESPACE) && !CURRENT_CACHES.has(name))
+        .filter((name) => name.startsWith(CACHE_NAMESPACE) && !CURRENT_CACHES.has(name) && name !== previousShell)
         .map((name) => caches.delete(name)));
       // Old unscoped pickagame-v1 caches are left untouched because their owner cannot be proven.
       await self.clients.claim();
+      // Feed delivery is optional for the saved manual library. A valid existing
+      // feed survives a failed fetch; the page can report the actual cache state.
+      if (SHELL_FILES.length) {
+        try { await networkFirstTopGames(new Request(TOP_GAMES_URL)); } catch {}
+        await notifyClients({ type: OFFLINE_STATUS_MESSAGE, ...(await offlineStatus()) });
+      }
     })(),
   );
 });
 
 const cacheFirst = async (request, cacheName) => {
+  if (SHELL_FILES.length) {
+    const names = [SHELL_CACHE, ...(await caches.keys()).filter((name) =>
+      name.startsWith(SHELL_CACHE_PREFIX) && name !== SHELL_CACHE)];
+    for (const name of names) {
+      // Module requests add Origin, unlike installation fetches. Only this
+      // same-origin, digest-verified static shell is independent of Vary.
+      const match = await (await caches.open(name)).match(request, { ignoreVary: true });
+      if (match) return match;
+    }
+  }
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) return cached;
@@ -58,7 +124,8 @@ const networkFirst = async (request, cacheName) => {
     if (response.ok) {
       await cache.put(request, response.clone());
     }
-    return response;
+    if (response.ok) return response;
+    throw new Error(`Network navigation returned ${response.status}`);
   } catch {
     const cached = await cache.match(request);
     if (cached) return cached;
@@ -98,10 +165,7 @@ const writeNotificationPrefs = async (prefs) => {
 };
 
 const notifyTopGamesUpdate = async () => {
-  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  clients
-    .filter((client) => isAppNavigation(new URL(client.url)))
-    .forEach((client) => client.postMessage({ type: TOP_GAMES_UPDATED_MESSAGE }));
+  await notifyClients({ type: TOP_GAMES_UPDATED_MESSAGE });
 
   const prefs = await readNotificationPrefs();
   if (!prefs.enabled || !prefs.newTrends) return;
@@ -115,35 +179,105 @@ const notifyTopGamesUpdate = async () => {
   });
 };
 
+const SOURCES = ["steamcharts", "steamdb", "twitchmetrics", "itchio"];
+const isTimestamp = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
+const optional = (value, condition) => value === undefined || condition(value);
+const isStrings = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
+const isNonnegative = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const isGameLength = (value) => ["short", "medium", "long"].includes(value);
+
+const isGame = (game, source) => game && typeof game.name === "string" && game.name.trim() &&
+  game.source === source &&
+  optional(game.url, (value) => typeof value === "string" && /^https?:\/\//i.test(value)) &&
+  optional(game.providerId, (value) => typeof value === "string" && Boolean(value.trim())) &&
+  optional(game.appId, (value) => Number.isSafeInteger(value) && value > 0) &&
+  optional(game.rank, Number.isFinite) &&
+  optional(game.score, Number.isFinite) &&
+  optional(game.tags, isStrings) &&
+  optional(game.platforms, (value) => isStrings(value) && value.every((item) => ["windows", "mac", "linux"].includes(item))) &&
+  optional(game.releaseDate, (value) => typeof value === "string") &&
+  optional(game.isFree, (value) => typeof value === "boolean") &&
+  optional(game.priceUsd, isNonnegative) &&
+  optional(game.estimatedLength, isGameLength) &&
+  optional(game.price, (value) => value && isNonnegative(value.amount) &&
+    typeof value.currency === "string" && /^[A-Z]{3}$/.test(value.currency)) &&
+  optional(game.lengthEstimate, (value) => value && isGameLength(value.value) &&
+    ["genreHeuristic", "provider", "user"].includes(value.method) && ["low", "medium", "high"].includes(value.confidence)) &&
+  optional(game.metadataObservedAt, isTimestamp);
+
+const isFeed = (payload) => payload && (payload.schemaVersion === undefined || payload.schemaVersion === 1) &&
+  isTimestamp(payload.generatedAt) && SOURCES.every((source) => {
+    const value = payload.sources?.[source];
+    return value && value.id === source && typeof value.label === "string" && isTimestamp(value.fetchedAt) &&
+      optional(value.attemptedAt, isTimestamp) && optional(value.status, (status) => ["fresh", "cached"].includes(status)) &&
+      optional(value.note, (note) => typeof note === "string") &&
+      Array.isArray(value.games) && value.games.length <= 30 && value.games.every((game) => isGame(game, source));
+  });
+
+const parseFeed = async (response) => {
+  try {
+    if (!response?.ok || Number(response.headers.get("content-length")) > 1024 * 1024) return null;
+    const reader = response.clone().body?.getReader();
+    if (!reader) return null;
+    let body = "";
+    let bytes = 0;
+    const decoder = new TextDecoder();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > 1024 * 1024) {
+          void reader.cancel().catch(() => {});
+          return null;
+        }
+        body += decoder.decode(value, { stream: true });
+      }
+      body += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
+    const parsed = JSON.parse(body);
+    return isFeed(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const offlineStatus = async () => {
+  const shell = await caches.open(SHELL_CACHE);
+  const cachedFiles = await Promise.all(SHELL_FILES.map((path) => shell.match(new URL(path, SCOPE_URL).href)));
+  const data = await (await caches.open(DATA_CACHE)).match(TOP_GAMES_URL);
+  return {
+    shellReady: SHELL_FILES.length > 0 && cachedFiles.every(Boolean),
+    dataReady: Boolean(await parseFeed(data)),
+  };
+};
+
+const gameListings = (payload) => JSON.stringify(SOURCES.map((id) =>
+  payload.sources[id].games.map(({ metadataObservedAt, ...game }) => game)));
+
 const networkFirstTopGames = async (request) => {
   const cache = await caches.open(DATA_CACHE);
-  const cached = await cache.match(request);
-  let previousBody = "";
-  if (cached) {
-    try {
-      previousBody = await cached.clone().text();
-    } catch {
-      previousBody = "";
-    }
-  }
+  const cached = await cache.match(TOP_GAMES_URL);
+  const previous = await parseFeed(cached);
 
   try {
-    const response = await fetch(request);
-    if (response.ok) {
-      await cache.put(request, response.clone());
-      let nextBody = "";
-      try {
-        nextBody = await response.clone().text();
-      } catch {
-        nextBody = "";
-      }
-      if (cached && nextBody && nextBody !== previousBody) {
-        await notifyTopGamesUpdate();
-      }
+    const response = await fetch(request, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    const next = await parseFeed(response);
+    if (!next) throw new Error("Invalid top games feed");
+    const latestCached = await cache.match(TOP_GAMES_URL);
+    const latest = await parseFeed(latestCached);
+    if (latest && Date.parse(latest.generatedAt) > Date.parse(next.generatedAt)) return latestCached;
+    await cache.put(TOP_GAMES_URL, response.clone());
+    if (latest && gameListings(latest) !== gameListings(next)) {
+      // Notification failure must not turn valid feed delivery into an error.
+      await notifyTopGamesUpdate().catch(() => {});
     }
+    if (!latest) await notifyClients({ type: OFFLINE_STATUS_MESSAGE, ...(await offlineStatus()) }).catch(() => {});
     return response;
   } catch {
-    if (cached) return cached;
+    if (previous) return cached;
     throw new Error("Network and cache both unavailable.");
   }
 };
@@ -158,7 +292,13 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate" && isAppNavigation(url)) {
-    event.respondWith(networkFirst(request, NAVIGATION_CACHE));
+    event.respondWith((async () => {
+      if (SHELL_FILES.length) {
+        const cached = await (await caches.open(SHELL_CACHE)).match(INDEX_URL);
+        if (cached) return cached;
+      }
+      return networkFirst(request, NAVIGATION_CACHE);
+    })());
     return;
   }
 
@@ -180,5 +320,8 @@ self.addEventListener("message", (event) => {
 
   if (event.data?.type === UPDATE_NOTIFICATION_PREFS_MESSAGE) {
     event.waitUntil(writeNotificationPrefs(event.data.payload));
+  }
+  if (event.data?.type === GET_OFFLINE_STATUS_MESSAGE && event.source) {
+    event.waitUntil(offlineStatus().then((status) => event.source.postMessage({ type: OFFLINE_STATUS_MESSAGE, ...status })));
   }
 });

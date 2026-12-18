@@ -8,7 +8,7 @@ import "./styles.css";
 
 const queryClient = new QueryClient();
 
-if ("serviceWorker" in navigator) {
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     const signalUpdateReady = () => {
       window.dispatchEvent(new Event(SW_UPDATE_READY_EVENT));

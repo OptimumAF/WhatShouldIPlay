@@ -45,8 +45,10 @@ export const useRuntimeActions = ({
 
       registration.waiting.postMessage({ type: skipWaitingMessageType });
       window.setTimeout(() => {
-        window.location.reload();
-      }, 1800);
+        // Activation can fail or be delayed. Leave the update available for
+        // retry instead of forcing navigation or discarding in-memory work.
+        setUpdateInProgress(false);
+      }, 15_000);
     } catch {
       setUpdateInProgress(false);
     }

@@ -5,12 +5,12 @@
 ## Working assignments
 
 - Coordinator in D:/Dev/Repositories/WhatShouldIPlay owns main, React experience, design system, integration, review, validation and issue evidence.
-- Sol in D:/Worktrees/wsip-selection owns codex/selection for #55 and #57, then #67, #70 and #73.
+- Sol in D:/Worktrees/wsip-selection owns codex/selection for #87, #84, #85 and Steam file import.
 - Sol in D:/Worktrees/wsip-desktop owns codex/desktop for #74, #75 and native parity.
-- Sol in D:/Worktrees/wsip-feed owns codex/feed for #64, #79 and #81, then #77 and #78.
+- Sol in D:/Worktrees/wsip-feed owns codex/feed for provider metadata, #80 and #82.
 
 ## December 18 checkpoint
 
-Last validated product revision 364c71a. See [verification log](verification-log.md) for evidence. No issue closure at this checkpoint. Review hosted checks after the Ubuntu runner correction. Integrate scan changes, establish shared tokens and validate modal focus before the primary journey. Use the roadmap dependency order through all phases.
+Last integrated product revision 6205ae5. [Verification log](verification-log.md) records shared selection acceptance and ongoing work. #55 has matching web and native fixtures plus user-path evidence. Recheck the live #49 checklist for closures. The workspace, providers, offline updates, permissions, native scan, profiles and category rules have landed in stages. Next integrate the web Game Room shell, Tonight and Library category controls, onboarding and action journeys. Follow the current checklist through #87, including all P2 work.
 
-Issue writes through the connector required unavailable interactive approval. Git SSH authenticated as OptimumAF. No credentials belong in the tree. Native runtime journeys, live-account round trips, publication, signing and owner-approved participant testing remain separate from fixture checks.
+SSH push works. The issue connector requires unavailable interactive approval, so roadmap updates use the signed-in browser. Local Firefox launch hit a Windows registry error. Use the hosted browser matrix as well as local Chromium and WebKit. Live release, publication, real account sync, signing and participant testing are separate from fixture evidence. No deployment or default-branch change.

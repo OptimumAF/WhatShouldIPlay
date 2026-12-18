@@ -43,7 +43,7 @@ export const useModalFocusEffects = ({
       window.removeEventListener("keydown", onKeyDown);
       requestAnimationFrame(() => {
         if (document.querySelector('[role="dialog"]:not([inert])')) return;
-        const target = (previousFocus?.isConnected && previousFocus.getClientRects().length &&
+        const target = (previousFocus?.isConnected && previousFocus.tabIndex >= 0 && previousFocus.getClientRects().length &&
           !previousFocus.matches(":disabled") && !previousFocus.closest("[inert]") ? previousFocus : null) ??
           document.querySelector<HTMLElement>(".play-stage-actions button:enabled") ??
           document.querySelector<HTMLElement>(".task-trigger.is-active");

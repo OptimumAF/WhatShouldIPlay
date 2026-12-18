@@ -36,6 +36,7 @@ test("pick, intent, feedback, correction and progress remain distinct through re
   await button("Snooze 24 hours").click();
   await expect.poll(events).toEqual(["snoozed","started","chosen"]);
   await page.keyboard.press("Escape");
+  await expect(button("Reopen result")).toBeFocused();
   await expect(button("Pick my game")).toBeDisabled();
   await button("Undo").click();
   await expect(button("Pick my game")).toBeEnabled();

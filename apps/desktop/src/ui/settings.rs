@@ -1,12 +1,8 @@
 use dioxus::prelude::*;
 
 use crate::{
-    data::fetch_online_sources,
-    manual_store::{
-        append_manual_records, manual_record_label, rename_manual_record, set_manual_status,
-        ManualStatus,
-    },
-    on_off_label, tr, DesktopLocalState, GameItem, ManualGameRecord, SpinHistoryItem, UiLang,
+    data::fetch_online_sources, on_off_label, tr, GameItem, ManualGameRecord, SpinHistoryItem,
+    UiLang,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -39,15 +35,15 @@ pub(crate) fn render_settings_sidebar(
     steam_import_games: Signal<Vec<GameItem>>,
     scanned_games: Signal<Vec<crate::provenance::ScanCandidate>>,
     scan: crate::scan::ScanState,
-    mut manual_games: Signal<Vec<ManualGameRecord>>,
-    mut manual_text: Signal<String>,
-    mut manual_edit_id: Signal<String>,
-    mut manual_edit_text: Signal<String>,
-    spin_history: Signal<Vec<SpinHistoryItem>>,
-    played_ids: Signal<Vec<String>>,
-    completed_ids: Signal<Vec<String>>,
-    journal: crate::journal::JournalState,
-    mut manual_storage_error: Signal<Option<String>>,
+    manual_games: Signal<Vec<ManualGameRecord>>,
+    _manual_text: Signal<String>,
+    _manual_edit_id: Signal<String>,
+    _manual_edit_text: Signal<String>,
+    _spin_history: Signal<Vec<SpinHistoryItem>>,
+    _played_ids: Signal<Vec<String>>,
+    _completed_ids: Signal<Vec<String>>,
+    _journal: crate::journal::JournalState,
+    manual_storage_error: Signal<Option<String>>,
     _manual_storage_blocked: Signal<bool>,
     steam_api_key: Signal<String>,
     steam_id: Signal<String>,
@@ -84,34 +80,6 @@ pub(crate) fn render_settings_sidebar(
     suggested_manual_weight_label: String,
     suggested_scanned_weight_label: String,
 ) -> Element {
-    let manual_choices = manual_games();
-    let names: std::collections::HashSet<_> = manual_choices
-        .iter()
-        .map(|record| record.name.to_lowercase())
-        .collect();
-    let mut seen = names;
-    let duplicate_names = manual_text()
-        .split(['\n', ','])
-        .map(crate::normalize_name)
-        .filter(|name| !name.is_empty())
-        .filter(|name| !seen.insert(name.to_lowercase()))
-        .count();
-    let selected_manual_id = manual_edit_id();
-    let selected_status_label = if completed_ids().iter().any(|id| id == &selected_manual_id) {
-        tr(
-            lang,
-            "Completed: excluded from the wheel",
-            "Completado: excluido de la ruleta",
-        )
-    } else if played_ids().iter().any(|id| id == &selected_manual_id) {
-        tr(
-            lang,
-            "Played: excluded from the wheel",
-            "Jugado: excluido de la ruleta",
-        )
-    } else {
-        tr(lang, "Eligible for the wheel", "Disponible para la ruleta")
-    };
     rsx! {
         aside { class: "sidebar",
             if !library_task {
@@ -501,26 +469,8 @@ pub(crate) fn render_settings_sidebar(
             if active_settings_section() == "library" {
                 section { class: "panel",
                     h2 { "{tr(lang, \"Manual + Scan\", \"Manual + Escaneo\")}" }
-                    textarea {
-                        value: "{manual_text}",
-                        rows: "4",
-                        oninput: move |evt| manual_text.set(evt.value()),
-                        placeholder: "{tr(lang, \"Hades II\\nHelldivers 2\\nMonster Hunter Wilds\", \"Hades II\\nHelldivers 2\\nMonster Hunter Wilds\")}"
-                    }
-                    if duplicate_names>0{p {class:"muted",{format!("{} {}",duplicate_names,tr(lang,"matching names. New records retain distinct IDs; review linked identities in Library.","nombres coincidentes. Los registros mantienen IDs distintos; revisa identidades vinculadas en Biblioteca."))}}}
-                    div { class: "button-row",
-                        button {
-
-                            onclick: move |_| {
-                                let current = manual_games();
-                                let merged = append_manual_records(&current, &manual_text());
-                                if merged.len() != current.len() {
-                                    manual_games.set(merged);
-                                    manual_text.set(String::new());
-                                }
-                            },
-                            {if duplicate_names>0{tr(lang,"Add distinct manual IDs","Agregar IDs manuales distintos")}else{tr(lang,"Add Manual Games","Agregar juegos manuales")}}
-                        }
+                    p {class:"muted",{tr(lang,"Add, rename and manage manual titles in the Library catalog.","Añade, renombra y gestiona títulos manuales en el catálogo de Biblioteca.")}}
+                    div {class:"button-row",
                         button {
                             class: "ghost",
                             onclick: move |_| include_manual.set(!include_manual()),
@@ -533,95 +483,6 @@ pub(crate) fn render_settings_sidebar(
                         }
                     }
                     p { class: "muted", "{tr(lang, \"Manual games\", \"Juegos manuales\")}: {manual_games().len()} | {tr(lang, \"Local candidates\", \"Posibles juegos locales\")}: {scanned_games().len()}" }
-                    if !manual_choices.is_empty() {
-                        div { class: "control-row",
-                            span { "{tr(lang, \"Rename manual game\", \"Renombrar juego manual\")}" }
-                            select {
-                                value: "{manual_edit_id}",
-                                oninput: move |evt| {
-                                    let id = evt.value();
-                                    let name = manual_games()
-                                        .iter()
-                                        .find(|record| record.id == id)
-                                        .map(|record| record.name.clone())
-                                        .unwrap_or_default();
-                                    manual_edit_id.set(id);
-                                    manual_edit_text.set(name);
-                                },
-                                option { value: "", "{tr(lang, \"Choose a game\", \"Elegir un juego\")}" }
-                                for record in manual_choices.iter() {
-                                    option {
-                                        value: "{record.id}",
-                                        "{manual_record_label(&manual_choices, &record.id).unwrap_or_else(|| record.name.clone())}"
-                                    }
-                                }
-                            }
-                        }
-                        if !manual_edit_id().is_empty() {
-                            div { class: "control-row",
-                                input {
-                                    "data-manual-rename": "true",
-                                    value: "{manual_edit_text}",
-                                    oninput: move |evt| manual_edit_text.set(evt.value()),
-                                    placeholder: "{tr(lang, \"New name\", \"Nuevo nombre\")}",
-                                }
-                                button {
-
-                                    onclick: move |_| {
-                                        match rename_manual_record(&manual_games(), &manual_edit_id(), &manual_edit_text()) {
-                                            Ok(renamed) => {
-                                                manual_games.set(renamed);
-                                                manual_edit_id.set(String::new());
-                                                manual_edit_text.set(String::new());
-                                            }
-                                            Err(error) => manual_storage_error.set(Some(format!(
-                                                "Manual rename was not applied ({error})."
-                                            ))),
-                                        }
-                                    },
-                                    "{tr(lang, \"Save Name\", \"Guardar nombre\")}"
-                                }
-                                button {
-                                    class: "ghost",
-                                    onclick: move |_| {
-                                        manual_edit_id.set(String::new());
-                                        manual_edit_text.set(String::new());
-                                    },
-                                    "{tr(lang, \"Cancel\", \"Cancelar\")}"
-                                }
-                            }
-                            p { class: "muted", "{selected_status_label}" }
-                            div { class: "button-row",
-                                button {
-                                    class: "ghost",
-
-                                    onclick: move |_| apply_manual_status(
-                                        manual_games, spin_history, played_ids, completed_ids,
-                                        manual_storage_error, journal, &manual_edit_id(), ManualStatus::Played,
-                                    ),
-                                    "{tr(lang, \"Mark Played\", \"Marcar jugado\")}"
-                                }
-                                button {
-                                    class: "ghost",
-
-                                    onclick: move |_| apply_manual_status(
-                                        manual_games, spin_history, played_ids, completed_ids,
-                                        manual_storage_error, journal, &manual_edit_id(), ManualStatus::Completed,
-                                    ),
-                                    "{tr(lang, \"Mark Completed\", \"Marcar completado\")}"
-                                }
-                                button {
-                                    class: "ghost",
-
-                                    onclick: move |_| apply_manual_status(
-                                        manual_games, spin_history, played_ids, completed_ids,
-                                        manual_storage_error, journal, &manual_edit_id(), ManualStatus::Eligible,
-                                    ),
-                                    "{tr(lang, \"Restore to Wheel\", \"Volver a la ruleta\")}"
-                                }
-                            }
-                        }
-                    }
                     {crate::scan::render_scan_controls(lang, scan, scanned_games)}
                     if let Some(error) = manual_storage_error() {
                         p { role: "alert", "{crate::localization::storage_notice(lang,&error)}" }
@@ -630,57 +491,5 @@ pub(crate) fn render_settings_sidebar(
                 }
             }
         }
-    }
-}
-
-fn current_local_state(
-    manual_games: Signal<Vec<ManualGameRecord>>,
-    spin_history: Signal<Vec<SpinHistoryItem>>,
-    played_ids: Signal<Vec<String>>,
-    completed_ids: Signal<Vec<String>>,
-) -> DesktopLocalState {
-    DesktopLocalState {
-        manual_records: manual_games(),
-        history: spin_history(),
-        played_ids: played_ids(),
-        completed_ids: completed_ids(),
-        ..DesktopLocalState::default()
-    }
-}
-
-fn apply_manual_status(
-    manual_games: Signal<Vec<ManualGameRecord>>,
-    spin_history: Signal<Vec<SpinHistoryItem>>,
-    mut played_ids: Signal<Vec<String>>,
-    mut completed_ids: Signal<Vec<String>>,
-    mut storage_error: Signal<Option<String>>,
-    journal: crate::journal::JournalState,
-    id: &str,
-    status: ManualStatus,
-) {
-    let current = current_local_state(manual_games, spin_history, played_ids, completed_ids);
-    match set_manual_status(&current, id, status) {
-        Ok(next) => {
-            if next.played_ids != current.played_ids || next.completed_ids != current.completed_ids
-            {
-                let kind = match status {
-                    ManualStatus::Played => Some(crate::journal::JournalKind::Played),
-                    ManualStatus::Completed => Some(crate::journal::JournalKind::Completed),
-                    ManualStatus::Eligible => None,
-                };
-                if let Some(kind) = kind {
-                    if let Some(record) =
-                        current.manual_records.iter().find(|record| record.id == id)
-                    {
-                        crate::journal::append_event(journal, id, &record.name, kind, None, None);
-                    }
-                }
-            }
-            played_ids.set(next.played_ids);
-            completed_ids.set(next.completed_ids);
-        }
-        Err(error) => storage_error.set(Some(format!(
-            "Manual status could not be saved ({error}). The previous status is unchanged."
-        ))),
     }
 }

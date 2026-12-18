@@ -2,7 +2,9 @@ use dioxus::prelude::*;
 use rand::RngExt;
 use tokio::time::{sleep, Duration};
 
+mod catalog;
 pub(crate) mod settings;
+pub(crate) use catalog::NativeCatalog;
 
 use crate::{
     engine::{
@@ -341,104 +343,6 @@ fn game_status_actions(
                 },
                 for (value, name) in choices {
                     option { value: "{value}", "{name}" }
-                }
-            }
-        }
-    }
-}
-
-pub(crate) fn render_library_catalog(
-    lang: UiLang,
-    games: &[WeightedPoolGame],
-    mut query: Signal<String>,
-    mut page: Signal<usize>,
-    played: Signal<Vec<String>>,
-    completed: Signal<Vec<String>>,
-    mut overrides: Signal<std::collections::BTreeMap<String, crate::categories::GameAttributes>>,
-    mut editing: Signal<Option<String>>,
-    journal: crate::journal::JournalState,
-    collections: crate::collections::CollectionState,
-    manual_controls: crate::library_edit::ManualControls,
-    data: crate::DesktopDataState,
-    all_catalog: &[WeightedPoolGame],
-    mut link_target: Signal<String>,
-    metadata_editor: crate::metadata_details::MetadataEditor,
-) -> Element {
-    let search = query().to_lowercase();
-    let matching: Vec<_> = games
-        .iter()
-        .filter(|game| {
-            game.name.to_lowercase().contains(&search)
-                || game
-                    .sources
-                    .iter()
-                    .any(|source| source.to_lowercase().contains(&search))
-        })
-        .collect();
-    const PAGE_SIZE: usize = 100;
-    let page_count = matching.len().div_ceil(PAGE_SIZE).max(1);
-    let current_page = page().min(page_count - 1);
-    rsx! {
-        section { class: "panel catalog",
-            h1 { {tr(lang, "Your library", "Tu biblioteca")} }
-            label { class: "catalog-search",
-                span { {tr(lang, "Search games or sources", "Buscar juegos o fuentes")} }
-                input { r#type: "search", value: "{query}", oninput: move |event| {query.set(event.value());page.set(0);} }
-            }
-            p { class: "muted", {format!("{} / {}", matching.len(), games.len())} }
-            {crate::library_edit::render_bulk(lang,manual_controls,data,&matching)}
-            if matching.is_empty() {
-                p { class: "muted", {tr(lang, "No games match. Add titles or import a source below.", "No hay coincidencias. Añade títulos o importa una fuente.")} }
-            }
-            ul { class: "catalog-list",
-                for game in matching.iter().skip(current_page*PAGE_SIZE).take(PAGE_SIZE) {
-                    li { key: "{game.id}", class: "catalog-row",
-                        div {
-                            strong { "{game.display_name}" }
-                            p { class: "muted", {localize_source_chain(lang, &game.sources.join(" + "))} }
-                            small { "{availability_summary(lang, &game.source_ids, &game.scan_evidence)}" }
-                            small {{crate::metadata_details::category_summary(lang,game,overrides().get(&game.id))}}
-                            if overrides().get(&game.id).and_then(|value|value.linked_to.as_ref()).is_some(){p {class:"muted",{tr(lang,"Explicitly linked identity (one candidate in Tonight)","Identidad vinculada explícitamente (un candidato esta noche)")}}}
-                        }
-                        div {
-                            {game_status_actions(lang, &game.id,&game.name,journal,overrides,played,completed)}
-                            {crate::collections::render_membership(lang,collections,&game.id)}
-                            {crate::library_edit::render_manual_row(lang,manual_controls,data,game)}
-                            {
-                                let id=game.id.clone();
-                                rsx!{button{class:"ghost",onclick:move |_|{link_target.set(String::new());metadata_editor.reset();editing.set(Some(id.clone()));},{tr(lang,"Game details / edit","Detalles / editar")}}}
-                            }
-                        }
-                        if editing().as_deref()==Some(&game.id) {
-                            div {class:"category-editor",
-                                {
-                                    let id=game.id.clone();
-                                    let observed=(overrides)();
-                                    let current=observed.get(&id).cloned().unwrap_or_default();
-                                    let inferred=crate::categories::Categories::for_game(game,Some(&current));
-                                    let genre_id=id.clone();
-                                    let mode_id=id.clone();
-                                    rsx!{
-                                        {crate::metadata_details::render_details(lang,game,overrides,metadata_editor)}
-                                        p {class:"muted", {tr(lang,"Explicit user categories override provider classifications for that dimension.","Las categorías indicadas por ti sustituyen los datos del proveedor en esa dimensión.")}}
-                                        {crate::categories::render_category_group(lang,tr(lang,"Genre","Género"),&crate::categories::taxonomy().genres,inferred.genres.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(genre_id.clone()).or_default();item.genres=Some(values);item.updated_at=Some(crate::current_timestamp());})}
-                                        {crate::categories::render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&crate::categories::taxonomy().play_modes,inferred.play_modes.into_iter().collect(),move |values|{let mut all=overrides.write();let item=all.entry(mode_id.clone()).or_default();item.play_modes=Some(values);item.updated_at=Some(crate::current_timestamp());})}
-                                        {crate::filters::render_game_context(lang,&id,overrides)}
-                                        {crate::identity::render_link_editor(lang,game,all_catalog,overrides,link_target)}
-                                        button {class:"ghost",onclick:move |_|{if let Some(value)=overrides.write().get_mut(&id){value.genres=None;value.play_modes=None;}},{tr(lang,"Restore provider categories","Restaurar categorías del proveedor")}}
-                                        button {class:"ghost",onclick:move |_|editing.set(None),{tr(lang,"Done","Listo")}}
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if page_count>1 {
-                div {class:"button-row",
-                    button {class:"ghost",disabled:current_page==0,onclick:move |_|page.set(current_page-1),{tr(lang,"Previous page","Página anterior")}}
-                    span { {format!("{} / {}",current_page+1,page_count)} }
-                    button {class:"ghost",disabled:current_page+1>=page_count,onclick:move |_|page.set(current_page+1),{tr(lang,"Next page","Página siguiente")}}
                 }
             }
         }

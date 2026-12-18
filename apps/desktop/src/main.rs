@@ -35,9 +35,7 @@ use engine::{
     derive_selection_data_with_learning, SpinOperation,
 };
 use ui::settings::render_settings_sidebar;
-use ui::{
-    render_library_catalog, render_spin_history_panel, render_task_header, render_wheel_panel,
-};
+use ui::{render_spin_history_panel, render_task_header, render_wheel_panel, NativeCatalog};
 
 const USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
@@ -99,7 +97,7 @@ struct ManualGameRecord {
     name: String,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct WeightedPoolGame {
     id: String,
     name: String,
@@ -569,7 +567,8 @@ fn App() -> Element {
         }
     });
     let group_session = use_signal(|| None::<group::Group>);
-    let manual_controls = library_edit::use_manual_controls();
+    let manual_controls =
+        library_edit::use_manual_controls(settings, spin, last_saved, storage_blocked);
     let link_target = use_signal(String::new);
     let metadata_editor = metadata_details::use_metadata_editor();
     use_effect(move || {
@@ -884,13 +883,21 @@ fn App() -> Element {
 
             div { class: "workspace task-workspace",
                 if (layout.active_task)() == "library" {
-                    {collections::render_tools(lang,data.collections,layout.library_filters,settings.filters)}
-                    {filters::render_filters(lang, layout.library_filters,&collection_items, catalog.len()-browsed_catalog.len(), library_unknown,true,None,None,browsed_catalog.len(),None)}
-                    button { class:"ghost", onclick:move |_| {
-                        let mut destination=settings.filters;
-                        destination.set((layout.library_filters)());
-                    }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
-                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories,data.journal,data.collections,manual_controls,data,&catalog,link_target,metadata_editor)}
+                    NativeCatalog {lang,games:browsed_catalog.clone(),query:layout.library_query,page:layout.library_page,
+                        played:data.played_ids,completed:data.completed_ids,overrides:data.category_overrides,editing:layout.editing_categories,
+                        controls:manual_controls,data,all_catalog:catalog.clone(),link_target,metadata_editor,library_filters:layout.library_filters,category_unknown:library_unknown}
+                    details {class:"tonight-filters native-library-filters",
+                        summary {{tr(lang,"More library filters","Más filtros de biblioteca")}}
+                        {filters::render_filters(lang, layout.library_filters,&collection_items,catalog.len()-browsed_catalog.len(),library_unknown,true,None,None,browsed_catalog.len(),None)}
+                        button { class:"ghost", onclick:move |_| {
+                            let mut destination=settings.filters;
+                            destination.set((layout.library_filters)());
+                        }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
+                    }
+                    details {class:"tonight-filters native-library-collections",
+                        summary {{tr(lang,"Collections","Colecciones")}}
+                        {collections::render_tools(lang,data.collections,layout.library_filters,settings.filters)}
+                    }
                 }
                 if (layout.active_task)() == "settings" {
                     {portable::render_backup(lang,backup,data,settings,spin,last_saved,storage_blocked)}

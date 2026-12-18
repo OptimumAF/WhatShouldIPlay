@@ -740,11 +740,13 @@ pub(crate) fn render_filters(
     ];
     rsx! {
         section { class: "panel",
-            h2 { {if browsing {tr(lang,"Browse by category","Explorar por categoría")}else{tr(lang,"Choose for tonight","Elige para esta noche")}} }
+            h2 { {if browsing {tr(lang,"Library constraints","Restricciones de biblioteca")}else{tr(lang,"Choose for tonight","Elige para esta noche")}} }
+            if !browsing {
             {render_category_group(lang,tr(lang,"Genre","Género"),&taxonomy().genres,current.selected_genres(),move |values|{let mut state=filters.write();state.genres=values;state.tag="any".into();})}
             {render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&taxonomy().play_modes,current.selected_modes(),move |values|{let mut state=filters.write();state.play_modes=values;state.play_mode="any".into();})}
             label { input {r#type:"checkbox",checked:current.include_unknown_categories,onchange:move |event|filters.write().include_unknown_categories=event.checked()} {tr(lang,"Include unknown categories","Incluir categorías desconocidas")} }
             p { class:"muted", {format!("{} {}",unknown_count,tr(lang,"have an unknown active category.","tienen una categoría activa desconocida."))} }
+            }
             div { class: "filter-grid",
                 label { span { {tr(lang,"Platform","Plataforma")} } select { value: "{current.platform}", onchange: move |event| filters.write().platform = event.value(), for (value, label) in platforms { option {value:"{value}", "{label}"} } } }
                 label { span { {tr(lang,"Estimated game length","Duración estimada")} } select { value: "{current.length}", onchange: move |event| filters.write().length = event.value(), for (value, label) in lengths { option {value:"{value}", "{label}"} } } }

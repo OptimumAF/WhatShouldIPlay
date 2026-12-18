@@ -130,8 +130,9 @@ pub(crate) fn render_link_editor(
     lang: UiLang,
     game: &WeightedPoolGame,
     catalog: &[WeightedPoolGame],
-    mut attributes: Signal<BTreeMap<String, GameAttributes>>,
+    attributes: Signal<BTreeMap<String, GameAttributes>>,
     mut pending: Signal<String>,
+    on_change: impl Fn(&str, Option<String>) -> bool + Clone + 'static,
 ) -> Element {
     if !game.id.starts_with("manual:") {
         return rsx! {};
@@ -153,12 +154,14 @@ pub(crate) fn render_link_editor(
     let candidate_exists = candidates.iter().any(|other| other.id == selected);
     let id = game.id.clone();
     let unlink_id = id.clone();
+    let unlink = on_change.clone();
+    let candidate_ids: HashSet<_> = candidates.iter().map(|game| game.id.clone()).collect();
     rsx! {
         section {class:"identity-review",
             h3 { {tr(lang,"Duplicate identity review","Revisión de identidad duplicada")} }
             if let Some(target)=current{
                 p{class:"muted",{format!("{} {}",tr(lang,"Linked to", "Vinculado a"),catalog.iter().find(|other|other.id==target).map(|other|other.display_name.as_str()).unwrap_or_else(||tr(lang,"Unavailable provider entry","Entrada de proveedor no disponible")))}}
-                button{class:"ghost",onclick:move |_|{if let Some(value)=attributes.write().get_mut(&unlink_id){value.linked_to=None;value.updated_at=Some(crate::current_timestamp());}}, {tr(lang,"Unlink identities","Desvincular identidades")}}
+                button{class:"ghost",onclick:move |_|{unlink(&unlink_id,None);}, {tr(lang,"Unlink identities","Desvincular identidades")}}
             }else if candidates.is_empty(){
                 p{class:"muted",{tr(lang,"No matching provider title is loaded. This manual ID stays distinct.","No hay un título de proveedor coincidente. Este ID manual sigue siendo distinto.")}}
             }else{
@@ -171,9 +174,8 @@ pub(crate) fn render_link_editor(
                 }
                 button{class:"ghost",disabled:!candidate_exists,onclick:move |_|{
                     let target=pending();
-                    if target.is_empty(){return;}
-                    let mut all=attributes.write();let item=all.entry(id.clone()).or_default();item.linked_to=Some(target);item.updated_at=Some(crate::current_timestamp());
-                    pending.set(String::new());
+                    if !candidate_ids.contains(&target){return;}
+                    if on_change(&id,Some(target)){pending.set(String::new());}
                 },{tr(lang,"Confirm identity link","Confirmar vínculo de identidad")}}
             }
         }

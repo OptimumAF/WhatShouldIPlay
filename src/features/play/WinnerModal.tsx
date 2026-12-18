@@ -1,3 +1,4 @@
+import { OutcomeActions } from "./OutcomeActions";
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { SourceAccentChips } from "../../components/SourceAccentChips";
@@ -5,6 +6,9 @@ import { AvailabilityNote } from "../../components/AvailabilityNote";
 import type { SourceId } from "../../types";
 
 interface WinnerMeta {
+  id?: string;
+  eligibleCount?: number;
+  mode?: "equal" | "weighted" | "adaptive";
   sources: SourceId[];
   odds: number;
   choiceMethod?: "shortlist";
@@ -29,7 +33,10 @@ export interface WinnerModalProps {
 export function isSafePage(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+    const host = url.hostname;
+    const trusted = ["store.steampowered.com", "steamdb.info", "steamcharts.com", "twitchmetrics.net",
+      "www.twitchmetrics.net", "www.twitch.tv", "itch.io"].includes(host) || host.endsWith(".itch.io");
+    return trusted && url.protocol === "https:" && !url.port && !url.username && !url.password && !url.search && !url.hash;
   } catch { return false; }
 }
 
@@ -65,6 +72,9 @@ export function WinnerModal({
         onClick={(event) => event.stopPropagation()}
         tabIndex={-1}
       >
+        <button type="button" className="ghost receipt-close" onClick={onClose} ref={winnerPopupCloseRef}>{i18n.language.startsWith("es") ? "Cerrar resultado" : "Close result"} <span aria-hidden="true">×</span></button>
+        <div className="receipt-art" aria-hidden="true"><span>{winner.trim().slice(0,1)}</span></div>
+        <div className="receipt-content">
         <div className="winner-glow" />
         <div className="winner-burst winner-burst-a" aria-hidden="true" />
         <div className="winner-burst winner-burst-b" aria-hidden="true" />
@@ -82,7 +92,14 @@ export function WinnerModal({
             <strong>{formatSourceList(winnerMeta.sources)}</strong>
           </div>
         </div>
-        <p id="winner-description">{t("commitNow")}</p>
+        <p id="winner-description">{winnerMeta.eligibleCount && <>
+          {i18n.language.startsWith("es") ? "Elegibles" : "Eligible games"} · {winnerMeta.eligibleCount} · {
+            winnerMeta.mode === "adaptive" ? (i18n.language.startsWith("es") ? "Adaptativo" : "Adaptive") :
+            winnerMeta.mode === "weighted" ? t("weightedWheel") : t("equalOdds")
+          }. </>}
+          {i18n.language.startsWith("es") ? "Confirmar que vas a jugar registra tu intención." : "Choosing to play records your intent. You can mark progress separately."}
+        </p>
+        {winnerMeta.id && <OutcomeActions game={{id:winnerMeta.id, name:winner}} />}
         <div className="button-row">
           {Number.isSafeInteger(winnerMeta.appId) && (winnerMeta.appId ?? 0) > 0 ? (
             <a className="button-link" href={`https://store.steampowered.com/app/${winnerMeta.appId}/`} target="_blank" rel="noreferrer">
@@ -100,9 +117,7 @@ export function WinnerModal({
           <button type="button" className="ghost" onClick={onMarkCompleted}>
             {t("winnerActions.completed")}
           </button>
-          <button type="button" onClick={onClose} ref={winnerPopupCloseRef}>
-            {t("nice")}
-          </button>
+        </div>
         </div>
       </div>
     </div>

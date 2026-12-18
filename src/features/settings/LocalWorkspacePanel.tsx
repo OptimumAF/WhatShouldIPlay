@@ -70,7 +70,7 @@ export const LocalWorkspacePanel = ({
     const search = journalQuery.trim().toLowerCase();
     return journal.map((event) => ({
       event,
-      name: catalogById.get(event.gameId)?.name ?? event.gameId,
+      name: catalogById.get(event.gameId)?.name ?? event.name ?? event.gameId,
       kindLabel: t(`journalKinds.${event.kind}`),
     })).filter(({ event, name, kindLabel }) =>
       `${name} ${kindLabel} ${event.kind} ${event.reason ?? ""}`.toLowerCase().includes(search));

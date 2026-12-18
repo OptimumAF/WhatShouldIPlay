@@ -130,7 +130,7 @@ test("two manual records with the same title remain separate wheel entries", asy
   await expect.poll(readPlayedId).toBeTruthy();
   const playedId = await readPlayedId();
   expect(["manual:synthetic-one", "manual:synthetic-two"]).toContain(playedId);
-  await page.getByRole("dialog").getByRole("button", { name: "Nice" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close result" }).click();
   await expect(page.getByText(/1 game in this spin pool/)).toBeVisible();
   const survivingId = playedId === "manual:synthetic-one" ? "manual:synthetic-two" : "manual:synthetic-one";
   await page.getByRole("button", { name: "Pick my game" }).click();
@@ -146,7 +146,7 @@ test("two manual records with the same title remain separate wheel entries", asy
     };
     return exclusions.completedRecords?.[0]?.id;
   })).toBe(survivingId);
-  await page.getByRole("dialog").getByRole("button", { name: "Nice" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close result" }).click();
   await expect(page.getByText(/0 games in this spin pool/)).toBeVisible();
 });
 

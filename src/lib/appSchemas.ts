@@ -78,6 +78,8 @@ export const spinHistorySchema = z.array(
     sources: z.array(sourceIdSchema),
     odds: z.number(),
     choiceMethod: z.literal("shortlist").optional(),
+    eligibleCount: z.number().int().positive().optional(),
+    mode: z.enum(["equal","weighted","adaptive"]).optional(),
     appId: z.number().optional(),
     url: portableUrl,
     spunAt: z.string(),
@@ -154,7 +156,8 @@ export const collectionsSchema = z.array(z.object({
 export const journalSchema = z.array(z.object({
   id: z.string().min(1),
   gameId: pathFreeString,
-  kind: z.enum(["chosen", "started", "playing", "completed", "abandoned", "feedback", "saved", "snoozed"]),
+  name: pathFreeString.optional(),
+  kind: z.enum(["chosen", "played", "favorite", "started", "playing", "completed", "abandoned", "feedback", "saved", "snoozed"]),
   at: z.string(),
   reason: z.string().optional(),
   enjoyed: z.boolean().optional(),

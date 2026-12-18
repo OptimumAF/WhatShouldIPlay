@@ -16,6 +16,8 @@ interface WinnerInfo<TSource extends string> {
   sources: TSource[];
   odds: number;
   choiceMethod?: "shortlist";
+  eligibleCount?: number;
+  mode?: "equal" | "weighted" | "adaptive";
   appId?: number;
   url?: string;
 }
@@ -82,7 +84,7 @@ export const useSpinController = <TSource extends string>({
         spunAt: new Date().toISOString(),
       },
       ...current,
-    ]);
+    ].slice(0, 50));
     onWinnerResolved?.(finalMeta.name, finalMeta);
     setWinnerPulse((current) => current + 1);
     setShowWinnerPopup(true);
@@ -123,7 +125,7 @@ export const useSpinController = <TSource extends string>({
     const trace = createDecisionTrace(mode, entries.map((entry) => ({ ...entry, id: entry.key })), effectiveWeights, result.winnerIndex);
     if (explicit) trace.choiceMethod = "shortlist";
     const winnerInfo: WinnerInfo<TSource> = {
-      choiceMethod: trace.choiceMethod,
+      choiceMethod: trace.choiceMethod, eligibleCount: entries.length, mode,
       id: selected.key,
       name: selected.name,
       sources: [...selected.sources],

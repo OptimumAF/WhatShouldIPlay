@@ -8,6 +8,7 @@ import { calculateEffectiveWeights } from "../../lib/selectionWeights";
 import { Download, RotateCw, Settings2, SquareLibrary } from "lucide-react";
 import { PoolRecovery, type PoolRecoveryProps } from "./PoolRecovery";
 import { Wheel } from "../../components/Wheel";
+import { ContinueShelf, OutcomeNotice } from "./OutcomeActions";
 import { WinnerSummaryCard } from "../../components/WinnerSummaryCard";
 import type { SourceId } from "../../types";
 
@@ -78,7 +79,7 @@ export function PlayPanel({
   const { t, i18n } = useTranslation();
   const es = i18n.language.startsWith("es");
   const l = (en: string, translated: string) => es ? translated : en;
-  const { workspace, attributes, availableTags, previewCount, commitChoice, activePool, adaptivePoolWeights, adaptiveRecommendations, decisionTrace, wheelIndex, instantPick, categoryUnknownExcludedCount } = useRoom();
+  const { showReceipt, workspace, attributes, availableTags, previewCount, commitChoice, activePool, adaptivePoolWeights, adaptiveRecommendations, decisionTrace, wheelIndex, instantPick, categoryUnknownExcludedCount } = useRoom();
   const [expanded, setExpanded] = useState(false);
   const [limit, setLimit] = useState(40);
   const [query, setQuery] = useState("");
@@ -184,7 +185,8 @@ export function PlayPanel({
       </div>
       <ShortlistPanel pool={activePool} weights={adaptivePoolWeights} attributes={attributes}
         onCommit={commitChoice} onPickForMe={onSpin} disabled={spinning} />
-      {winner && winnerMeta ? (
+      <ContinueShelf />
+      {winner && winnerMeta ? (<div className="last-result">
         <WinnerSummaryCard
           prompt={t("youShouldPlay")}
           winner={winner}
@@ -198,6 +200,9 @@ export function PlayPanel({
           onMarkPlayed={onMarkPlayed}
           onMarkCompleted={onMarkCompleted}
         />
+        <button type="button" onClick={() => showReceipt()}>{l("Reopen result", "Volver a ver resultado")}</button>
+        <OutcomeNotice />
+        </div>
       ) : null}
     </section>
   );

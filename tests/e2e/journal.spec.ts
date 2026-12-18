@@ -1,0 +1,51 @@
+import { test, expect } from "@playwright/test";
+
+test.use({serviceWorkers:"block", reducedMotion:"reduce", viewport:{width:390,height:844}});
+test("pick, intent, feedback, correction and progress remain distinct through reload", async ({ page }) => {
+  await page.addInitScript(()=> {
+    if (localStorage.getItem("pickagame.onboarding.v1")) return;
+    localStorage.setItem("pickagame.onboarding.v1","true");
+    localStorage.setItem("pickagame.manual-records.v1",JSON.stringify([{id:"manual:journal",name:"Journal test"}]));
+    localStorage.setItem("pickagame.settings.v1",JSON.stringify({activePreset:"custom",cooldownSpins:0,
+      enabledSources:{manual:true,steamImport:false,steamcharts:false,steamdb:false,twitchmetrics:false,itchio:false}}));
+  });
+  page.setDefaultTimeout(6500);
+  const events = () => page.evaluate(()=> JSON.parse(localStorage.getItem("pickagame.journal.v1") || "[]").map((entry:{kind:string})=>entry.kind));
+  const button = (name:string)=>page.getByRole("button",{name,exact:true});
+  const popup = page.getByRole("dialog");
+  await page.goto("/");
+  await button("Instant pick").click();
+  await expect.poll(events).toEqual(["chosen"]);
+  await popup.getByRole("button",{name:"I’ll play this"}).click();
+  await expect.poll(events).toEqual(["started","chosen"]);
+  await popup.getByText("Progress & feedback").click();
+  await button("Enjoyed it").click();
+  await button("Enjoyed it").click();
+  await expect.poll(events).toEqual(["feedback","started","chosen"]);
+  await popup.getByRole("button",{name:"Undo"}).click();
+  await expect.poll(events).toEqual(["started","chosen"]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".continue-shelf")).toContainText("Journal test");
+  await page.reload();
+  await button("Reopen result").press("Enter");
+  await expect(page.locator("#winner-title")).toHaveText("Journal test");
+  await popup.getByRole("button",{name:"Mark Completed"}).click();
+  await expect.poll(events).toEqual(["completed","started","chosen"]);
+  await popup.getByRole("button",{name:"Undo"}).click();
+  await popup.getByText("Not tonight").click();
+  await button("Snooze 24 hours").click();
+  await expect.poll(events).toEqual(["snoozed","started","chosen"]);
+  await page.keyboard.press("Escape");
+  await expect(button("Pick my game")).toBeDisabled();
+  await button("Undo").click();
+  await expect(button("Pick my game")).toBeEnabled();
+  await page.getByRole("tab",{name:"Journal"}).click();
+  await page.getByRole("searchbox",{name:"Search events"}).fill("started");
+  await expect(page.getByText(/Journal test · Started/)).toBeVisible();
+  await button("Remove journal event").click();
+  await expect.poll(events).toEqual(["chosen"]);
+  await button("Undo removed event").click();
+  await expect.poll(events).toEqual(["started","chosen"]);
+  await page.getByRole("button",{name:"Receipt for Journal test"}).click();
+  await expect(page.locator("#winner-title")).toHaveText("Journal test");
+});

@@ -53,7 +53,7 @@ export const useWorkspaceLayout = <TSource extends string, TTab extends string>(
 
   const historyDisplayItems = useMemo<HistoryDisplayItem[]>(
     () =>
-      spinHistory.slice(0, 10).map((item, index) => ({
+      spinHistory.slice(0, 50).map((item, index) => ({
         key: `${item.name}-${item.spunAt}-${index}`,
         name: item.name,
         meta: `${formatDateTime(item.spunAt, t("unknown"), language)} | ${sourceLabelList(item.sources)}`,

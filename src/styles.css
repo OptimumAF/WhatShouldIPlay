@@ -1999,3 +1999,28 @@ a { color: var(--brand); text-underline-offset: 3px; }
   .hero-masthead .hero-actions-primary { width:auto; }
   .hero .hero-actions-primary button { font-size:.9rem; padding-inline:0; }
 }
+
+.play-stage .last-result, .play-stage .continue-shelf { grid-column: 1 / -1; order: 5; display: grid; gap: .8rem; min-width: 0; }
+.last-result > button { justify-self: start; }
+.continue-shelf .button-row { padding: .5rem 0; border-bottom: 1px solid var(--rule); justify-content: space-between; overflow-wrap: anywhere; }
+.winner-overlay { grid-template-columns: minmax(0,1fr); }
+.winner-overlay .winner-popup { width: min(100%, 52rem); max-height: 92dvh; overflow: auto; display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2.4fr); gap: 1rem; text-align: left; background: var(--paper); color: var(--ink); border-radius: .4rem; }
+.receipt-art { grid-column: 1; grid-row: 2; display: grid; place-items: center; aspect-ratio: 3/4; background: var(--well); color: var(--brass); box-shadow: 5px 5px var(--rule); border-left: .4rem solid var(--brass); }
+.receipt-art span { display:grid; place-items:center; width:65%; aspect-ratio:1; font: 500 3.5rem var(--display); border:1px solid currentColor; border-radius:50%; }
+.winner-popup .receipt-close { grid-column:1 / -1; grid-row:1; justify-self:end; margin:0; }
+.receipt-content { min-width: 0; overflow-wrap: anywhere; }
+.winner-popup .receipt-content h3 { color: var(--ink); font: 500 clamp(1.8rem,4vw,3.25rem)/1.01 var(--display); text-align:left; margin: .5rem 0; overflow-wrap:anywhere; }
+.receipt-content p { color:var(--muted); }
+.receipt-content .button-row, .receipt-more { margin-top: .6rem; }
+.receipt-more { border-top: 1px solid var(--rule); }
+.receipt-more summary { min-height:44px; cursor:pointer; padding-block:.55rem; color:var(--brand); font-weight:650; }
+.receipt-more input { width:100%; max-width:100%; min-width:0; }
+.outcome-note { display:flex; flex-wrap:wrap; gap: .5rem; align-items:center; padding-block:.6rem; font-weight:600; color:var(--sage); }
+.receipt-more [aria-pressed=true] { outline: 2px solid currentColor; outline-offset:-5px; font-weight:750; }
+.winner-popup .button-link { min-height: 44px; margin: 0; align-self: center; }
+.history-list li { flex-wrap: wrap; overflow-wrap:anywhere; }
+@media(max-width: 660px) {
+  .winner-overlay .winner-popup { grid-template-columns: minmax(0,1fr); gap: .3rem; padding:1rem; }
+  .receipt-art { display:none; }
+  .winner-popup .receipt-close { position:relative; }
+}

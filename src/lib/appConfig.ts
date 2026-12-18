@@ -77,6 +77,8 @@ export interface WinnerInfo {
   sources: SourceId[];
   odds: number;
   choiceMethod?: "shortlist";
+  eligibleCount?: number;
+  mode?: "equal" | "weighted" | "adaptive";
   appId?: number;
   url?: string;
 }

@@ -1,5 +1,8 @@
 import type { CatalogPanelProps } from "../features/library/CatalogPanel";
-import { useCallback, useMemo, useRef } from "react";
+import { appendEvent, eventFor } from "../lib/journal";
+import { usePlayJournal } from "./usePlayJournal";
+import type { SpinHistoryItem } from "../lib/appConfig";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeGames } from "../lib/wheel";
@@ -96,6 +99,8 @@ export const useAppController = () => {
     pushToast,
   } = useFeedbackCenter();
 
+  const outcomes = usePlayJournal({attributes, setAttributes, journal, setJournal, playedRecords, setPlayedRecords, completedRecords, setCompletedRecords});
+  const [past, setPast] = useState<SpinHistoryItem | null>(null);
   const {
     rotation,
     spinning,
@@ -114,6 +119,11 @@ export const useAppController = () => {
   } = useSpinController<SourceId>({
     initialHistory,
     onWinnerResolved: (selectedWinner, meta) => {
+      setPast(null);
+      if (meta.id) {
+        const chosen = eventFor({id:meta.id, name:selectedWinner},"chosen",new Date().toISOString());
+        setJournal(events => appendEvent(events, chosen));
+      }
       announceForScreenReader(
         "success",
         t("messages.winnerAnnouncement", {name: selectedWinner, odds: formatOdds(meta.odds), sources: sourceLabelList(meta.sources)}),
@@ -304,18 +314,13 @@ export const useAppController = () => {
     setCompletedRecords((current) => current.map((record) => record.id === id ? { ...record, name: cleaned } : record));
     markCustom();
   }, [markCustom, setCompletedRecords, setManualRecords, setPlayedRecords]);
-  const markResolvedPlayed = useCallback(() => {
-    if (!winnerMeta?.id) return markGamesPlayed([winner]);
-    const { id, name } = winnerMeta;
-    setPlayedRecords((current) => [...current.filter((record) => record.id !== id), { id, name }]);
-    setCompletedRecords((current) => current.filter((record) => record.id !== id));
-  }, [markGamesPlayed, setCompletedRecords, setPlayedRecords, winner, winnerMeta]);
-  const markResolvedCompleted = useCallback(() => {
-    if (!winnerMeta?.id) return markGamesCompleted([winner]);
-    const { id, name } = winnerMeta;
-    setCompletedRecords((current) => [...current.filter((record) => record.id !== id), { id, name }]);
-    setPlayedRecords((current) => current.filter((record) => record.id !== id));
-  }, [markGamesCompleted, setCompletedRecords, setPlayedRecords, winner, winnerMeta]);
+  const markResolved = (kind: "played" | "completed", receipt = winnerMeta) => {
+    if (!receipt?.id) {
+      if (receipt?.name) (kind === "played" ? markGamesPlayed : markGamesCompleted)([receipt.name]);
+      return;
+    }
+    outcomes.record({ id: receipt.id, name: receipt.name }, kind);
+  };
   const { handleInstall, applyServiceWorkerUpdate, setNotificationsEnabledWithPermission } = useRuntimeActions({
     installPrompt,
     skipWaitingMessageType: SW_SKIP_WAITING_MESSAGE,
@@ -603,7 +608,12 @@ export const useAppController = () => {
     cloudSyncLoading,
     cloudSyncStatus,
     onGistTokenChange: setGistToken,
-    onGistIdChange: setGistId,
+    onGistIdChange: (value) => {
+      if (value.trim() !== gistId.trim()) {
+        setCloudSyncReferenceAt(""); setPendingCloudConflictSnapshot(null); setCloudSyncStatus("");
+      }
+      setGistId(value);
+    },
     onCreateGistPush: createCloudSyncGist,
     onPushSync: pushCloudSync,
     onPullSync: pullCloudSync,
@@ -661,8 +671,8 @@ export const useAppController = () => {
     winnerMeta,
     formatSourceList: sourceLabelList,
     formatOdds,
-    onMarkPlayed: markResolvedPlayed,
-    onMarkCompleted: markResolvedCompleted,
+    onMarkPlayed: () => markResolved("played"),
+    onMarkCompleted: () => markResolved("completed"),
     onOpenLibrary: () => handleHeaderTabChange("library"),
     onOpenSettings: () => handleHeaderTabChange("settings"),
     showLibraryPane,
@@ -694,8 +704,8 @@ export const useAppController = () => {
     onboardingStep,
     onboardingSteps,
     toasts,
-    winner,
-    winnerMeta,
+    winner: past?.name ?? winner,
+    winnerMeta: past ?? winnerMeta,
     winnerPulse,
     showWinnerPopup,
     winnerPopupRef,
@@ -721,12 +731,18 @@ export const useAppController = () => {
     formatSourceList: sourceLabelList,
     formatOdds,
     onCloseWinner: () => setShowWinnerPopup(false),
-    onMarkWinnerPlayed: markResolvedPlayed,
-    onMarkWinnerCompleted: markResolvedCompleted,
+    onMarkWinnerPlayed: () => markResolved("played", past ?? winnerMeta),
+    onMarkWinnerCompleted: () => markResolved("completed", past ?? winnerMeta),
   });
 
   return {
     room: {
+      outcomes, history: spinHistory, setHistory: setSpinHistory,
+      showReceipt: (entry?: SpinHistoryItem) => {
+        if (!entry && !winnerMeta) return;
+        setPast(entry ?? null);
+        setShowWinnerPopup(true);
+      },
       workspace: {
         buildSnapshot: buildCloudSnapshot, applySnapshot: applyCloudSnapshot, pushRestorePoint: pushCloudRestorePoint,
         restorePoints: cloudRestorePoints, profiles: accountProfiles, activeProfileId: activeAccountProfileId,

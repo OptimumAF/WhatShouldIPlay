@@ -44,7 +44,7 @@ test("static translation calls and canonical journal and source labels are defin
       if (!keys.has(key) && !keys.has(`${key}_other`)) missing.push(`${file}: ${key}`);
     }
   }
-  for (const kind of ["chosen", "started", "playing", "completed", "abandoned", "feedback", "saved", "snoozed"]) {
+  for (const kind of ["chosen", "played", "favorite", "started", "playing", "completed", "abandoned", "feedback", "saved", "snoozed"]) {
     assert.ok(keys.has(`journalKinds.${kind}`));
   }
   for (const source of ["steamcharts", "steamdb", "twitchmetrics", "itchio", "manual", "steamImport", "scan"]) {

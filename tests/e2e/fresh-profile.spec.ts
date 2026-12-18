@@ -24,7 +24,7 @@ test("a fresh profile spins manual games twice and keeps its settings after relo
     const card = page.locator(".winner.winner-rich");
     await expect(card).toBeVisible({ timeout: 10_000 });
     winners.push((await card.locator("strong").textContent())?.trim() ?? "");
-    await page.getByRole("button", { name: "Nice" }).click();
+    await page.getByRole("button", { name: "Close result" }).click();
   }
   expect(new Set(winners).size).toBe(2);
   await page.getByRole("tab", { name: "Journal" }).click();

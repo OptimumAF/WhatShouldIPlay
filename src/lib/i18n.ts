@@ -303,6 +303,8 @@ export const resources = {
         feedback: "Feedback",
         saved: "Saved",
         snoozed: "Snoozed",
+        played: "Played",
+        favorite: "Favorite changed",
       },
       backupPreview: {
         summary: "Backup preview: {{details}}.",
@@ -746,6 +748,8 @@ export const resources = {
         feedback: "Valoración",
         saved: "Guardado",
         snoozed: "Pospuesto",
+        played: "Jugado",
+        favorite: "Favorito actualizado",
       },
       backupPreview: {
         summary: "Vista previa de la copia: {{details}}.",

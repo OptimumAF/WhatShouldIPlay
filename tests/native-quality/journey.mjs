@@ -98,6 +98,28 @@ const overview = async (theme, lang) => {
       const width = await page.evaluate(()=>document.documentElement.clientWidth);
       if (bounds.some(rect=>rect.left<0||rect.right>width+2)) observe("Long catalog title extends beyond viewport",{theme,lang,bounds,width},"all title lines within viewport");
       if (phase==="journey" && theme==="light" && lang==="en") await shot("journey-long-title",title);
+      if (theme === "dark" && translated) {
+        await rows.first().locator("button[data-native-details]").click();
+        const details = page.locator("#native-game-detail");
+        await expect(details).toBeVisible();
+        const controls = details.locator(".personal-evidence select");
+        await expect(controls).toHaveCount(2);
+        const clipped = await controls.evaluateAll(selects => {
+          const context = document.createElement("canvas").getContext("2d");
+          return selects.flatMap(select => {
+            const css = getComputedStyle(select);
+            context.font = css.fontSize + " " + css.fontFamily;
+            const space = select.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 20;
+            return [...select.options].filter(option => context.measureText(option.text).width > space)
+              .map(option => option.text);
+          });
+        });
+        assert.deepEqual(clipped, []);
+        await shot(phase+"-personal-evidence-es", controls.first());
+        await page.keyboard.press("Escape");
+        await expect(details).toHaveCount(0);
+        check("Spanish ownership and installation choices have space for full labels");
+      }
     }
   }
 };

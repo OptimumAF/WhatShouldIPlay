@@ -636,7 +636,7 @@ pub(crate) fn render_game_context(
                     {
                         let key=platform_id.clone();
                         let checked=platforms.iter().any(|value|value==platform);
-                        rsx!{label{input{r#type:"checkbox",checked,onchange:move |event|{
+                        rsx!{label{class:"native-catalog-check",input{r#type:"checkbox",checked,onchange:move |event|{
                             crate::library_edit::edit_attributes(controls,data,lang,&key,|item|{
                                 let values=item.platforms.get_or_insert_with(Vec::new);
                                 values.retain(|value|value!=platform);
@@ -647,18 +647,18 @@ pub(crate) fn render_game_context(
                 }
             }
         }
-        div {class:"filter-grid",
+        div {class:"filter-grid personal-evidence",
             label {span { {tr(lang,"My ownership confirmation","Mi confirmación de propiedad")} }
                 select {value:"{owned}",onchange:move |event|{crate::library_edit::edit_attributes(controls,data,lang,&owned_id,|item|item.owned=match event.value().as_str(){"yes"=>Some(true),"no"=>Some(false),_=>None});},
-                    option {value:"unknown",{tr(lang,"No personal confirmation","Sin confirmación personal")}}
-                    option {value:"yes",{tr(lang,"Confirmed owned","Propiedad confirmada")}}
+                    option {value:"unknown",{tr(lang,"Unconfirmed","Sin confirmar")}}
+                    option {value:"yes",{tr(lang,"Owned","Lo tengo")}}
                     option {value:"no",{tr(lang,"Not owned","No lo tengo")}}
                 }
             }
             label {span { {tr(lang,"My installation confirmation","Mi confirmación de instalación")} }
                 select {value:"{installed}",onchange:move |event|{crate::library_edit::edit_attributes(controls,data,lang,&installed_id,|item|item.installed=match event.value().as_str(){"yes"=>Some(true),"no"=>Some(false),_=>None});},
-                    option {value:"unknown",{tr(lang,"No personal confirmation","Sin confirmación personal")}}
-                    option {value:"yes",{tr(lang,"Confirmed installed","Instalación confirmada")}}
+                    option {value:"unknown",{tr(lang,"Unconfirmed","Sin confirmar")}}
+                    option {value:"yes",{tr(lang,"Installed","Instalado")}}
                     option {value:"no",{tr(lang,"Not installed","No instalado")}}
                 }
             }

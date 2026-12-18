@@ -185,7 +185,7 @@ pub(crate) fn render_group(
                         }
                         label{{tr(lang,"Platform","Plataforma")}
                             select{value:"{person.platform}",onchange:move|e|change(&|g|g.platform(i,e.value())),
-                                for platform in ["Windows","Mac","Linux"]{option{value:"{platform}","{platform}"}}
+                                for platform in ["Windows","Mac","Linux"]{option{value:"{platform}",{if platform=="Mac"{"macOS"}else{platform}}}}
                             }
                         }
                         if group.people.len()>2{
@@ -214,7 +214,7 @@ pub(crate) fn render_group(
                                 input{r#type:"checkbox",checked:person.titles.contains(&game.id),onchange:{
                                     let id=game.id.clone();move|e|change(&|g|{set_member(&mut g.people[i].titles,&id,e.checked());g.reset_consent();})
                                 }}
-                                "{person.name} ({person.platform}) · " {tr(lang,"I own it and can play","Lo tengo y puedo jugar")}
+                                {format!("{} ({}) · ",person.name,if person.platform=="Mac"{"macOS"}else{person.platform.as_str()})} {tr(lang,"I own it and can play","Lo tengo y puedo jugar")}
                             }
                         }
                         label{
@@ -234,12 +234,12 @@ pub(crate) fn render_group(
                 if matching.len()>group.limit{button{class:"ghost",onclick:move |_|change(&|g|g.limit+=24),{tr(lang,"More titles","Más títulos")}}}
             }
             p{role:"status",
-              {format!("{} {} · {} {} · {} {} · {} {} · {} {}",
-                eligible_count,tr(lang,"common games","juegos comunes"),
-                pool.unconfirmed,tr(lang,"unconfirmed","sin confirmar"),
-                pool.insufficient,tr(lang,"insufficient or unknown capacity","capacidad insuficiente o desconocida"),
-                pool.crossplay_missing,tr(lang,"crossplay unknown","juego cruzado desconocido"),
-                pool.vetoed,tr(lang,"vetoed","vetados"))}
+              {format!("{} · {} · {} · {} · {}",
+                crate::localization::count_label(lang,eligible_count,"common game","common games","juego común","juegos comunes"),
+                crate::localization::count_label(lang,pool.unconfirmed,"unconfirmed","unconfirmed","sin confirmar","sin confirmar"),
+                crate::localization::count_label(lang,pool.insufficient,"insufficient or unknown capacity","insufficient or unknown capacity","capacidad insuficiente o desconocida","capacidad insuficiente o desconocida"),
+                crate::localization::count_label(lang,pool.crossplay_missing,"crossplay unknown","crossplay unknown","juego cruzado desconocido","juego cruzado desconocido"),
+                crate::localization::count_label(lang,pool.vetoed,"vetoed","vetoed","vetado","vetados"))}
             }
             if eligible_count==0{
                 p{{tr(lang,"Confirm games, correct the player count or change participants.","Confirma juegos, corrige la capacidad o cambia los participantes.")}}
@@ -259,9 +259,9 @@ pub(crate) fn render_group(
             if let Some(result)=valid_result{
                 article{role:"status",class:"winner",
                   strong{"{result.winner.display_name}"}
-                  p{{format!("{} · {} · {} {}",
+                  p{{format!("{} · {} · {}",
                     tr(lang,"Equal odds","Probabilidades iguales"),crate::format_odds(lang,result.winner.odds),
-                    result.eligible.len(),tr(lang,"confirmed games at draw","juegos confirmados al elegir"))}}
+                    crate::localization::count_label(lang,result.eligible.len(),"confirmed game at draw","confirmed games at draw","juego confirmado al elegir","juegos confirmados al elegir"))}}
                   if group.accepted{
                     p{{tr(lang,"Group choice accepted. Open it in your launcher.","Elección aceptada. Abre el juego en tu plataforma.")}}
                   }else{

@@ -46,7 +46,7 @@ const pool = count => expect.poll(async()=>{
   return amount ? Number(amount[1].replaceAll(",","")) : -1;
 }).toBe(count);
 const filterSection = () => page.locator(".tonight-filters");
-const preview = count => expect(filterSection()).toContainText(count + " eligible games in preview");
+const preview = count => expect(filterSection()).toContainText(count + (count === 1 ? " eligible game in preview" : " eligible games in preview"));
 const themeCases = [["light","en"],["light","es"],["dark","en"],["dark","es"],["high-contrast","es"],["high-contrast","en"]];
 const pageState = async (name) => {
   const dimensions = await page.evaluate(() => ({

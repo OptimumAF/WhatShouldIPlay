@@ -115,11 +115,11 @@ pub(crate) fn render_health(lang: UiLang, health: &[SourceHealth]) -> Element {
                     rsx!{
                         article {class:"source-health-card",key:"{id.as_str()}",
                             strong{"{id.display_label()}"}
-                            p {class:"muted","{label} · {record.map_or(0,|value|value.count)}"}
+                            p {class:"muted","{label} · {crate::localization::count(lang,record.map_or(0,|value|value.count))}"}
                             if let Some(record)=record{
                                 if let Some(value)=&record.fetched_at{small {{format!("{} {} · {}",tr(lang,"Observed","Observado"),crate::localization::timestamp(lang,value),crate::localization::freshness(lang,value))}}}
                                 if let Some(value)=&record.attempted_at{small {{format!("{} {}",tr(lang,"Attempted","Intentado"),crate::localization::timestamp(lang,value))}}}
-                                if record.status==HealthStatus::Retained{small {{tr(lang,"A refresh provided no newer valid observation.","La actualización no proporcionó datos válidos más recientes.")}}}else if let Some(note)=&record.note{small {"{note}"}}
+                                if record.status==HealthStatus::Retained{small {{tr(lang,"A refresh provided no newer valid observation.","La actualización no proporcionó datos válidos más recientes.")}}}else if let Some(note)=&record.note{small {"{crate::localization::provider_note(lang,note)}"}}
                             }
                         }
                     }

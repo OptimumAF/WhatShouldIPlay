@@ -327,7 +327,7 @@ impl ScanMessage {
             Self::Canceled => tr(lang,"Scan canceled. The existing library is unchanged.","Escaneo cancelado. La biblioteca existente no cambió.").into(),
             Self::CancelRequested => tr(lang,"Cancellation requested. Waiting for the current filesystem operation.","Cancelación solicitada. Esperando la operación del sistema de archivos actual.").into(),
             Self::Reviewing => tr(lang,"Review the results before applying.","Revisa los resultados antes de aplicarlos.").into(),
-            Self::Progress { roots,entries } => format!("{} {} · {} {}",roots,tr(lang,"roots checked","carpetas comprobadas"),entries,tr(lang,"entries visited","entradas visitadas")),
+            Self::Progress { roots,entries } => format!("{} · {}",crate::localization::count_label(lang,roots,"root checked","roots checked","carpeta comprobada","carpetas comprobadas"),crate::localization::count_label(lang,entries,"entry visited","entries visited","entrada visitada","entradas visitadas")),
             Self::Interrupted => tr(lang,"Scan interrupted. The existing library is unchanged.","Escaneo interrumpido. La biblioteca existente no cambió.").into(),
             Self::Applied => tr(lang,"Reviewed candidates applied.","Candidatos revisados aplicados.").into(),
         }
@@ -951,17 +951,17 @@ pub(crate) fn render_scan_controls(
             }
             p { role: "status", "{message}" }
             if let Some(report) = report {
-                p { "{report.candidates.len()} " {tr(lang, "candidates", "candidatos")} " · {report.skipped_roots} " {tr(lang, "unavailable folders", "carpetas inaccesibles")} " · {report.skipped_entries} " {tr(lang, "skipped entries", "entradas omitidas")} }
+                p { {format!("{} · {} · {}",crate::localization::count_label(lang,report.candidates.len(),"candidate","candidates","candidato","candidatos"),crate::localization::count_label(lang,report.skipped_roots,"unavailable folder","unavailable folders","carpeta inaccesible","carpetas inaccesibles"),crate::localization::count_label(lang,report.skipped_entries,"skipped entry","skipped entries","entrada omitida","entradas omitidas"))} }
                 if report.limited {
-                    p { {tr(lang, "Scan reached the 4096-entry limit. Narrow the roots to review more results.", "Se alcanzó el límite de 4096 entradas. Reduce las carpetas para revisar más resultados.")} }
+                    p { {match lang{UiLang::En=>format!("Scan reached the {}-entry limit. Narrow the roots to review more results.",crate::localization::count(lang,MAX_ENTRIES)),UiLang::Es=>format!("Se alcanzó el límite de {} entradas. Reduce las carpetas para revisar más resultados.",crate::localization::count(lang,MAX_ENTRIES))}} }
                 }
                 details {class:"pool-preview",
                     summary {{tr(lang,"Scan diagnostics by approved root","Diagnóstico por carpeta aprobada")}}
                     for root in &report.roots{
                         article {class:"metadata-observation",
                             strong {{format!("{} {} · {}",tr(lang,"Root","Carpeta"),root.number,root.kind.label(lang))}}
-                            p {{format!("{} · {} {} · {} {}",root.outcome.label(lang),root.visited,tr(lang,"entries visited","entradas visitadas"),root.observations,tr(lang,"candidate observations","observaciones de candidatos"))}}
-                            for (issue,count) in &root.issues{small {{format!("{}: {}",issue.label(lang),count)}}}
+                            p {{format!("{} · {} · {}",root.outcome.label(lang),crate::localization::count_label(lang,root.visited,"entry visited","entries visited","entrada visitada","entradas visitadas"),crate::localization::count_label(lang,root.observations,"candidate observation","candidate observations","observación de candidato","observaciones de candidatos"))}}
+                            for (issue,count) in &root.issues{small {{format!("{}: {}",issue.label(lang),crate::localization::count(lang,*count))}}}
                         }
                     }
                 }
@@ -1002,7 +1002,7 @@ pub(crate) fn render_scan_controls(
                         button {class:"ghost",disabled:page+1>=page_count,onclick:move |_|state.page.set(page+1),{tr(lang,"Next review page","Página siguiente de revisión")}}
                     }
                 }
-                p {class:"muted", {format!("{} {}. {}", selected_count,tr(lang,"selected across all pages","seleccionados en todas las páginas"),tr(lang,"Manifest and directory matches are preselected; weak candidates need your confirmation.","Los manifiestos con carpetas están preseleccionados; los candidatos débiles requieren confirmación."))} }
+                p {class:"muted", {format!("{}. {}",crate::localization::count_label(lang,selected_count,"selected across all pages","selected across all pages","seleccionado en todas las páginas","seleccionados en todas las páginas"),tr(lang,"Manifest and directory matches are preselected; weak candidates need your confirmation.","Los manifiestos con carpetas están preseleccionados; los candidatos débiles requieren confirmación."))} }
                 button {
                     onclick: move |_| {
                         let checked = (state.checked)();

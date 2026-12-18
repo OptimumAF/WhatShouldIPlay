@@ -2,26 +2,69 @@ use crate::{tr, UiLang};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime, UtcOffset};
 
 pub(crate) fn decimal(lang: UiLang, value: f64, precision: usize) -> String {
+    if !value.is_finite() {
+        return tr(lang, "Unknown", "Desconocido").into();
+    }
     let formatted = format!("{value:.precision$}");
-    if matches!(lang, UiLang::Es) {
-        formatted.replace('.', ",")
+    if let Some((whole, fraction)) = formatted.split_once('.') {
+        format!(
+            "{}{}{fraction}",
+            group_digits(lang, whole),
+            if matches!(lang, UiLang::Es) { ',' } else { '.' }
+        )
     } else {
-        formatted
+        group_digits(lang, &formatted)
     }
 }
 
-pub(crate) fn date(lang: UiLang, value: &str) -> String {
-    let parts = value.split('-').collect::<Vec<_>>();
-    if parts.len() != 3
-        || parts
-            .iter()
-            .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
-    {
-        return tr(lang, "Date unknown", "Fecha desconocida").into();
+fn group_digits(lang: UiLang, whole: &str) -> String {
+    let separator = if matches!(lang, UiLang::Es) { '.' } else { ',' };
+    let (sign, digits) = whole
+        .strip_prefix('-')
+        .map_or(("", whole), |value| ("-", value));
+    let mut out = String::from(sign);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            out.push(separator);
+        }
+        out.push(digit);
     }
+    out
+}
+
+pub(crate) fn count(lang: UiLang, value: usize) -> String {
+    group_digits(lang, &value.to_string())
+}
+
+pub(crate) fn count_label(
+    lang: UiLang,
+    value: usize,
+    en_singular: &'static str,
+    en_plural: &'static str,
+    es_singular: &'static str,
+    es_plural: &'static str,
+) -> String {
+    let label = if value == 1 {
+        tr(lang, en_singular, es_singular)
+    } else {
+        tr(lang, en_plural, es_plural)
+    };
+    format!("{} {label}", count(lang, value))
+}
+
+pub(crate) fn parse_date(value: &str) -> Option<time::Date> {
+    let format = time::format_description::parse_borrowed::<2>("[year]-[month]-[day]").ok()?;
+    time::Date::parse(value, &format).ok()
+}
+
+pub(crate) fn date(lang: UiLang, value: &str) -> String {
+    let Some(date) = parse_date(value) else {
+        return tr(lang, "Date unknown", "Fecha desconocida").into();
+    };
+    let month = u8::from(date.month());
     match lang {
-        UiLang::En => format!("{}/{}/{}", parts[1], parts[2], parts[0]),
-        UiLang::Es => format!("{}/{}/{}", parts[2], parts[1], parts[0]),
+        UiLang::En => format!("{month:02}/{:02}/{:04}", date.day(), date.year()),
+        UiLang::Es => format!("{:02}/{month:02}/{:04}", date.day(), date.year()),
     }
 }
 
@@ -90,9 +133,40 @@ pub(crate) fn freshness(lang: UiLang, value: &str) -> String {
     } else {
         return tr(lang, "Just now", "Ahora mismo").into();
     };
+    let amount = group_digits(lang, &amount.to_string());
     match lang {
         UiLang::En => format!("{amount} {unit} ago"),
         UiLang::Es => format!("Hace {amount} {unit}"),
+    }
+}
+
+/// Source notes are diagnostics from the feed or provider, and may contain
+/// raw HTTP exceptions. Render the supported outcomes in the interface locale.
+pub(crate) fn provider_note(lang: UiLang, note: &str) -> &'static str {
+    if note.trim().is_empty() {
+        ""
+    } else if note.starts_with("Direct SteamDB scrape") {
+        tr(
+            lang,
+            "SteamDB supplied a direct observation.",
+            "SteamDB proporcionó una observación directa.",
+        )
+    } else if note.starts_with("SteamDB blocked") {
+        tr(lang,"SteamDB was unavailable. The Steam charts API supplied these observations.","SteamDB no estaba disponible. La API de listas de Steam proporcionó estas observaciones.")
+    } else if note.starts_with("Using cached data from") {
+        tr(
+            lang,
+            "The latest refresh failed. The previous valid observation is available.",
+            "Falló la última actualización. La última observación válida está disponible.",
+        )
+    } else if note.starts_with("A refresh provided no newer valid observation") {
+        tr(
+            lang,
+            "The refresh did not provide newer valid data.",
+            "La actualización no proporcionó datos válidos más recientes.",
+        )
+    } else {
+        tr(lang,"Additional source diagnostic reported. See the observation status and times.","La fuente informó un diagnóstico adicional. Consulta el estado y las fechas de observación.")
     }
 }
 
@@ -123,6 +197,121 @@ pub(crate) fn source_status(lang: UiLang, state: &str) -> &'static str {
     }
 }
 
+pub(crate) fn validation_detail(lang: UiLang, detail: &str) -> Option<&'static str> {
+    Some(match detail {
+        "invalid manual ID" => tr(
+            lang,
+            "Invalid manual game ID.",
+            "ID de juego manual inválido.",
+        ),
+        "empty manual game name" => tr(
+            lang,
+            "A manual game name is empty.",
+            "Falta el nombre de un juego manual.",
+        ),
+        "duplicate manual ID" => tr(
+            lang,
+            "Duplicate manual game ID.",
+            "ID de juego manual duplicado.",
+        ),
+        "invalid desktop settings" => tr(
+            lang,
+            "Invalid desktop settings.",
+            "Configuración de escritorio inválida.",
+        ),
+        "too many profiles" => tr(lang, "Too many profiles.", "Demasiados perfiles."),
+        "invalid local profile" => tr(lang, "Invalid local profile.", "Perfil local inválido."),
+        "unknown active profile ID" => tr(
+            lang,
+            "The active profile ID is unknown.",
+            "El ID del perfil activo es desconocido.",
+        ),
+        "invalid Steam import record" => tr(
+            lang,
+            "Invalid Steam import record.",
+            "Registro de Steam inválido.",
+        ),
+        "too many collections" => tr(lang, "Too many collections.", "Demasiadas colecciones."),
+        "invalid collection" => tr(lang, "Invalid collection.", "Colección inválida."),
+        "too many journal events" => tr(
+            lang,
+            "Too many journal events.",
+            "Demasiados eventos del diario.",
+        ),
+        "invalid journal event" => tr(
+            lang,
+            "Invalid journal event.",
+            "Evento del diario inválido.",
+        ),
+        "too many spin history entries" => tr(
+            lang,
+            "Too many spin history entries.",
+            "Demasiadas entradas del historial de giros.",
+        ),
+        "too many category overrides" => tr(
+            lang,
+            "Too many category overrides.",
+            "Demasiadas categorías personalizadas.",
+        ),
+        "unsafe cover reference" => tr(
+            lang,
+            "Invalid or unsafe cover URL.",
+            "URL de portada inválida o insegura.",
+        ),
+        "invalid or cyclic identity link" => tr(
+            lang,
+            "Invalid or cyclic identity link.",
+            "Vínculo de identidad inválido o circular.",
+        ),
+        "invalid game attributes" => tr(
+            lang,
+            "Invalid game attributes.",
+            "Atributos de juego inválidos.",
+        ),
+        "invalid category override" => tr(
+            lang,
+            "Invalid category override.",
+            "Categoría personalizada inválida.",
+        ),
+        "invalid or conflicting status ID" => tr(
+            lang,
+            "Invalid or conflicting game status.",
+            "Estado de juego inválido o en conflicto.",
+        ),
+        "invalid spin history entry" => tr(
+            lang,
+            "Invalid spin history entry.",
+            "Entrada del historial de giros inválida.",
+        ),
+        "duplicate spin history source ID" => tr(
+            lang,
+            "Duplicate source in a history entry.",
+            "Fuente duplicada en una entrada del historial.",
+        ),
+        "unsupported manual library version" => tr(
+            lang,
+            "Unsupported manual library version.",
+            "Versión de biblioteca manual no compatible.",
+        ),
+        "primary desktop state is missing" | "primary missing; explicit recovery required" => tr(
+            lang,
+            "The primary workspace is missing. Recovery confirmation is required.",
+            "Falta el espacio de trabajo principal. Confirma la recuperación.",
+        ),
+        "desktop state exceeds size limit" => tr(
+            lang,
+            "Desktop workspace exceeds the size limit.",
+            "El espacio de escritorio supera el límite de tamaño.",
+        ),
+        "unsupported desktop state version" | "unsupported legacy desktop state version" => tr(
+            lang,
+            "Unsupported desktop workspace version.",
+            "Versión del espacio de escritorio no compatible.",
+        ),
+        _ => return None,
+    })
+}
+
 pub(crate) fn storage_notice(lang: UiLang, notice: &str) -> String {
     if matches!(lang, UiLang::En) {
         return notice.to_string();
@@ -151,6 +340,12 @@ pub(crate) fn storage_notice(lang: UiLang, notice: &str) -> String {
         .filter(|code| code.bytes().all(|byte| byte.is_ascii_digit()));
     if let Some(code) = code {
         format!("{message} Código del sistema: {code}.")
+    } else if let Some(detail) = notice
+        .split_once('(')
+        .and_then(|(_, rest)| rest.split_once(')'))
+        .and_then(|(detail, _)| validation_detail(lang, detail))
+    {
+        format!("{message} {detail}")
     } else {
         message.to_string()
     }
@@ -172,5 +367,30 @@ mod tests {
             "18/12/2026 12:31 UTC"
         );
         assert_eq!(timestamp(UiLang::Es, ""), "Hora desconocida");
+        assert_eq!(decimal(UiLang::En, 1234.5, 2), "1,234.50");
+        assert_eq!(decimal(UiLang::Es, -1234.5, 2), "-1.234,50");
+        assert_eq!(count(UiLang::Es, 5000), "5.000");
+        assert_eq!(
+            count_label(UiLang::En, 1, "game", "games", "juego", "juegos"),
+            "1 game"
+        );
+        assert_eq!(
+            count_label(UiLang::Es, 2, "game", "games", "juego", "juegos"),
+            "2 juegos"
+        );
+        assert_eq!(date(UiLang::Es, "2026-02-30"), "Fecha desconocida");
+        assert_eq!(date(UiLang::En, "2026-12-18"), "12/18/2026");
+    }
+
+    #[test]
+    fn provider_diagnostics_do_not_echo_raw_request_details() {
+        let note="SteamDB blocked scraping; used Steam charts API fallback. (Request failed (403) for https://example.test/private)";
+        assert_eq!(provider_note(UiLang::Es,note),"SteamDB no estaba disponible. La API de listas de Steam proporcionó estas observaciones.");
+        assert!(!provider_note(UiLang::En, note).contains("https://"));
+        assert!(!provider_note(
+            UiLang::Es,
+            "Unhandled transport error at https://example.test/"
+        )
+        .contains("transport"));
     }
 }

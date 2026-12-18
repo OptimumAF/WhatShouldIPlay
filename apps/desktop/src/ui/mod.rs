@@ -509,14 +509,14 @@ pub(crate) fn render_wheel_panel(
     rsx! {
         section { class: "panel panel-primary",
             h2 { "{tr(lang, \"Wheel\", \"Ruleta\")}" }
-            p { class: "muted", "{tr(lang, \"Current pool\", \"Pool actual\")}: {eligible_count} {tr(lang, \"unique games\", \"juegos unicos\")}" }
+            p { class: "muted", "{tr(lang, \"Current pool\", \"Selección actual\")}: {crate::localization::count_label(lang,eligible_count,\"unique game\",\"unique games\",\"juego único\",\"juegos únicos\")}" }
             if display.is_some() && !spinning() && visible_count != eligible_count {
                 p {class:"muted",{tr(lang,"The wheel shows the last reveal. Your next pick uses the current eligible pool.","La ruleta muestra el último resultado. La próxima elección usa los juegos disponibles actuales.")}}
             }
             if cooldown_exhausted {
                 p { class: "muted", "{tr(lang, \"The recent-game cooldown excludes every remaining game.\", \"El enfriamiento excluye todos los juegos restantes.\")}" }
             }
-            p { class: "muted", {format!("{} {} · {} {} · {} {} · {} {} · {} {}", base_count, tr(lang, "in selected sources", "en fuentes seleccionadas"),filter_excluded_count,tr(lang,"excluded by filters","excluidos por filtros"),snoozed_count,tr(lang,"snoozed","pospuestos"), status_excluded_count, tr(lang, "excluded by status", "excluidos por estado"), cooldown_excluded_count, tr(lang, "recent","recientes"))} }
+            p { class: "muted", {format!("{} · {} · {} · {} · {}",crate::localization::count_label(lang,base_count,"in selected sources","in selected sources","en fuentes seleccionadas","en fuentes seleccionadas"),crate::localization::count_label(lang,filter_excluded_count,"excluded by filters","excluded by filters","excluido por filtros","excluidos por filtros"),crate::localization::count_label(lang,snoozed_count,"snoozed","snoozed","pospuesto","pospuestos"),crate::localization::count_label(lang,status_excluded_count,"excluded by status","excluded by status","excluido por estado","excluidos por estado"),crate::localization::count_label(lang,cooldown_excluded_count,"recent","recent","reciente","recientes"))} }
             if cooldown_exhausted {
                 button { class: "ghost", onclick: move |_| cooldown_spins.set(0), {tr(lang, "Remove cooldown", "Quitar enfriamiento")} }
             }
@@ -543,9 +543,9 @@ pub(crate) fn render_wheel_panel(
             if empty && base_count==0 {
                 section { class: "import-empty-state",
                     div { class: "import-empty-state-copy",
-                        p { class: "kicker", "{tr(lang, \"Quick Start\", \"Inicio rapido\")}" }
-                        h3 { "{tr(lang, \"Start by building a pool\", \"Empieza creando un pool\")}" }
-                        p { class: "muted", "{tr(lang, \"No games are ready to spin yet. Add manual picks, import Steam ownership, or scan local libraries from here.\", \"Todavia no hay juegos listos para girar. Agrega picks manuales, importa tu biblioteca de Steam o escanea bibliotecas locales desde aqui.\")}" }
+                        p { class: "kicker", "{tr(lang, \"Quick Start\", \"Inicio rápido\")}" }
+                        h3 { "{tr(lang, \"Start by building a pool\", \"Empieza creando una lista de juegos\")}" }
+                        p { class: "muted", "{tr(lang, \"No games are ready to spin yet. Add manual picks, import Steam ownership, or scan local libraries from here.\", \"Todavía no hay juegos disponibles. Añade juegos manuales, importa tu biblioteca de Steam o escanea tus bibliotecas locales.\")}" }
                     }
                     div { class: "import-empty-grid",
                         button {
@@ -680,7 +680,7 @@ pub(crate) fn render_wheel_panel(
             }
             }
             if !current_candidates.is_empty(){
-                details {class:"pool-preview",summary { {format!("{} ({})",tr(lang,"Eligible games and odds","Juegos disponibles y probabilidades"),eligible_count)} }
+                details {class:"pool-preview",summary { {format!("{} ({})",tr(lang,"Eligible games and odds","Juegos elegibles y probabilidades"),crate::localization::count(lang,eligible_count))} }
                     ol {for (name,odds) in current_candidates{li {"{name} · {format_odds(lang,odds)}"}}}
                     if eligible_count>60{p {class:"muted",{tr(lang,"First 60 shown. Every eligible candidate participates in the draw.","Se muestran los primeros 60. Todos los candidatos participan en la elección.")}}}
                 }
@@ -737,16 +737,7 @@ fn source_chip_attr(source: &str) -> &'static str {
 }
 
 fn source_label_for_display(lang: UiLang, source: &str) -> &'static str {
-    match source.trim() {
-        "SteamCharts" => tr(lang, "SteamCharts", "SteamCharts"),
-        "SteamDB" => tr(lang, "SteamDB", "SteamDB"),
-        "TwitchMetrics" => tr(lang, "TwitchMetrics", "TwitchMetrics"),
-        "itch.io" => "itch.io",
-        "Steam Import" => tr(lang, "Steam Import", "Importacion Steam"),
-        "Manual" => tr(lang, "Manual", "Manual"),
-        "Scanned" => tr(lang, "Scanned", "Escaneado"),
-        _ => tr(lang, "Unknown", "Desconocido"),
-    }
+    crate::source_label_for_lang(lang, source)
 }
 
 fn start_spin(

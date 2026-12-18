@@ -501,7 +501,8 @@ pub(crate) fn export_journal(events: &[crate::journal::JournalEvent]) -> Result<
         journal: Some(journal),
         ..Default::default()
     };
-    let text = serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())?;
+    let text =
+        serde_json::to_string_pretty(&backup).map_err(|_| "Unable to prepare backup JSON.")?;
     if text.len() > MAX_BYTES {
         return Err("Backup exceeds 10 MiB".into());
     }
@@ -675,7 +676,8 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
             validate_portable_settings(&profile.settings)?;
         }
     }
-    let text = serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())?;
+    let text =
+        serde_json::to_string_pretty(&backup).map_err(|_| "Unable to prepare backup JSON.")?;
     if text.len() > MAX_BYTES {
         return Err("Backup exceeds 10 MiB".into());
     }
@@ -695,14 +697,14 @@ fn parse_backup(text: &str) -> Result<Backup> {
         let mut reader = csv::ReaderBuilder::new()
             .trim(csv::Trim::All)
             .from_reader(text.as_bytes());
-        let headers = reader.headers().map_err(|error| error.to_string())?;
+        let headers = reader.headers().map_err(|_| "Invalid CSV header")?;
         let name_index = headers
             .iter()
             .position(|value| value.eq_ignore_ascii_case("name"))
             .ok_or("CSV requires a name column")?;
         let mut records = Vec::new();
         for row in reader.records() {
-            let row = row.map_err(|error| error.to_string())?;
+            let row = row.map_err(|_| "Invalid CSV row")?;
             let name = row.get(name_index).ok_or("CSV row has no name")?;
             if !valid_name(name) {
                 return Err("CSV contains an invalid game name".into());
@@ -721,11 +723,12 @@ fn parse_backup(text: &str) -> Result<Backup> {
             ..Default::default()
         });
     }
-    let raw: serde_json::Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    let raw: serde_json::Value = serde_json::from_str(text).map_err(|_| "Invalid backup JSON")?;
     if raw.get("version").is_some_and(serde_json::Value::is_null) {
         return Err("Unsupported backup version".into());
     }
-    let backup: Backup = serde_json::from_value(raw).map_err(|error| error.to_string())?;
+    let backup: Backup =
+        serde_json::from_value(raw).map_err(|_| "Backup contains invalid field values")?;
     if !matches!(backup.version.unwrap_or(1), 1 | 2) {
         return Err("Unsupported backup version".into());
     }
@@ -1176,6 +1179,88 @@ pub(crate) fn use_backup_state() -> BackupState {
         message: use_signal(String::new),
     }
 }
+
+fn backup_io_status(error: &std::io::Error, fallback: &'static str) -> String {
+    let detail = error.to_string();
+    if matches!(
+        detail.as_str(),
+        "Choose a backup filename distinct from workspace state files."
+            | "Choose a backup filename outside the saved workspace state files."
+    ) || crate::localization::validation_detail(UiLang::En, &detail).is_some()
+    {
+        return detail;
+    }
+    if let Some(code) = error.raw_os_error() {
+        format!("{fallback} (os error {code})")
+    } else {
+        fallback.into()
+    }
+}
+
+fn backup_status(lang: UiLang, status: &str) -> String {
+    let (message, code) =
+        status
+            .split_once(" (os error ")
+            .map_or((status, None), |(message, tail)| {
+                (
+                    message,
+                    tail.strip_suffix(')').filter(|code| {
+                        !code.is_empty() && code.bytes().all(|byte| byte.is_ascii_digit())
+                    }),
+                )
+            });
+    let label=match message {
+        ""=>"",
+        "JSON prepared. You can copy or save it."=>tr(lang,"JSON prepared. You can copy or save it.","JSON preparado. Puedes copiarlo o guardarlo."),
+        "Backup saved."=>tr(lang,"Backup saved.","Copia guardada."),
+        "File loaded. Choose a preview before restoring."=>tr(lang,"File loaded. Choose a preview before restoring.","Archivo cargado. Elige una vista previa antes de restaurar."),
+        "Preview ready. Confirm to apply."=>tr(lang,"Preview ready. Confirm to apply.","Vista previa lista. Confirma para aplicar."),
+        "Workspace changed. Preview again."=>tr(lang,"Workspace changed. Preview again.","El espacio cambió. Vuelve a previsualizar."),
+        "Backup applied."=>tr(lang,"Backup applied.","Copia aplicada."),
+        "Workspace changed after import. Export current edits before restoring."=>tr(lang,"Workspace changed after import. Export current edits before restoring.","El espacio cambió después de importar. Exporta tus cambios actuales antes de restaurar."),
+        "Previous workspace restored."=>tr(lang,"Previous workspace restored.","Espacio anterior restaurado."),
+        "Settings exceed shared portable limits"=>tr(lang,"Settings exceed shared portable limits.","La configuración supera los límites del formato portátil."),
+        "Invalid portable filter settings"=>tr(lang,"Invalid portable filter settings.","Filtros portátiles inválidos."),
+        "Backup exceeds 10 MiB"=>tr(lang,"Backup exceeds 10 MiB.","La copia supera 10 MiB."),
+        "CSV requires a name column in the first row"|"CSV requires a name column"=>tr(lang,"CSV requires a name column in the first row.","El CSV requiere una columna name en la primera fila."),
+        "Invalid CSV header"=>tr(lang,"Invalid CSV header.","Encabezado CSV inválido."),
+        "Invalid CSV row"=>tr(lang,"Invalid CSV row.","Fila CSV inválida."),
+        "CSV row has no name"=>tr(lang,"A CSV row has no game name.","Falta el nombre del juego en una fila CSV."),
+        "CSV contains an invalid game name"=>tr(lang,"CSV contains an invalid game name.","El CSV contiene un nombre de juego inválido."),
+        "CSV has no game rows"=>tr(lang,"CSV has no game rows.","El CSV no contiene filas de juegos."),
+        "Invalid quoted CSV field"=>tr(lang,"Invalid quoted CSV field.","Campo CSV entre comillas inválido."),
+        "Unclosed CSV quote"=>tr(lang,"Unclosed CSV quote.","Falta cerrar una comilla del CSV."),
+        "Invalid backup JSON"=>tr(lang,"Invalid backup JSON.","JSON de copia inválido."),
+        "Backup contains invalid field values"=>tr(lang,"Backup contains invalid field values.","La copia contiene valores inválidos."),
+        "Unsupported backup version"=>tr(lang,"Unsupported backup version.","Versión de copia no compatible."),
+        "Backup has no supported fields"=>tr(lang,"Backup has no supported fields.","La copia no contiene campos compatibles."),
+        "Invalid manual game record"=>tr(lang,"Invalid manual game record.","Registro de juego manual inválido."),
+        "Duplicate manual game ID"=>tr(lang,"Duplicate manual game ID.","ID de juego manual duplicado."),
+        "Invalid spin history record"=>tr(lang,"Invalid spin history record.","Registro del historial de giros inválido."),
+        "Invalid Steam import record"=>tr(lang,"Invalid Steam import record.","Registro de importación Steam inválido."),
+        "Duplicate Steam game ID"=>tr(lang,"Duplicate Steam game ID.","ID de juego de Steam duplicado."),
+        "Invalid profile"=>tr(lang,"Invalid profile.","Perfil inválido."),
+        "Duplicate profile ID"=>tr(lang,"Duplicate profile ID.","ID de perfil duplicado."),
+        "Invalid or duplicate journal event ID"=>tr(lang,"Invalid or duplicate journal event ID.","ID de evento del diario inválido o duplicado."),
+        "Invalid or duplicate collection"=>tr(lang,"Invalid or duplicate collection.","Colección inválida o duplicada."),
+        "Unable to prepare backup JSON."=>tr(lang,"Unable to prepare backup JSON.","No se pudo preparar el JSON de copia."),
+        "Unable to read backup file."=>tr(lang,"Unable to read backup file.","No se pudo leer el archivo de copia."),
+        "Backup file must be UTF-8."=>tr(lang,"Backup file must be UTF-8.","El archivo de copia debe estar en UTF-8."),
+        "Unable to save backup file."=>tr(lang,"Unable to save backup file.","No se pudo guardar el archivo de copia."),
+        "Unable to apply backup. Current workspace preserved."=>tr(lang,"Unable to apply backup. Current workspace preserved.","No se pudo aplicar la copia. Se conservó el espacio actual."),
+        "Unable to restore the previous workspace."=>tr(lang,"Unable to restore the previous workspace.","No se pudo restaurar el espacio anterior."),
+        "Choose a backup filename distinct from workspace state files."|"Choose a backup filename outside the saved workspace state files."=>tr(lang,"Choose a backup destination outside the saved workspace state files.","Elige un destino de copia fuera de los archivos del espacio guardado."),
+        _=>crate::localization::validation_detail(lang,message).unwrap_or_else(||tr(lang,"Backup could not be processed. Check its supported fields and file format.","No se pudo procesar la copia. Comprueba los campos compatibles y el formato del archivo.")),
+    };
+    if let Some(code) = code {
+        format!(
+            "{label} {} {code}.",
+            tr(lang, "System error", "Código del sistema")
+        )
+    } else {
+        label.into()
+    }
+}
 pub(crate) fn render_backup(
     lang: UiLang,
     mut backup: BackupState,
@@ -1196,14 +1281,14 @@ pub(crate) fn render_backup(
             textarea {rows:"5","aria-label":tr(lang,"Portable backup JSON or CSV","Copia JSON o CSV"),value:"{text}",oninput:move |event|{backup.text.set(event.value());backup.preview.set(None);}}
             div {class:"button-row",
                 button {class:"ghost",onclick:move |_|match export_backup(&capture_local_state(data,settings,spin)){
-                    Ok(value)=>{backup.text.set(value);backup.preview.set(None);backup.message.set(tr(lang,"JSON prepared. You can copy or save it.","JSON preparado. Puedes copiarlo o guardarlo.").into());}
+                    Ok(value)=>{backup.text.set(value);backup.preview.set(None);backup.message.set("JSON prepared. You can copy or save it.".into());}
                     Err(error)=>backup.message.set(error)
                 },{tr(lang,"Prepare JSON export","Preparar exportación JSON")}}
                 button {class:"ghost",onclick:move |_|{
                     match export_backup(&capture_local_state(data,settings,spin)){
                         Ok(value)=>{
                             if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).set_file_name("whatshouldiplay-backup.json").save_file(){
-                                match write_atomically(&path,value.as_bytes()){Ok(())=>backup.message.set(tr(lang,"Backup saved.","Copia guardada.").into()),Err(error)=>backup.message.set(error.to_string())}
+                                match write_atomically(&path,value.as_bytes()){Ok(())=>backup.message.set("Backup saved.".into()),Err(error)=>backup.message.set(backup_io_status(&error,"Unable to save backup file."))}
                             }
                         },Err(error)=>backup.message.set(error)
                     }
@@ -1212,57 +1297,93 @@ pub(crate) fn render_backup(
                     if let Some(path)=rfd::FileDialog::new().add_filter("JSON or CSV",&["json","csv"]).pick_file(){
                         let result=(||->Result<String>{
                             let mut bytes=Vec::new();
-                            std::fs::File::open(&path).map_err(|error|error.to_string())?.take((MAX_BYTES+1) as u64).read_to_end(&mut bytes).map_err(|error|error.to_string())?;
+                            std::fs::File::open(&path).map_err(|error|backup_io_status(&error,"Unable to read backup file."))?.take((MAX_BYTES+1) as u64).read_to_end(&mut bytes).map_err(|error|backup_io_status(&error,"Unable to read backup file."))?;
                             if bytes.len()>MAX_BYTES{return Err("Backup exceeds 10 MiB".into());}
-                            String::from_utf8(bytes).map_err(|error|error.to_string())
+                            String::from_utf8(bytes).map_err(|_|"Backup file must be UTF-8.".into())
                         })();
-                        match result{Ok(value)=>{backup.text.set(value);backup.preview.set(None);backup.message.set(tr(lang,"File loaded. Choose a preview before restoring.","Archivo cargado. Elige una vista previa antes de restaurar.").into());},Err(error)=>backup.message.set(error)}
+                        match result{Ok(value)=>{backup.text.set(value);backup.preview.set(None);backup.message.set("File loaded. Choose a preview before restoring.".into());},Err(error)=>backup.message.set(error)}
                     }
                 },{tr(lang,"Open JSON or CSV file","Abrir archivo JSON o CSV")}}
                 for (replace,label) in [(false,tr(lang,"Preview merge","Vista previa: combinar")),(true,tr(lang,"Preview replacement","Vista previa: reemplazar"))] {
                     button {disabled:busy || (replace && !text.trim_start_matches('\u{feff}').trim_start().starts_with('{')), class:"ghost",onclick:move |_|{
                         let before=capture_local_state(data,settings,spin);
                         match parse_backup(&(backup.text)()).and_then(|incoming|candidate_state(&before,&incoming,replace)){
-                            Ok(after)=>{backup.preview.set(Some(Preview{before,after,replace}));backup.message.set(tr(lang,"Preview ready. Confirm to apply.","Vista previa lista. Confirma para aplicar.").into());},
+                            Ok(after)=>{backup.preview.set(Some(Preview{before,after,replace}));backup.message.set("Preview ready. Confirm to apply.".into());},
                             Err(error)=>{backup.preview.set(None);backup.message.set(error);}
                         }
                     },"{label}"}
                 }
             }
             if let Some(preview)=preview {
-                p { {format!("{}: {} → {} manual · {} → {} history · {} → {} profiles · {} → {} category overrides",
+                p { {format!("{} · {} → {} {} · {} → {} {} · {} → {} {} · {} → {} {}",
                     if preview.replace{tr(lang,"Replace included fields","Reemplazar campos incluidos")}else{tr(lang,"Merge (keep local conflicts)","Combinar (conservar conflictos locales)")},
-                    preview.before.manual_records.len(),preview.after.manual_records.len(),preview.before.history.len(),preview.after.history.len(),
-                    preview.before.profiles.len(),preview.after.profiles.len(),preview.before.category_overrides.len(),preview.after.category_overrides.len())} }
+                    crate::localization::count(lang,preview.before.manual_records.len()),crate::localization::count(lang,preview.after.manual_records.len()),tr(lang,"manual games","juegos manuales"),
+                    crate::localization::count(lang,preview.before.history.len()),crate::localization::count(lang,preview.after.history.len()),tr(lang,"history entries","entradas del historial"),
+                    crate::localization::count(lang,preview.before.profiles.len()),crate::localization::count(lang,preview.after.profiles.len()),tr(lang,"profiles","perfiles"),
+                    crate::localization::count(lang,preview.before.category_overrides.len()),crate::localization::count(lang,preview.after.category_overrides.len()),tr(lang,"category overrides","categorías personalizadas"))} }
                 button {disabled:busy,onclick:move |_|{
                     if capture_local_state(data,settings,spin)!=preview.before{
-                        backup.preview.set(None);backup.message.set(tr(lang,"Workspace changed. Preview again.","El espacio cambió. Vuelve a previsualizar.").into());return;
+                        backup.preview.set(None);backup.message.set("Workspace changed. Preview again.".into());return;
                     }
                     match save_desktop_state(&preview.after){
-                        Ok(())=>{last_saved.set(preview.after.clone());restore_local_state(data,settings,spin,preview.after.clone());backup.undo.set(Some(preview.clone()));backup.preview.set(None);backup.message.set(tr(lang,"Backup applied.","Copia aplicada.").into());},
-                        Err(error)=>backup.message.set(error.to_string())
+                        Ok(())=>{last_saved.set(preview.after.clone());restore_local_state(data,settings,spin,preview.after.clone());backup.undo.set(Some(preview.clone()));backup.preview.set(None);backup.message.set("Backup applied.".into());},
+                        Err(error)=>backup.message.set(backup_io_status(&error,"Unable to apply backup. Current workspace preserved."))
                     }
                 },{tr(lang,"Apply preview","Aplicar vista previa")}}
             }
             if (backup.undo)().is_some() {
                 button {class:"ghost",disabled:busy,onclick:move |_|{
                     if let Some(previous)=(backup.undo)(){
-                        if capture_local_state(data,settings,spin)!=previous.after {backup.message.set(tr(lang,"Workspace changed after import; export current edits before restoring.","El espacio cambió después de la importación; exporta tus cambios antes de restaurar.").into());return;}
+                        if capture_local_state(data,settings,spin)!=previous.after {backup.message.set("Workspace changed after import. Export current edits before restoring.".into());return;}
                         let value=previous.before;
                         match save_desktop_state(&value){
-                            Ok(())=>{last_saved.set(value.clone());restore_local_state(data,settings,spin,value);backup.undo.set(None);backup.message.set(tr(lang,"Previous workspace restored.","Espacio anterior restaurado.").into());},
-                            Err(error)=>backup.message.set(error.to_string())
+                            Ok(())=>{last_saved.set(value.clone());restore_local_state(data,settings,spin,value);backup.undo.set(None);backup.message.set("Previous workspace restored.".into());},
+                            Err(error)=>backup.message.set(backup_io_status(&error,"Unable to restore the previous workspace."))
                         }
                     }
                 },{tr(lang,"Undo last import","Deshacer última importación")}}
             }
-            p {role:"status","{message}"}
+            p {role:"status","{backup_status(lang,&message)}"}
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_status_and_parser_diagnostics_are_localized_at_display_time() {
+        let invalid = parse_backup("{invalid").unwrap_err();
+        assert_eq!(backup_status(UiLang::En, &invalid), "Invalid backup JSON.");
+        assert_eq!(
+            backup_status(UiLang::Es, &invalid),
+            "JSON de copia inválido."
+        );
+        assert_eq!(
+            backup_status(UiLang::Es, "Backup applied."),
+            "Copia aplicada."
+        );
+        assert_eq!(
+            backup_status(UiLang::En, "Backup applied."),
+            "Backup applied."
+        );
+        assert_eq!(
+            backup_status(UiLang::Es, "invalid or cyclic identity link"),
+            "Vínculo de identidad inválido o circular."
+        );
+        let error = backup_io_status(
+            &std::io::Error::from_raw_os_error(5),
+            "Unable to save backup file.",
+        );
+        assert_eq!(
+            backup_status(UiLang::Es, &error),
+            "No se pudo guardar el archivo de copia. Código del sistema 5."
+        );
+        assert!(
+            !backup_status(UiLang::Es, "malformed field synthetic-canonical-secret")
+                .contains("synthetic-canonical-secret")
+        );
+    }
 
     #[test]
     fn shared_parity_fixture_preserves_ids_categories_profiles_and_local_machine_state() {

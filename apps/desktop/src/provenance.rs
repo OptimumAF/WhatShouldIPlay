@@ -135,7 +135,9 @@ impl SourceId {
             "itch.io" => Some(Self::Itchio),
             "Manual" => Some(Self::Manual),
             "Scanned" | "Escaneado" => Some(Self::Scan),
-            "Steam Import" | "Importacion Steam" => Some(Self::SteamImport),
+            "Steam Import" | "Importacion Steam" | "Importación de Steam" | "Importación Steam" => {
+                Some(Self::SteamImport)
+            }
             _ => None,
         }
     }

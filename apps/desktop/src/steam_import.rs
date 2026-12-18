@@ -506,7 +506,7 @@ pub(crate) fn render_import(
                     let additions=incoming.difference(&old).count();let matches=incoming.intersection(&old).count();let removals=old.difference(&incoming).count();
                     rsx!{
                         if stale {p {role:"alert",{localized_status(lang,"Steam library changed. Preview again before applying.")}}}
-                        p { {format!("{} {} · {} {} · {} {} · {} {}",additions,tr(lang,"new","nuevos"),matches,tr(lang,"matched","coincidentes"),removals,tr(lang,"removed on replacement","eliminados al reemplazar"),preview.duplicates,tr(lang,"duplicate rows","filas duplicadas"))} }
+                        p { {format!("{} · {} · {} · {}",crate::localization::count_label(lang,additions,"new","new","nuevo","nuevos"),crate::localization::count_label(lang,matches,"matched","matched","coincidente","coincidentes"),crate::localization::count_label(lang,removals,"removed on replacement","removed on replacement","eliminado al reemplazar","eliminados al reemplazar"),crate::localization::count_label(lang,preview.duplicates,"duplicate row","duplicate rows","fila duplicada","filas duplicadas"))} }
                         if preview.games.is_empty(){p {role:"alert",{tr(lang,"The import explicitly reports an empty library. Replacement will clear imported games.","Esta importación indica una biblioteca vacía. Reemplazar eliminará los juegos importados.")}}}
                         ul {class:"history-list",for game in preview.games.iter().take(12){li {"{game.name} · {game.app_id.unwrap_or_default()}"}}}
                         div {class:"button-row",

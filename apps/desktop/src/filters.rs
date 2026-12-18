@@ -745,7 +745,7 @@ pub(crate) fn render_filters(
             {render_category_group(lang,tr(lang,"Genre","Género"),&taxonomy().genres,current.selected_genres(),move |values|{let mut state=filters.write();state.genres=values;state.tag="any".into();})}
             {render_category_group(lang,tr(lang,"Play mode","Modo de juego"),&taxonomy().play_modes,current.selected_modes(),move |values|{let mut state=filters.write();state.play_modes=values;state.play_mode="any".into();})}
             label { input {r#type:"checkbox",checked:current.include_unknown_categories,onchange:move |event|filters.write().include_unknown_categories=event.checked()} {tr(lang,"Include unknown categories","Incluir categorías desconocidas")} }
-            p { class:"muted", {format!("{} {}",unknown_count,tr(lang,"have an unknown active category.","tienen una categoría activa desconocida."))} }
+            p { class:"muted", {crate::localization::count_label(lang,unknown_count,"game has an unknown active category.","games have an unknown active category.","juego tiene una categoría activa desconocida.","juegos tienen una categoría activa desconocida.")} }
             }
             div { class: "filter-grid",
                 label { span { {tr(lang,"Platform","Plataforma")} } select { value: "{current.platform}", onchange: move |event| filters.write().platform = event.value(), for (value, label) in platforms { option {value:"{value}", "{label}"} } } }
@@ -754,7 +754,7 @@ pub(crate) fn render_filters(
                 label {span {{tr(lang,"Source or user tag","Etiqueta de fuente o usuario")}} input{value:"{current.metadata_tag}",maxlength:"256",oninput:move |event|filters.write().metadata_tag=event.value()}}
                 label {span {{tr(lang,"Release from","Lanzado desde")}} input{r#type:"date",value:"{current.release_from}",oninput:move |event|filters.write().release_from=event.value()}}
                 label {span {{tr(lang,"Release through","Lanzado hasta")}} input{r#type:"date",value:"{current.release_to}",oninput:move |event|filters.write().release_to=event.value()}}
-                label {span {{tr(lang,"Maximum USD (70 is unrestricted default)","Máximo USD (70 es valor sin límite)")}}input{r#type:"range",min:"0",max:"120",step:"1",value:"{current.max_price_usd}",oninput:move |event|{if let Ok(value)=event.value().parse::<f64>(){filters.write().max_price_usd=value;}}}strong{{format!("USD {:.0}",current.max_price_usd)}}}
+                label {span {{tr(lang,"Maximum USD (70 is unrestricted default)","Máximo USD (70 es valor sin límite)")}}input{r#type:"range",min:"0",max:"120",step:"1",value:"{current.max_price_usd}",oninput:move |event|{if let Ok(value)=event.value().parse::<f64>(){filters.write().max_price_usd=value;}}}strong{{format!("USD {}",crate::localization::decimal(lang,current.max_price_usd,0))}}}
                 label { input { r#type:"checkbox", checked: current.free_only, onchange: move |event| filters.write().free_only = event.checked() } {tr(lang, "Free only", "Solo gratis")} }
                 label { input { r#type:"checkbox", checked: current.include_unknowns, onchange: move |event| filters.write().include_unknowns = event.checked() } {tr(lang,"Include unknown metadata","Incluir datos desconocidos")} }
             }
@@ -781,7 +781,7 @@ pub(crate) fn render_filters(
             }
             if let Some(mut draft)=session_draft {
                 if session_invalid { p {role:"alert",{tr(lang,"Check session minutes and number of players.","Comprueba los minutos y número de jugadores.")}} }
-                p {role:"status",{format!("{} {}",session_preview_count.unwrap_or(eligible_count),if session_dirty{tr(lang,"eligible games in preview","juegos elegibles en vista previa")}else{tr(lang,"eligible games","juegos elegibles")})}}
+                p {role:"status",{if session_dirty{crate::localization::count_label(lang,session_preview_count.unwrap_or(eligible_count),"eligible game in preview","eligible games in preview","juego elegible en vista previa","juegos elegibles en vista previa")}else{crate::localization::count_label(lang,eligible_count,"eligible game","eligible games","juego elegible","juegos elegibles")}}}
                 div{class:"button-row",
                     button{disabled:!session_dirty||session_invalid,onclick:move |_|{if let Some(next)=draft().and_then(|item|item.preview(&filters())){if !matches!(next.invalid_range(),Some(ExclusionReason::SessionMinutes|ExclusionReason::Players)){filters.set(next);draft.set(None);}}},{tr(lang,"Apply session choices","Aplicar opciones de sesión")}}
                     if session_dirty {button{class:"ghost",onclick:move |_|draft.set(None),{tr(lang,"Cancel session changes","Cancelar cambios de sesión")}}}
@@ -794,11 +794,11 @@ pub(crate) fn render_filters(
             if let Some(reasons)=reason_counts{
                 div{class:"button-row",
                     for (reason,count) in reasons.iter().map(|(reason,count)|(*reason,*count)){
-                        button{class:"ghost",onclick:move |_|reason.remove(&mut filters.write()),{format!("{} {} ({count})",tr(lang,"Remove","Quitar"),reason.label(lang))}}
+                        button{class:"ghost",onclick:move |_|reason.remove(&mut filters.write()),{format!("{} {} ({})",tr(lang,"Remove","Quitar"),reason.label(lang),crate::localization::count(lang,count))}}
                     }
                 }
             }
-            p { class: "muted", {format!("{} {}",excluded_count,tr(lang,"excluded by your filters; platform and availability require evidence.","excluidos por tus filtros; plataforma y disponibilidad requieren evidencia."))} }
+            p { class: "muted", {format!("{}. {}",crate::localization::count_label(lang,excluded_count,"game excluded by your filters","games excluded by your filters","juego excluido por tus filtros","juegos excluidos por tus filtros"),tr(lang,"Platform and availability require evidence.","La plataforma y la disponibilidad requieren evidencia."))} }
             button { class:"ghost", onclick: move |_| filters.set(LocalFilters::default()), {tr(lang,"Clear filters","Borrar filtros")} }
         }
     }

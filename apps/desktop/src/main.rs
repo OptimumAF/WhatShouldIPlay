@@ -368,9 +368,9 @@ fn tr(lang: UiLang, en: &'static str, es: &'static str) -> &'static str {
 
 fn on_off_label(lang: UiLang, enabled: bool) -> &'static str {
     if enabled {
-        tr(lang, "ON", "ACT")
+        tr(lang, "ON", "Activado")
     } else {
-        tr(lang, "OFF", "DES")
+        tr(lang, "OFF", "Desactivado")
     }
 }
 
@@ -781,7 +781,9 @@ fn App() -> Element {
             .spin_pool
             .len()
         });
+    let lang = (data.ui_lang)();
     let weight_labels = make_weight_labels(
+        lang,
         (settings.steamcharts_weight)(),
         (settings.steamdb_weight)(),
         (settings.twitch_weight)(),
@@ -792,6 +794,7 @@ fn App() -> Element {
     let behavior_signal_count = derived_wheel.behavior_signal_count;
     let suggested_weights = derived_wheel.suggested_weights.clone();
     let suggested_weight_labels = make_weight_labels(
+        lang,
         suggested_weights.steamcharts,
         suggested_weights.steamdb,
         suggested_weights.twitch,
@@ -799,11 +802,10 @@ fn App() -> Element {
         suggested_weights.manual,
         suggested_weights.scanned,
     );
-    let lang = (data.ui_lang)();
     let (profile_label, profile_duration_ms, profile_revolutions, profile_jitter_ratio) =
         match (settings.spin_speed_profile)().as_str() {
-            "cinematic" => (tr(lang, "Cinematic", "Cinematico"), 6200.0, 10.5, 0.28),
-            "rapid" => (tr(lang, "Rapid", "Rapido"), 3200.0, 6.4, 0.20),
+            "cinematic" => (tr(lang, "Cinematic", "Cinemático"), 6200.0, 10.5, 0.28),
+            "rapid" => (tr(lang, "Rapid", "Rápido"), 3200.0, 6.4, 0.20),
             _ => (tr(lang, "Balanced", "Equilibrado"), 4800.0, 8.0, 0.24),
         };
     let (spin_duration_ms, spin_revolutions, spin_jitter_ratio) =
@@ -983,10 +985,10 @@ fn App() -> Element {
                 if (layout.active_task)() == "tonight" {
                     div { class: "content-stack tonight-workspace",
                     details {class:"tonight-filters",
-                        summary { {format!("{} · {} {}",tr(lang,"Filters and session","Filtros y sesión"),filter_excluded,tr(lang,"excluded","excluidos"))} }
+                        summary { {format!("{} · {}",tr(lang,"Filters and session","Filtros y sesión"),localization::count_label(lang,filter_excluded,"excluded","excluded","excluido","excluidos"))} }
                         {filters::render_filters(lang, settings.filters,&collection_items, filter_excluded, filter_unknown,false,Some(session_draft),session_preview_count,derived_wheel.spin_pool.len(),Some(&staged.reasons))}
                     }
-                    if snoozed_count>0 { p {class:"muted",{format!("{} {}",snoozed_count,tr(lang,"games snoozed until their chosen time.","juegos pospuestos hasta la fecha elegida."))}} }
+                    if snoozed_count>0 { p {class:"muted",{localization::count_label(lang,snoozed_count,"game snoozed until its chosen time.","games snoozed until their chosen time.","juego pospuesto hasta la fecha elegida.","juegos pospuestos hasta la fecha elegida.")}} }
                     {render_wheel_panel(
                         lang,
                         derived_wheel.spin_pool.clone(),
@@ -1219,6 +1221,7 @@ fn apply_local_settings(
 }
 
 fn make_weight_labels(
+    lang: UiLang,
     steamcharts_weight: f64,
     steamdb_weight: f64,
     twitch_weight: f64,
@@ -1226,13 +1229,14 @@ fn make_weight_labels(
     manual_weight: f64,
     scanned_weight: f64,
 ) -> WeightLabels {
+    let label = |value| localization::decimal(lang, value, 1) + "×";
     WeightLabels {
-        steamcharts: format!("{steamcharts_weight:.1}x"),
-        steamdb: format!("{steamdb_weight:.1}x"),
-        twitch: format!("{twitch_weight:.1}x"),
-        steam_import: format!("{steam_import_weight:.1}x"),
-        manual: format!("{manual_weight:.1}x"),
-        scanned: format!("{scanned_weight:.1}x"),
+        steamcharts: label(steamcharts_weight),
+        steamdb: label(steamdb_weight),
+        twitch: label(twitch_weight),
+        steam_import: label(steam_import_weight),
+        manual: label(manual_weight),
+        scanned: label(scanned_weight),
     }
 }
 
@@ -1261,12 +1265,15 @@ fn make_ui_copy(
         } else {
             tr(lang, "Ready", "Listo")
         },
-        you_should_play_label: tr(lang, "You should play:", "Deberias jugar:"),
+        you_should_play_label: tr(lang, "You should play:", "Deberías jugar:"),
         spin_duration_label: localization::decimal(lang, spin_duration_ms / 1000.0, 1) + " s",
     }
 }
 
 fn format_odds(lang: UiLang, odds: f64) -> String {
+    if odds > 0.0 && odds < 0.0001 {
+        return format!("<{}%", localization::decimal(lang, 0.01, 2));
+    }
     localization::decimal(lang, odds * 100.0, if odds < 0.01 { 2 } else { 1 }) + "%"
 }
 
@@ -1276,7 +1283,7 @@ fn source_label_for_lang(lang: UiLang, label: &str) -> &'static str {
         "SteamDB" => tr(lang, "SteamDB", "SteamDB"),
         "TwitchMetrics" => tr(lang, "TwitchMetrics", "TwitchMetrics"),
         "itch.io" => "itch.io",
-        "Steam Import" => tr(lang, "Steam Import", "Importacion Steam"),
+        "Steam Import" => tr(lang, "Steam Import", "Importación de Steam"),
         "Manual" => tr(lang, "Manual", "Manual"),
         "Scanned" => tr(lang, "Scanned", "Escaneado"),
         _ => tr(lang, "Unknown source", "Fuente desconocida"),

@@ -103,16 +103,16 @@ pub(crate) fn render_shortlist(
                             let installation=match installed{Some(true)=>tr(lang,"Installed · confirmed","Instalado · confirmado"),Some(false)=>tr(lang,"Not installed","No instalado"),None if observed.scan_evidence.iter().any(|evidence|evidence.kind==crate::provenance::ScanEvidenceKind::Manifest)=>tr(lang,"Manifest and directory observed","Manifiesto y carpeta observados"),None=>tr(lang,"Installation unknown","Instalación desconocida")};
                             let choice_ids=current_ids.clone();let choice_weights=current_weights.clone();
                             let label=format!("{} {}",tr(lang,"Choose","Elegir"),game.display_name);
-                            let chance=odds.get(index).copied().unwrap_or(0.0)*100.0;
-                            let time=metadata.and_then(|value|value.session_minutes).map(|value|format!("{value} min ({})",tr(lang,"your estimate","tu estimación"))).unwrap_or_else(||tr(lang,"Session time unknown","Tiempo de sesión desconocido").into());
-                            let players=metadata.and_then(|value|value.players).map(|value|format!("{value} ({})",tr(lang,"your estimate","tu estimación"))).unwrap_or_else(||tr(lang,"Players unknown","Jugadores desconocidos").into());
+                            let chance=crate::format_odds(lang,odds.get(index).copied().unwrap_or(0.0));
+                            let time=metadata.and_then(|value|value.session_minutes).map(|value|format!("{} min ({})",crate::localization::count(lang,value as usize),tr(lang,"your estimate","tu estimación"))).unwrap_or_else(||tr(lang,"Session time unknown","Tiempo de sesión desconocido").into());
+                            let players=metadata.and_then(|value|value.players).map(|value|format!("{} ({})",crate::localization::count_label(lang,value as usize,"player","players","jugador","jugadores"),tr(lang,"your estimate","tu estimación"))).unwrap_or_else(||tr(lang,"Players unknown","Jugadores desconocidos").into());
                             rsx!{
                                 article {class:"shortlist-card",key:"{game.id}",
                                     h3 {"{game.display_name}"}
-                                    p {class:"muted","{game.sources.join(\" + \")}"}
+                                    p {class:"muted","{crate::localize_source_chain(lang,&game.sources.join(\" + \"))}"}
                                     p {class:"muted","{ownership} · {installation}"}
                                     p {class:"muted","{time} · {players}"}
-                                    p {class:"muted",{format!("{} · {} {:.1}%",tr(lang,"Meets your active eligibility constraints","Cumple tus restricciones activas"),tr(lang,"Wheel odds","Probabilidad en ruleta"),chance)}}
+                                    p {class:"muted",{format!("{} · {} {chance}",tr(lang,"Meets your active eligibility constraints","Cumple tus restricciones activas"),tr(lang,"Wheel odds","Probabilidad en ruleta"))}}
                                     button {"aria-label":"{label}",disabled:spinning(),onclick:move |_|{if spinning(){return;}if let Some(mut snapshot)=(state.snapshot)().filter(|entry|entry.ids==choice_ids&&entry.weights==choice_weights&&entry.choices.contains(&index)){snapshot.choices.clear();state.snapshot.set(Some(snapshot));action(index);}},{tr(lang,"Choose this game","Elegir este juego")}}
                                 }
                             }

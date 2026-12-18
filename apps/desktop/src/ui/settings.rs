@@ -143,7 +143,7 @@ pub(crate) fn render_settings_sidebar(
                                 weighted_mode.set(false);
                                 cooldown_spins.set(0);
                             },
-                            {tr(lang, "Quick Pick", "Eleccion rapida")}
+                            {tr(lang, "Quick Pick", "Elección rápida")}
                         }
                         button {
                             class: "ghost",
@@ -175,7 +175,7 @@ pub(crate) fn render_settings_sidebar(
                                 steam_import_weight.set(1.8);
                                 manual_weight.set(1.1);
                             },
-                            {tr(lang, "Owned Focus", "Enfasis en biblioteca propia")}
+                            {tr(lang, "Owned Focus", "Énfasis en biblioteca propia")}
                         }
                     }
                     div { class: "control-grid",
@@ -183,6 +183,8 @@ pub(crate) fn render_settings_sidebar(
                             span { "{tr(lang, \"Weighted wheel\", \"Ruleta ponderada\")}" }
                             button {
                                 class: "ghost",
+                                "aria-label":tr(lang,"Weighted wheel","Ruleta ponderada"),
+                                "aria-pressed":if weighted_mode(){"true"}else{"false"},
                                 onclick: move |_| weighted_mode.set(!weighted_mode()),
                                 "{weighted_mode_label}"
                             }
@@ -191,10 +193,12 @@ pub(crate) fn render_settings_sidebar(
                             span { "{tr(lang, \"Adaptive recommendations\", \"Recomendaciones adaptativas\")}" }
                             button {
                                 class: "ghost",
+                                "aria-label":tr(lang,"Adaptive recommendations","Recomendaciones adaptativas"),
+                                "aria-pressed":if adaptive_recommendations(){"true"}else{"false"},
                                 onclick: move |_| adaptive_recommendations.set(!adaptive_recommendations()),
                                 "{adaptive_recommendations_label}"
                             }
-                            strong { "{behavior_signal_count} {tr(lang, \"signals\", \"senales\")}" }
+                            strong { "{crate::localization::count_label(lang,behavior_signal_count,\"signal\",\"signals\",\"señal\",\"señales\")}" }
                         }
                         label { class: "control-row",
                             span { "{tr(lang, \"Cooldown spins\", \"Giros de enfriamiento\")}" }
@@ -216,16 +220,18 @@ pub(crate) fn render_settings_sidebar(
                             select {
                                 value: "{spin_speed_profile}",
                                 oninput: move |evt| spin_speed_profile.set(evt.value()),
-                                option { value: "cinematic", "{tr(lang, \"Cinematic\", \"Cinematico\")}" }
+                                option { value: "cinematic", "{tr(lang, \"Cinematic\", \"Cinemático\")}" }
                                 option { value: "balanced", "{tr(lang, \"Balanced\", \"Equilibrado\")}" }
-                                option { value: "rapid", "{tr(lang, \"Rapid\", \"Rapido\")}" }
+                                option { value: "rapid", "{tr(lang, \"Rapid\", \"Rápido\")}" }
                             }
                             strong { "{profile_label}" }
                         }
                         div { class: "control-row",
-                            span { "{tr(lang, \"Reduced spin animation\", \"Animacion de giro reducida\")}" }
+                            span { "{tr(lang, \"Reduced spin animation\", \"Animación de giro reducida\")}" }
                             button {
                                 class: "ghost",
+                                "aria-label":tr(lang,"Reduced spin animation","Animación de giro reducida"),
+                                "aria-pressed":if reduced_spin_animation(){"true"}else{"false"},
                                 onclick: move |_| reduced_spin_animation.set(!reduced_spin_animation()),
                                 "{reduced_spin_animation_label}"
                             }
@@ -293,10 +299,10 @@ pub(crate) fn render_settings_sidebar(
                                     }
                                 }
                             }
-                            strong { "{itchio_weight():.1}x" }
+                            strong { "{crate::localization::decimal(lang,itchio_weight(),1)}×" }
                         }
                         label { class: "control-row",
-                            span { "{tr(lang, \"Steam import weight\", \"Peso importacion Steam\")}" }
+                            span { "{tr(lang, \"Steam import weight\", \"Peso de la importación Steam\")}" }
                             input {
                                 r#type: "range",
                                 min: "0.1",
@@ -434,33 +440,38 @@ pub(crate) fn render_settings_sidebar(
                         }
                         button {
                             class: "ghost",
+                            "aria-pressed":if include_steamcharts(){"true"}else{"false"},
                             onclick: move |_| include_steamcharts.set(!include_steamcharts()),
                             {format!("{}: {}", tr(lang, "SteamCharts", "SteamCharts"), on_off_label(lang, include_steamcharts()))}
                         }
                         button {
                             class: "ghost",
+                            "aria-pressed":if include_steamdb(){"true"}else{"false"},
                             onclick: move |_| include_steamdb.set(!include_steamdb()),
                             {format!("{}: {}", tr(lang, "SteamDB", "SteamDB"), on_off_label(lang, include_steamdb()))}
                         }
                         button {
                             class: "ghost",
+                            "aria-pressed":if include_twitch(){"true"}else{"false"},
                             onclick: move |_| include_twitch.set(!include_twitch()),
                             {format!("{}: {}", tr(lang, "TwitchMetrics", "TwitchMetrics"), on_off_label(lang, include_twitch()))}
                         }
                         button {
                             class: "ghost",
+                            "aria-pressed":if include_itchio(){"true"}else{"false"},
                             onclick: move |_| include_itchio.set(!include_itchio()),
                             {format!("itch.io: {}", on_off_label(lang, include_itchio()))}
                         }
                         button {
                             class: "ghost",
+                            "aria-pressed":if include_steam_import(){"true"}else{"false"},
                             onclick: move |_| include_steam_import.set(!include_steam_import()),
-                            {format!("{}: {}", tr(lang, "Steam Import", "Importacion Steam"), on_off_label(lang, include_steam_import()))}
+                            {format!("{}: {}", tr(lang, "Steam Import", "Importación de Steam"), on_off_label(lang, include_steam_import()))}
                         }
                     }
                     {crate::source_health::render_health(lang,&source_health())}
                     if !steamdb_note().is_empty() {
-                        p { class: "muted", "{steamdb_note}" }
+                        p { class: "muted", "{crate::localization::provider_note(lang,&steamdb_note())}" }
                     }
                 }
 

@@ -90,9 +90,13 @@ fn winner(data: &Payload) -> Option<&PublicGame> {
     }
 }
 
-fn display(game: &PublicGame) -> String {
+fn display(lang: UiLang, game: &PublicGame) -> String {
     match game.app_id {
-        Some(id) => format!("{} (Steam App ID {id})", game.name),
+        Some(id) => format!(
+            "{} ({} {id})",
+            game.name,
+            tr(lang, "Steam App ID", "ID de aplicación de Steam")
+        ),
         None => game.name.clone(),
     }
 }
@@ -106,7 +110,7 @@ fn preview(lang: UiLang, data: &Payload) -> Option<String> {
     Some(format!(
         "{}: {}\n#share={code}",
         tr(lang, "Game chosen", "Juego elegido"),
-        display(game)
+        display(lang, game)
     ))
 }
 
@@ -134,7 +138,7 @@ pub(crate) fn PublicExchange(lang: UiLang, receipt: Option<SpinHistoryItem>) -> 
             }
             button {class:"ghost",disabled:confirm().as_ref()!=Some(&text),onclick:move |_|{
                  if confirm().as_ref()!=Some(&text){return;}
-                 if let Some(path)=rfd::FileDialog::new().add_filter("Text",&["txt"]).set_file_name("whatshouldiplay-result.txt").save_file(){
+                 if let Some(path)=rfd::FileDialog::new().add_filter(tr(lang,"Text","Texto"),&["txt"]).set_file_name("whatshouldiplay-result.txt").save_file(){
                     saved.set(Some(write_atomically(&path,text.as_bytes()).is_ok()));
                  }
             },{tr(lang,"Save shared text","Guardar texto para compartir")}}
@@ -151,11 +155,11 @@ pub(crate) fn PublicExchange(lang: UiLang, receipt: Option<SpinHistoryItem>) -> 
           if !input().trim().is_empty(){
             if let Some(data)=received{
               if let Some(game)=winner(&data){
-                p{role:"status",strong{{tr(lang,"Shared pick","Elección compartida")}} " · {display(game)}"}
+                p{role:"status",strong{{tr(lang,"Shared pick","Elección compartida")}} " · {display(lang,game)}"}
               }
               if let Payload::Challenge{games,seed,algorithm,..}=data{
-                p{{format!("{} {seed} · {algorithm}",tr(lang,"Pinned pool · seed","Lista fija · semilla"))}}
-                ol{for game in games{li{"{display(&game)}"}}}
+                p{{format!("{} {seed} · {} {algorithm}",tr(lang,"Pinned pool · seed","Lista fija · semilla"),tr(lang,"Draw algorithm","Algoritmo de elección"))}}
+                ol{for game in games{li{"{display(lang,&game)}"}}}
               }
             }else{
               p{role:"alert",{tr(lang,"Invalid or unsupported share. Check the entire code.","Contenido no válido o incompatible. Revisa el código completo.")}}

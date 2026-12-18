@@ -1,0 +1,127 @@
+param(
+    [Parameter(Mandatory)][string]$Exe,
+    [string]$Revision=(git rev-parse HEAD),
+    [ValidateSet('all','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations')][string]$Only='all',
+    [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
+    [ValidateRange(1024,65535)][int]$Port=9431
+)
+$ErrorActionPreference='Stop'
+$env:TEMP='D:\Dev\_Temp'; $env:TMP=$env:TEMP
+$repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$Exe=(Resolve-Path -LiteralPath $Exe).Path
+if(!$repo.StartsWith('D:\',[StringComparison]::OrdinalIgnoreCase) -or !$Exe.StartsWith('D:\',[StringComparison]::OrdinalIgnoreCase)){
+    throw 'The Windows synthetic harness must run from a physical D: worktree and executable.'
+}
+if(!(Test-Path -LiteralPath (Join-Path $repo 'node_modules\playwright'))){throw 'Run npm ci in this worktree first.'}
+function Test-LocalPort {
+    $listener=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,$Port)
+    try {$listener.Server.ExclusiveAddressUse=$true;$listener.Start();return $false}
+    catch [System.Net.Sockets.SocketException] {
+        if($_.Exception.SocketErrorCode -eq [System.Net.Sockets.SocketError]::AddressAlreadyInUse){return $true}
+        throw
+    } finally {$listener.Stop()}
+}
+if(Test-LocalPort){throw "Local test port $Port is in use."}
+$root=Join-Path $repo ('test-results\native-quality\run-'+[Guid]::NewGuid().ToString('N').Substring(0,8))
+New-Item -ItemType Directory -Path $root -Force | Out-Null
+$env:HTTP_PROXY='http://127.0.0.1:9';$env:HTTPS_PROXY=$env:HTTP_PROXY;$env:ALL_PROXY=$env:HTTP_PROXY;$env:NO_PROXY='127.0.0.1,localhost,.localhost'
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$Port --remote-debugging-address=127.0.0.1 --disable-background-networking --proxy-server=http://127.0.0.1:9"
+$env:WSIP_NATIVE_QUALITY_CDP="http://127.0.0.1:$Port"
+$env:WSIP_NATIVE_QUALITY_ROOT=$root
+$env:WSIP_NATIVE_QUALITY_BULK_INPUT=$BulkInputMethod
+$report=@{revision=$Revision;exe=$Exe;exeSha256=(Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash;host=[System.Environment]::OSVersion.VersionString;logicalProcessors=[System.Environment]::ProcessorCount;node=(node --version);port=$Port;network='failed loopback proxy; no external provider requests intended';phases=@()}
+$reportPath=Join-Path $root 'report.json'
+function Write-Report {$report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding utf8NoBOM}
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class WsipNativeQualityWindow {
+    [DllImport("user32.dll", SetLastError=true)]
+    public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+}
+'@
+function New-Workspace([string]$Case,[int]$Count){
+    $dir=Join-Path $root "$Case-state"
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $settings=@{ui_lang='en';theme='dark';include_steamcharts=$false;include_steamdb=$false;include_twitch=$false;include_itchio=$false;include_steam_import=$false;include_manual=$true;include_scanned=$false;weighted_mode=$false;adaptive_recommendations=$false;cooldown_spins=0;reduced_spin_animation=$true}
+    $records=@();$attributes=@{};$profiles=@();$collections=@()
+    if($Count -eq 4){
+        $records=@(
+            @{id='manual:quality-short';name='Synthetic Quick Adventure'},
+            @{id='manual:quality-long';name='Synthetic Long Expedition Across the Impossible Mountains and Beyond the Very Long Fictional Horizon'},
+            @{id='manual:quality-unknown';name='Synthetic Unknown Runtime'},
+            @{id='manual:quality-group';name='Synthetic Four Player Quest'})
+        $attributes=@{
+            'manual:quality-short'=@{genres=@('adventure');playModes=@('single-player');sessionMinutes=15;players=1}
+            'manual:quality-long'=@{genres=@('rpg');playModes=@('single-player');sessionMinutes=90;players=1}
+            'manual:quality-group'=@{genres=@('strategy');playModes=@('online-coop');sessionMinutes=30;players=4}
+        }
+        $collections=@(@{id='quality-shelf';name='Synthetic Shelf';gameIds=@('manual:quality-short','manual:quality-group')})
+        $profiles=@(@{id='quality-profile';name='Synthetic Evening';updated_at='2026-12-18T00:00:00Z';settings=$settings})
+    } elseif($Count -gt 0) {
+        $records=@(for($i=1;$i -le $Count;$i++){ @{id=('manual:quality-'+$i);name=('Synthetic Title {0:D5}' -f $i)} })
+    }
+    $state=@{version=4;state=@{
+        manual_records=$records;history=@();played_ids=@();completed_ids=@();settings=$settings;profiles=$profiles
+        category_overrides=$attributes;collections=$collections
+    }}
+    if($profiles.Count -gt 0){$state.state.active_profile_id='quality-profile'}
+    $state | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $dir 'desktop-state.v4.json') -Encoding utf8NoBOM
+    return $dir
+}
+function Invoke-Case([string]$Case,[string]$State,[int]$Width,[int]$Height){
+    $env:WSIP_DATA_DIR=$State
+    $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $root "$Case-webview"
+    New-Item -ItemType Directory -Path $env:WEBVIEW2_USER_DATA_FOLDER -Force | Out-Null
+    $env:WSIP_NATIVE_QUALITY_CASE=$Case
+    $phase=@{case=$Case;state=$State;requestedOuterWidth=$Width;requestedOuterHeight=$Height}
+    $p=$null
+    try{
+        for($i=0;$i -lt 20 -and (Test-LocalPort);$i++){
+            Start-Sleep -Milliseconds 250
+        }
+        if(Test-LocalPort){throw "Previous test endpoint still occupied."}
+        $p=Start-Process -FilePath $Exe -WorkingDirectory $root -WindowStyle Hidden -PassThru
+        $phase.pid=$p.Id
+        $ready=$false
+        for($i=0;$i -lt 40;$i++){
+            try{$ready=([bool](Invoke-RestMethod -Uri "$($env:WSIP_NATIVE_QUALITY_CDP)/json/version" -NoProxy -TimeoutSec 1));if($ready){break}}catch{Start-Sleep -Milliseconds 500}
+            if($p.HasExited){throw "Native app exited before isolated WebView was available."}
+        }
+        if(!$ready){throw 'Native WebView endpoint unavailable.'}
+        $p.Refresh()
+        if(!$p.MainWindowHandle){throw 'Native app window handle unavailable.'}
+        # Move only this synthetic window; SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE.
+        $phase.resizeAccepted=[WsipNativeQualityWindow]::SetWindowPos($p.MainWindowHandle,[IntPtr]::Zero,0,0,$Width,$Height,0x16)
+        Start-Sleep -Milliseconds 350
+        node (Join-Path $repo 'tests\native-quality\journey.mjs')
+        $phase.exitCode=$LASTEXITCODE
+    }catch{
+        $phase.error=$_.Exception.Message;$phase.exitCode=1
+    }finally{
+        if($p -and !$p.HasExited){$null=$p.CloseMainWindow();if(!$p.WaitForExit(8000)){Stop-Process -Id $p.Id;$null=$p.WaitForExit(5000)}}
+        $phase.closed=(!$p -or $p.HasExited)
+        $report.phases+=@($phase);Write-Report
+    }
+}
+Write-Report
+Write-Output "Native quality evidence: $root"
+if($Only -in 'all','journey','restart'){
+    $journey=New-Workspace 'journey' 4
+    Invoke-Case 'journey' $journey 412 760
+    if($Only -in 'all','restart'){Invoke-Case 'restart' $journey 1224 880}
+}
+if($Only -in 'all','wide'){Invoke-Case 'wide' (New-Workspace 'wide' 4) 1224 880}
+if($Only -in 'all','empty'){Invoke-Case 'empty' (New-Workspace 'empty' 0) 412 760}
+foreach($size in 100,1000,5000){
+    $case="large-$size"
+    if($Only -in 'all',$case){Invoke-Case $case (New-Workspace $case $size) 1224 880}
+}
+if($Only -eq 'bulk-import'){Invoke-Case 'bulk-import' (New-Workspace 'bulk-import' 0) 1224 880}
+if($Only -eq 'catalog-mutations'){
+    $catalog=New-Workspace 'catalog-mutations' 4
+    Invoke-Case 'catalog-mutations' $catalog 412 760
+    Invoke-Case 'catalog-restart' $catalog 1224 880
+}
+Write-Output "Native quality evidence saved: $root"
+if($report.phases.Where({$_.exitCode -ne 0}).Count -gt 0){exit 1}

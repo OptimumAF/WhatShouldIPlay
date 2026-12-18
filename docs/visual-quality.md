@@ -73,3 +73,17 @@ The first 201 references under `tests/quality/baselines/chromium` come from [7b6
 Review covered the two languages, three themes and both widths. The small screen places the pick button below the dial, keeps the two category controls within the viewport and shows result actions without a cover blocking the title. The wider layout aligns the text and pool with the recessed dial. The overlay, foreground close control, raised secondary actions and paper boundaries stay distinct. The high-contrast design uses visible outlines. Long names wrap in the compact catalog. The missing provider cover retains a monogram. Settings opens with content, and the Spanish filter labels wrap above the aligned inputs. Reviewed empty, failed and loading conditions separately. The controlled clock and seeded selection keep results repeatable. All game names in these captures are test inputs.
 
 Hosted Chromium 145.0.7632.6, Node 22.23.3, AMD EPYC 7763, four reported logical processors, 16.76 GB, 1440×900. At 100, 1,000 and 5,000 records the filter medians were 29, 30 and 38 ms. Wheel navigation took 24, 23 and 31 ms. Add to persisted took 146, 193 and 358 ms. The slowest task was 251 ms during the 5,000-title run. Bulk Add, persisting complete records and drawing from the entire pool still cost more than filtering 40 rendered rows. These are reference measurements. They do not predict performance on other machines.
+
+## Windows WebView2 reference · December 18, 2026
+
+Run the [native harness](../tests/native-quality/README.md) against an isolated executable. On Windows 10.0.26300, Core Ultra 7 270K Plus, 24 logical processors and WebView2 159.0.4402.55, coordinator run a4e3222b passed all seven phases. The large catalogs used a 1208×821 content area. Search included a two-frame paint wait.
+
+| Records | Library open (ms) | Median filter (ms) | Tonight open (ms) | Result (ms) |
+|---:|---:|---:|---:|---:|
+| 100 | 97.8 | 27.4 | 48.7 | 310.9 |
+| 1,000 | 118.4 | 38.0 | 55.9 | 80.3 |
+| 5,000 | 249.4 | 40.7 | 86.8 | 177.7 |
+
+At 5,000, a 143 ms task occurred on entering Library and two tasks of 61 and 86 ms occurred during the instant draw. Filtering stayed under the reference budget with 40 rendered rows. Before paging, filtering the same large set took about 3,091 ms. The earlier 0.648 shift after four seconds was traced to focused result reveal scrolling the dial and preview away. No startup image or font change was involved.
+
+WebView text insertion via CDP in e1614ad4 took 134 seconds for 5,000 lines. A single input event took 74 ms in 71a9e5b7. The long-list paste handler updates the selection in one operation. In 5a7bded9 a synthetic clipboard event took 83 ms to populate the field and 363 ms elapsed from Add to persistence of all 5,000 titles. A draw then reported 0.02% odds. Neither method reads or writes the Windows clipboard. System clipboard latency is unmeasured.

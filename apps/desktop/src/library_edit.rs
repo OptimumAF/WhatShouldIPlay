@@ -896,7 +896,9 @@ pub(crate) fn render_manual_input(
     rsx! {
         div{class:"native-manual-input",
             label{span{{tr(lang,"Add manual games","Añadir juegos manuales")}}
-                textarea{rows:"3","aria-label":tr(lang,"Manual games","Juegos manuales"),value:"{current}",placeholder:tr(lang,"One title per line or comma separated","Un título por línea o separado por comas"),oninput:move |event|{data.manual_text.set(event.value());controls.preview.set(None);}}
+                textarea{rows:"3",id:"native-manual-games",
+                    onmounted:move |_|{document::eval(include_str!("bulk_paste.js"));},
+                    "aria-label":tr(lang,"Manual games","Juegos manuales"),value:"{current}",placeholder:tr(lang,"One title per line or comma separated","Un título por línea o separado por comas"),oninput:move |event|{data.manual_text.set(event.value());controls.preview.set(None);}}
             }
             div{class:"button-row",
                 button{disabled:current.trim().is_empty(),onclick:move |_|{

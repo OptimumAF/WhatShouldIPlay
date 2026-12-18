@@ -143,3 +143,4 @@ jobs:
           fresh-profile.spec.ts spin-lifecycle.spec.ts wheel-landing.spec.ts
           manual-identity.spec.ts storage-migration.spec.ts
           catalog.spec.ts journal.spec.ts localization.spec.ts starter.spec.ts
+          ${{ matrix.browser == 'webkit' && 'service-worker-cache.spec.ts' || '' }}

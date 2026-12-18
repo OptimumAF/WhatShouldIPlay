@@ -85,6 +85,11 @@ for (const width of [320, 360, 390, 768, 1024, 1440]) {
     await draw.click();
     await expect(page.locator("#winner-title")).toBeVisible();
     await inspect(page, "result", false);
+    // Diagonal rotations have the widest rectangular transform bounds.
+    const wheel = page.locator(".wheel");
+    await wheel.evaluate(el => (el as HTMLElement).style.setProperty("--rotation", "45deg"));
+    await inspect(page, "diagonal wheel", false);
+    await wheel.evaluate(el => (el as HTMLElement).style.removeProperty("--rotation"));
     await page.keyboard.press("Escape");
     for (const size of [100, 200]) {
       await page.evaluate(percent => document.documentElement.style.fontSize = percent + "%", size);
@@ -96,3 +101,25 @@ for (const width of [320, 360, 390, 768, 1024, 1440]) {
     }
   });
 }
+
+test("help stays readable with an on-screen keyboard and Escape keeps the sheet open", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("button", {name:"Skip", exact:true}).click();
+  await page.evaluate(() => document.documentElement.style.fontSize = "200%");
+  await page.getByRole("tab", { name:"Library" }).click();
+  expect((await page.locator("#manual-input").boundingBox())!.width).toBeGreaterThan(140);
+  await page.getByRole("tab", { name:"Settings", exact:true }).click();
+  await page.setViewportSize({width:390,height:410});
+  const help = page.getByRole("button", { name:"More information" }).first();
+  await help.press("Enter");
+  const tip = page.locator(".help-tip-bubble").first();
+  await expect(tip).toBeVisible();
+  await tip.scrollIntoViewIfNeeded();
+  const bounds = await tip.boundingBox();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await expect(help).toBeFocused();
+  await expect(help).toBeInViewport();
+});

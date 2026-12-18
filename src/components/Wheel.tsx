@@ -33,6 +33,7 @@ export function Wheel({ games, rotation, spinning, spinDurationMs = 4800, onSpin
 
   return <div className="wheel-shell">
     <div className="wheel-pointer" aria-hidden="true" />
+    <div className="wheel-rim">
     <div className="wheel" role="img" aria-label={size ? t("wheelAriaLoaded", { count: size }) : t("wheelAriaEmpty")}
       style={{
         "--rotation": `${turn}deg`,
@@ -50,6 +51,7 @@ export function Wheel({ games, rotation, spinning, spinDurationMs = 4800, onSpin
           <span>{labels ? games[index] : index + 1}</span>
         </div>;
       })}
+    </div>
     </div>
     <div className="wheel-center" aria-hidden="true">
       {size ? es ? <>UN BUEN<br/>JUEGO</> : <>ONE GOOD<br/>GAME</> : t("wheelEmpty")}

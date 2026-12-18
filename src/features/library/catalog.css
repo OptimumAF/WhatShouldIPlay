@@ -141,3 +141,10 @@
   .catalog-row .catalog-game-info, .catalog-row .catalog-evidence { grid-column: 1 / -1; grid-row: auto; }
   .catalog-row .catalog-actions { grid-column: 3; }
 }
+
+@media (max-width: 720px) {
+  .library-quick-add { display: flex; flex-wrap: wrap; }
+  .library-quick-copy { flex-basis: 100%; }
+  .library-quick-add #manual-input { flex: 1 1 8rem; }
+  .library-quick-add > button { flex: 1 0 auto; }
+}

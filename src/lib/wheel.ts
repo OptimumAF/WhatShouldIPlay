@@ -1,18 +1,5 @@
 import { calculateEffectiveWeights, drawWeightedIndex } from "./selectionWeights";
 
-export const COLOR_PALETTE = [
-  "#f25f5c",
-  "#247ba0",
-  "#70c1b3",
-  "#ffe066",
-  "#ff9f1c",
-  "#2ec4b6",
-  "#e76f51",
-  "#118ab2",
-  "#8ac926",
-  "#ef476f",
-];
-
 export const normalizeGames = (games: string[]) => {
   const seen = new Set<string>();
   const normalized: string[] = [];

@@ -582,7 +582,7 @@ pub(crate) fn derive_selection_data_with_learning(
     let cooldown_exhausted = !status_pool.is_empty() && spin_pool.is_empty();
     let segment_angle = 360.0 / spin_pool.len().max(1) as f64;
     let wheel_background = if spin_pool.is_empty() {
-        "#f4f0e6".to_string()
+        "var(--paper)".to_string()
     } else {
         wheel_gradient(spin_pool.len())
     };

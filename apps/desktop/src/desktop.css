@@ -3,7 +3,11 @@ body { margin: 0; min-width: 0; font-family: var(--body); background: var(--canv
 .layout { min-height: 100vh; width: 100%; max-width: 100%; padding: 24px max(16px, calc((100vw - 1240px)/2)); background: var(--canvas); color: var(--ink); font-family: var(--body); line-height: 1.5; display: grid; gap: var(--space-4); align-content: start; }
 .layout > *, .workspace > *, .sidebar > *, .content-stack > * { min-width: 0; }
 .room-header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) 0; border-bottom: 1px solid var(--border); }
-.room-brand { display: flex; flex-direction: column; }
+.room-brand { display: flex; flex-direction: column; min-width: 0; }
+.layout { overflow-wrap: anywhere; }
+.layout :is(fieldset, label, button, details, summary) { min-width: 0; max-width: 100%; }
+.layout button { white-space: normal; overflow-wrap: anywhere; }
+.layout legend { max-width: 100%; }
 .room-brand strong { font-family: var(--display); font-size: 1.5rem; color: var(--brand); line-height: 1.1; }
 .room-brand span { color: var(--muted); font-size: .9rem; }
 .room-header nav, .room-preferences { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
@@ -95,9 +99,9 @@ textarea { resize: vertical; margin-top: var(--space-2); }
 .filter-grid label span { width:100%; }
 .category-picker {margin:var(--space-2) 0;border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-2);}
 .category-picker summary {cursor:pointer;color:var(--brand);font-weight:600;}
-.category-picker fieldset {border:0;margin:var(--space-2) 0;padding:0;}
+.category-picker fieldset {min-inline-size:0;border:0;margin:var(--space-2) 0;padding:0;}
 .category-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:var(--space-2);}
-.category-options label {display:flex;align-items:center;gap:var(--space-2);}
+.category-options label {min-width:0;display:flex;align-items:center;gap:var(--space-2);}
 .category-chips {display:flex;flex-wrap:wrap;gap:var(--space-1);}
 .category-chips button {padding:3px 8px;min-height:44px;}
 .category-editor {grid-column:1/-1;border-top:1px solid var(--rule);padding:var(--space-2) 0;}

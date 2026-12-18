@@ -12,7 +12,7 @@ const endpoint = process.env.WSIP_NATIVE_QUALITY_CDP;
 const stateDir = process.env.WSIP_DATA_DIR;
 if (!root?.startsWith("D:\\") || !stateDir?.startsWith(root + "\\") ||
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint ?? "") ||
-    !["journey", "restart", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart"].includes(phase)) {
+    !["journey", "restart", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "reflow"].includes(phase)) {
   throw Error("Run the synthetic Windows native quality PowerShell harness.");
 }
 const report = { phase, hardware: { cpu: cpus()[0]?.model, logicalProcessors: cpus().length, memoryBytes: totalmem(), platform: platform(), release: release() },
@@ -126,7 +126,31 @@ try {
     }).observe({type:"layout-shift",buffered:true});
   });
   report.webView = { version: browser.version(), url: page.url(), title: await page.title(), viewport: await pageState("initial") };
-  if (phase === "journey") {
+  if (phase === "reflow") {
+    await pool(4);
+    await mark("deliberate text resize");
+    // The WebView embeds fonts, so explicitly substitute the system fallback.
+    await page.addStyleTag({content: `
+      html { font-size:200% !important; }
+      .layout { --display:Georgia,serif; --body:Arial,sans-serif; }
+    `});
+    await page.locator(".room-preferences select").first().selectOption("es");
+    for (const label of ["Esta noche", "Biblioteca", "Diario", "Ajustes"]) {
+      await nav(label).click();
+      await expect(nav(label)).toHaveAttribute("aria-current","page");
+      await shot("reflow-"+label);
+      const clipped = await page.evaluate(() => [...document.querySelector(".layout").querySelectorAll("button,summary,label,h1,h2,h3,.room-brand strong,input,select,textarea")].flatMap(element => {
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height || !element.checkVisibility({contentVisibilityAuto:true,visibilityProperty:true})) return [];
+        const width = document.documentElement.clientWidth;
+        if (rect.left >= -1 && rect.right <= width + 1 &&
+            (element.matches("textarea,input,select") || (element.scrollWidth <= element.clientWidth+2 && element.scrollHeight <= element.clientHeight+2))) return [];
+        return [[element.tagName, element.className, element.textContent.trim().slice(0,40), Math.round(rect.right), element.scrollWidth, element.clientWidth]];
+      }));
+      if (clipped.length) observe(label+" control overflow",clipped,"fully visible at double text size");
+    }
+    check("Spanish task navigation with double text and fallback fonts");
+  } else if (phase === "journey") {
     await mark("session time context");
     await pool(4);
     const controls = filterSection();

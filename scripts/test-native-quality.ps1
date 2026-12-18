@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Exe,
     [string]$Revision=(git rev-parse HEAD),
-    [ValidateSet('all','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations')][string]$Only='all',
+    [ValidateSet('all','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow')][string]$Only='all',
     [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
     [ValidateRange(1024,65535)][int]$Port=9431
 )
@@ -117,6 +117,7 @@ foreach($size in 100,1000,5000){
     $case="large-$size"
     if($Only -in 'all',$case){Invoke-Case $case (New-Workspace $case $size) 1224 880}
 }
+if($Only -eq 'reflow'){Invoke-Case 'reflow' (New-Workspace 'reflow' 4) 412 760}
 if($Only -eq 'bulk-import'){Invoke-Case 'bulk-import' (New-Workspace 'bulk-import' 0) 1224 880}
 if($Only -eq 'catalog-mutations'){
     $catalog=New-Workspace 'catalog-mutations' 4

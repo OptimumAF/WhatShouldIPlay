@@ -245,7 +245,7 @@ pub(crate) fn render_task_header(
     rsx! {
         header { class: "room-header",
             div { class: "room-brand",
-                strong { "WhatShouldIPlay" }
+                strong { "WhatShould" wbr {} "IPlay" }
                 span { {tr(lang, "The Game Room", "Sala de juegos")} }
             }
             nav { "aria-label": tr(lang, "Workspace", "Espacio de trabajo"),

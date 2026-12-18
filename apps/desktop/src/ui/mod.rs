@@ -294,6 +294,7 @@ pub(crate) fn render_library_catalog(
     lang: UiLang,
     games: &[WeightedPoolGame],
     mut query: Signal<String>,
+    mut page: Signal<usize>,
     played: Signal<Vec<String>>,
     completed: Signal<Vec<String>>,
     mut overrides: Signal<std::collections::BTreeMap<String, crate::categories::CategoryOverrides>>,
@@ -310,19 +311,22 @@ pub(crate) fn render_library_catalog(
                     .any(|source| source.to_lowercase().contains(&search))
         })
         .collect();
+    const PAGE_SIZE: usize = 100;
+    let page_count = matching.len().div_ceil(PAGE_SIZE).max(1);
+    let current_page = page().min(page_count - 1);
     rsx! {
         section { class: "panel catalog",
             h1 { {tr(lang, "Your library", "Tu biblioteca")} }
             label { class: "catalog-search",
                 span { {tr(lang, "Search games or sources", "Buscar juegos o fuentes")} }
-                input { r#type: "search", value: "{query}", oninput: move |event| query.set(event.value()) }
+                input { r#type: "search", value: "{query}", oninput: move |event| {query.set(event.value());page.set(0);} }
             }
             p { class: "muted", {format!("{} / {}", matching.len(), games.len())} }
             if matching.is_empty() {
                 p { class: "muted", {tr(lang, "No games match. Add titles or import a source below.", "No hay coincidencias. Añade títulos o importa una fuente.")} }
             }
             ul { class: "catalog-list",
-                for game in matching {
+                for game in matching.iter().skip(current_page*PAGE_SIZE).take(PAGE_SIZE) {
                     li { key: "{game.id}", class: "catalog-row",
                         div {
                             strong { "{game.display_name}" }
@@ -356,6 +360,13 @@ pub(crate) fn render_library_catalog(
                             }
                         }
                     }
+                }
+            }
+            if page_count>1 {
+                div {class:"button-row",
+                    button {class:"ghost",disabled:current_page==0,onclick:move |_|page.set(current_page-1),{tr(lang,"Previous page","Página anterior")}}
+                    span { {format!("{} / {}",current_page+1,page_count)} }
+                    button {class:"ghost",disabled:current_page+1>=page_count,onclick:move |_|page.set(current_page+1),{tr(lang,"Next page","Página siguiente")}}
                 }
             }
         }

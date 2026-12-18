@@ -309,6 +309,7 @@ struct DesktopSpinState {
 struct DesktopLayoutState {
     active_task: Signal<String>,
     library_query: Signal<String>,
+    library_page: Signal<usize>,
     library_filters: Signal<filters::LocalFilters>,
     editing_categories: Signal<Option<String>>,
     active_settings_section: Signal<String>,
@@ -481,6 +482,7 @@ fn App() -> Element {
     let layout = DesktopLayoutState {
         active_task: use_signal(|| "tonight".into()),
         library_query: use_signal(String::new),
+        library_page: use_signal(|| 0),
         library_filters: use_signal(filters::LocalFilters::default),
         editing_categories: use_signal(|| None),
         active_settings_section: use_signal(|| "sources".to_string()),
@@ -569,13 +571,17 @@ fn App() -> Element {
     } else {
         Vec::new()
     };
+    let catalog_by_id: std::collections::HashMap<_, _> = catalog
+        .iter()
+        .map(|entry| (entry.id.as_str(), entry))
+        .collect();
     let overrides = (data.category_overrides)();
     let filter_pool: Vec<_> = full_pool
         .iter()
         .filter(|game| {
             current_filters.matches(
                 game,
-                catalog.iter().find(|entry| entry.id == game.id),
+                catalog_by_id.get(game.id.as_str()).copied(),
                 overrides.get(&game.id),
             )
         })
@@ -585,10 +591,7 @@ fn App() -> Element {
     let filter_unknown = full_pool
         .iter()
         .filter(|game| {
-            let observed = catalog
-                .iter()
-                .find(|entry| entry.id == game.id)
-                .unwrap_or(game);
+            let observed = catalog_by_id.get(game.id.as_str()).copied().unwrap_or(game);
             categories::Categories::for_game(observed, overrides.get(&game.id)).unknown_for(
                 &current_filters.selected_genres(),
                 &current_filters.selected_modes(),
@@ -598,11 +601,13 @@ fn App() -> Element {
     let browsing = (layout.library_filters)();
     let browsed_catalog: Vec<_> = catalog
         .iter()
+        .filter(|_| (layout.active_task)() == "library")
         .filter(|game| browsing.matches(game, Some(game), overrides.get(&game.id)))
         .cloned()
         .collect();
     let library_unknown = catalog
         .iter()
+        .filter(|_| (layout.active_task)() == "library")
         .filter(|game| {
             categories::Categories::for_game(game, overrides.get(&game.id))
                 .unknown_for(&browsing.selected_genres(), &browsing.selected_modes())
@@ -710,7 +715,7 @@ fn App() -> Element {
                         let mut destination=settings.filters;
                         destination.set((layout.library_filters)());
                     }, {tr(lang,"Use these filters for Tonight","Usar estos filtros esta noche")} }
-                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories)}
+                    {render_library_catalog(lang, &browsed_catalog, layout.library_query, layout.library_page, data.played_ids, data.completed_ids, data.category_overrides,layout.editing_categories)}
                 }
                 if (layout.active_task)() == "settings" {
                     {portable::render_backup(lang,backup,data,settings,spin,last_saved,storage_blocked)}

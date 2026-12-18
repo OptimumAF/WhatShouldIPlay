@@ -64,7 +64,7 @@ impl LocalFilters {
 
     pub(crate) fn selected_genres(&self) -> Vec<String> {
         if self.genres.is_empty() && self.tag != "any" {
-            crate::categories::classify(&[self.tag.clone()], &taxonomy().genres)
+            crate::categories::classify_genres(&[self.tag.clone()])
                 .into_iter()
                 .collect()
         } else {
@@ -73,7 +73,7 @@ impl LocalFilters {
     }
     pub(crate) fn selected_modes(&self) -> Vec<String> {
         if self.play_modes.is_empty() && self.play_mode != "any" {
-            crate::categories::classify(&[self.play_mode.clone()], &taxonomy().play_modes)
+            crate::categories::classify_modes(&[self.play_mode.clone()])
                 .into_iter()
                 .collect()
         } else {

@@ -635,6 +635,69 @@ mod tests {
     };
 
     #[test]
+    fn synthetic_large_pool_timings() {
+        use crate::{categories::CategoryOverrides, filters::LocalFilters};
+        use std::time::Instant;
+        for count in [100_usize, 1000, 5000] {
+            let records: Vec<_> = (0..count)
+                .map(|index| ManualGameRecord {
+                    id: format!("manual:perf-{index}"),
+                    name: format!("Synthetic game {index}"),
+                })
+                .collect();
+            let filters = LocalFilters {
+                genres: vec!["shooter".into()],
+                play_modes: vec!["single-player".into()],
+                ..Default::default()
+            };
+            let classification = CategoryOverrides {
+                genres: Some(vec!["shooter".into()]),
+                play_modes: Some(vec!["single-player".into()]),
+            };
+            let start = Instant::now();
+            let pool = build_weighted_pool(
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
+                &[],
+                &[],
+                &[],
+                &[],
+                &records,
+                &[],
+            );
+            let build = start.elapsed();
+            let filter_start = Instant::now();
+            let selected: Vec<_> = pool
+                .iter()
+                .enumerate()
+                .filter(|(index, game)| {
+                    filters.matches(game, None, (*index % 2 == 0).then_some(&classification))
+                })
+                .map(|(_, game)| game.clone())
+                .collect();
+            let filtering = filter_start.elapsed();
+            let derive_start = Instant::now();
+            let derived = super::derive_selection_data(&selected, &[], 0, false, false, &[], &[]);
+            let derive = derive_start.elapsed();
+            assert_eq!(pool.len(), count);
+            assert_eq!(selected.len(), count / 2);
+            assert_eq!(derived.spin_pool.len(), count / 2);
+            assert_eq!(derived.adaptive_spin_weights, vec![1.0; count / 2]);
+            println!("Desktop synthetic {count}: build={:.3}ms category_filter={:.3}ms derive={:.3}ms eligible={}",build.as_secs_f64()*1000.0,filtering.as_secs_f64()*1000.0,derive.as_secs_f64()*1000.0,derived.spin_pool.len());
+        }
+    }
+    #[test]
     fn shared_feed_keeps_distinct_same_title_app_ids_through_desktop_pool() {
         let feed: TopGamesPayloadContract = serde_json::from_str(include_str!(
             "../../../tests/fixtures/top-games-identity.json"

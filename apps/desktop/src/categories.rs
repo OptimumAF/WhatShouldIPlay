@@ -1,4 +1,7 @@
-use std::{collections::HashSet, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -48,18 +51,32 @@ fn normalized(value: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     value.nfkc().collect::<String>().trim().to_lowercase()
 }
-pub(crate) fn classify(values: &[String], categories: &[Category]) -> HashSet<String> {
-    let values: HashSet<_> = values.iter().map(|value| normalized(value)).collect();
-    categories
+pub(crate) fn classify_genres(values: &[String]) -> HashSet<String> {
+    static ALIASES: OnceLock<HashMap<String, String>> = OnceLock::new();
+    classify(values, &taxonomy().genres, &ALIASES)
+}
+pub(crate) fn classify_modes(values: &[String]) -> HashSet<String> {
+    static ALIASES: OnceLock<HashMap<String, String>> = OnceLock::new();
+    classify(values, &taxonomy().play_modes, &ALIASES)
+}
+fn classify(
+    values: &[String],
+    categories: &[Category],
+    slot: &OnceLock<HashMap<String, String>>,
+) -> HashSet<String> {
+    let aliases = slot.get_or_init(|| {
+        categories
+            .iter()
+            .flat_map(|category| {
+                std::iter::once(&category.id)
+                    .chain(category.aliases.iter())
+                    .map(|alias| (normalized(alias), category.id.clone()))
+            })
+            .collect()
+    });
+    values
         .iter()
-        .filter(|category| {
-            values.contains(&normalized(&category.id))
-                || category
-                    .aliases
-                    .iter()
-                    .any(|alias| values.contains(&normalized(alias)))
-        })
-        .map(|category| category.id.clone())
+        .filter_map(|value| aliases.get(&normalized(value)).cloned())
         .collect()
 }
 fn expand_modes(mut modes: HashSet<String>) -> HashSet<String> {
@@ -84,7 +101,6 @@ impl Categories {
         explicit_modes: Option<&[String]>,
         overrides: Option<&CategoryOverrides>,
     ) -> Self {
-        let taxonomy = taxonomy();
         let genres = overrides
             .and_then(|value| value.genres.as_deref())
             .or(explicit_genres)
@@ -94,8 +110,8 @@ impl Categories {
             .or(explicit_modes)
             .unwrap_or(tags);
         Self {
-            genres: classify(genres, &taxonomy.genres),
-            play_modes: expand_modes(classify(modes, &taxonomy.play_modes)),
+            genres: classify_genres(genres),
+            play_modes: expand_modes(classify_modes(modes)),
         }
     }
 

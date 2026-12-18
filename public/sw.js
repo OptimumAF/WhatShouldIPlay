@@ -110,7 +110,9 @@ const cacheFirst = async (request, cacheName) => {
     for (const name of names) {
       // Module requests add Origin, unlike installation fetches. Only this
       // same-origin, digest-verified static shell is independent of Vary.
-      const match = await (await caches.open(name)).match(request, { ignoreVary: true });
+      const shell = await caches.open(name);
+      if (!(await shell.match(SHELL_COMPLETE))) continue;
+      const match = await shell.match(request, { ignoreVary: true });
       if (match) return match;
     }
   }
@@ -118,7 +120,7 @@ const cacheFirst = async (request, cacheName) => {
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) {
+  if (response.ok && !/text\/html/i.test(response.headers.get("content-type") ?? "")) {
     await cache.put(request, response.clone());
   }
   return response;
@@ -233,6 +235,12 @@ const SOURCES = ["steamcharts", "steamdb", "twitchmetrics", "itchio"];
 const isTimestamp = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
 const optional = (value, condition) => value === undefined || condition(value);
 const isStrings = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
+const isNonemptyStrings = (value) => isStrings(value) && value.every((entry) => entry.length > 0);
+const hasExactKeys = (value, keys) => value && typeof value === "object" && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+const isHttpsUrl = (value) => {
+  try { return typeof value === "string" && /^https:\/\//i.test(value) && new URL(value).protocol === "https:"; }
+  catch { return false; }
+};
 const isNonnegative = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const isGameLength = (value) => ["short", "medium", "long"].includes(value);
 
@@ -244,19 +252,19 @@ const isGame = (game, source) => game && typeof game.name === "string" && game.n
   optional(game.rank, Number.isFinite) &&
   optional(game.score, Number.isFinite) &&
   optional(game.tags, isStrings) &&
-  optional(game.genres, isStrings) &&
-  optional(game.playModes, isStrings) &&
-  optional(game.features, isStrings) &&
+  optional(game.genres, isNonemptyStrings) &&
+  optional(game.playModes, isNonemptyStrings) &&
+  optional(game.features, isNonemptyStrings) &&
   optional(game.contentType, (value) => ["game", "software", "dlc", "demo", "unknown"].includes(value)) &&
-  optional(game.artworkUrl, (value) => typeof value === "string" && /^https:\/\//i.test(value)) &&
+  optional(game.artworkUrl, isHttpsUrl) &&
   optional(game.platforms, (value) => isStrings(value) && value.every((item) => ["windows", "mac", "linux"].includes(item))) &&
   optional(game.releaseDate, (value) => typeof value === "string") &&
   optional(game.isFree, (value) => typeof value === "boolean") &&
   optional(game.priceUsd, isNonnegative) &&
   optional(game.estimatedLength, isGameLength) &&
-  optional(game.price, (value) => value && isNonnegative(value.amount) &&
+  optional(game.price, (value) => hasExactKeys(value, ["amount", "currency"]) && isNonnegative(value.amount) &&
     typeof value.currency === "string" && /^[A-Z]{3}$/.test(value.currency)) &&
-  optional(game.lengthEstimate, (value) => value && isGameLength(value.value) &&
+  optional(game.lengthEstimate, (value) => hasExactKeys(value, ["value", "method", "confidence"]) && isGameLength(value.value) &&
     ["genreHeuristic", "provider", "user"].includes(value.method) && ["low", "medium", "high"].includes(value.confidence)) &&
   optional(game.metadataObservedAt, isTimestamp);
 
@@ -312,27 +320,30 @@ const offlineStatus = async () => {
 const gameListings = (payload) => JSON.stringify(SOURCES.map((id) =>
   payload.sources[id].games.map(({ metadataObservedAt, ...game }) => game)));
 
+let feedCommitQueue = Promise.resolve();
 const networkFirstTopGames = async (request) => {
   const cache = await caches.open(DATA_CACHE);
-  const cached = await cache.match(TOP_GAMES_URL);
-  const previous = await parseFeed(cached);
-
   try {
     const response = await fetch(request, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
     const next = await parseFeed(response);
     if (!next) throw new Error("Invalid top games feed");
-    const latestCached = await cache.match(TOP_GAMES_URL);
-    const latest = await parseFeed(latestCached);
-    if (latest && Date.parse(latest.generatedAt) > Date.parse(next.generatedAt)) return latestCached;
-    await cache.put(TOP_GAMES_URL, response.clone());
-    if (latest && gameListings(latest) !== gameListings(next)) {
-      // Notification failure must not turn valid feed delivery into an error.
-      await notifyTopGamesUpdate().catch(() => {});
-    }
-    if (!latest) await notifyClients({ type: OFFLINE_STATUS_MESSAGE, ...(await offlineStatus()) }).catch(() => {});
-    return response;
+    const commit = feedCommitQueue.then(async () => {
+      const latestCached = await cache.match(TOP_GAMES_URL);
+      const latest = await parseFeed(latestCached);
+      if (latest && Date.parse(latest.generatedAt) > Date.parse(next.generatedAt)) return latestCached;
+      await cache.put(TOP_GAMES_URL, response.clone());
+      if (latest && gameListings(latest) !== gameListings(next)) {
+        await notifyTopGamesUpdate().catch(() => {});
+      }
+      if (!latest) await notifyClients({ type: OFFLINE_STATUS_MESSAGE, ...(await offlineStatus()) }).catch(() => {});
+      return response;
+    });
+    feedCommitQueue = commit.catch(() => {});
+    return await commit;
   } catch {
-    if (previous) return cached;
+    await feedCommitQueue;
+    const cached = await cache.match(TOP_GAMES_URL);
+    if (await parseFeed(cached)) return cached;
     throw new Error("Network and cache both unavailable.");
   }
 };
@@ -369,7 +380,8 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === SKIP_WAITING_MESSAGE) {
-    self.skipWaiting();
+    if (!event.source?.url || !isAppNavigation(new URL(event.source.url))) return;
+    event.waitUntil(self.skipWaiting());
     return;
   }
 
@@ -381,7 +393,7 @@ self.addEventListener("message", (event) => {
     if (!event.source?.url || !isAppNavigation(new URL(event.source.url)) || event.source.visibilityState === "visible") return;
     event.waitUntil(sendNotification("reminder"));
   }
-  if (event.data?.type === GET_OFFLINE_STATUS_MESSAGE && event.source) {
+  if (event.data?.type === GET_OFFLINE_STATUS_MESSAGE && event.source?.url && isAppNavigation(new URL(event.source.url))) {
     event.waitUntil(offlineStatus().then((status) => event.source.postMessage({ type: OFFLINE_STATUS_MESSAGE, ...status })));
   }
 });

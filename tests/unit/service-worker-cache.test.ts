@@ -31,6 +31,7 @@ const createWorker = (options: {
   const notifications: Array<{ title: string; tag: string }> = [];
   let topGamesBody = JSON.stringify(firstFeed);
   let topGamesStatus = 200;
+  let feedFetchOrder: (() => Promise<Response>) | undefined;
   const cacheStorage = {
     keys: async () => [...stores.keys()],
     delete: async (name: string) => {
@@ -83,7 +84,7 @@ const createWorker = (options: {
       network.push(request.url);
       if (options.failedResource && request.url.endsWith(options.failedResource)) return new Response("missing", { status: 404 });
       return request.url.endsWith("top-games.json")
-        ? new Response(topGamesBody, { status: topGamesStatus })
+        ? feedFetchOrder ? feedFetchOrder() : new Response(topGamesBody, { status: topGamesStatus })
         : new Response(`app asset ${options.revision ?? ""}`);
     },
   });
@@ -115,6 +116,7 @@ const createWorker = (options: {
   };
   return {
     stores, deleted, messages, network, notifications, install, activate, fetchRequest, dispatchMessage,
+    setFeedFetchOrder: (callback: () => Promise<Response>) => { feedFetchOrder = callback; },
     setTopGamesBody: (body: string, status = 200) => { topGamesBody = body; topGamesStatus = status; },
   };
 };
@@ -239,4 +241,35 @@ test("worker deduplicates reminder and trend notifications across tabs, respects
   await denied.dispatchMessage({ type: "UPDATE_NOTIFICATION_PREFS", payload: prefs });
   await denied.dispatchMessage(reminder);
   assert.deepEqual(denied.notifications, []);
+});
+
+
+test("concurrent responses cannot replace newer cached data with an older feed", async () => {
+  const worker = createWorker();
+  const path = `${scopePath}data/top-games.json`;
+  const third = structuredClone(secondFeed);
+  third.generatedAt = "2026-01-03T00:00:00.000Z";
+  third.sources.steamcharts.games[0].name = "Newest title";
+  let resolveOld!: (response: Response) => void;
+  const delayed = new Promise<Response>((resolve) => { resolveOld = resolve; });
+  let requests = 0;
+  worker.setFeedFetchOrder(async () => ++requests === 1 ? delayed : new Response(JSON.stringify(third)));
+  const older = worker.fetchRequest(path);
+  const newer = worker.fetchRequest(path);
+  assert.deepEqual(await (await newer)?.json(), third);
+  resolveOld(new Response(JSON.stringify(secondFeed)));
+  assert.deepEqual(await (await older)?.json(), third);
+  assert.deepEqual(await worker.stores.get(`${namespace}data-v2`)?.get(`https://example.test${path}`)?.json(), third);
+});
+
+test("feed cache rejects invalid artwork, empty taxonomy entries and malformed strict metadata", async () => {
+  const worker = createWorker();
+  const path = `${scopePath}data/top-games.json`;
+  await worker.fetchRequest(path);
+  for (const bad of [{ artworkUrl: "https://" }, { genres: [""] }, { price: { amount: 10, currency: "USD", unexpected: true } }]) {
+    const invalid = structuredClone(secondFeed);
+    Object.assign(invalid.sources.steamcharts.games[0], bad);
+    worker.setTopGamesBody(JSON.stringify(invalid));
+    assert.deepEqual(await (await worker.fetchRequest(path))?.json(), firstFeed);
+  }
 });

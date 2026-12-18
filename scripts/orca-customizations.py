@@ -12,3 +12,6 @@ orca.settings.enableKeyEcho = False
 orca.settings.enableEchoByCharacter = False
 orca.settings.enableEchoByWord = False
 orca.settings.enableEchoBySentence = False
+# Start in the user-controlled mode so page-load reading cannot move
+# the cursor as the first control receives focus.
+orca.settings.sayAllOnLoad = False

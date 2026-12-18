@@ -42,7 +42,7 @@ function speechSince(offset) {
   // Orca 46.x emits these records when invoking the real speech backend.
   // Exclude raw accessibility events, key echo, and app-supplied DOM text.
   return Array.from(bytes.subarray(0, length).toString("utf8").matchAll(
-    /^\d\d:\d\d:\d\d\.\d+ - SPEECH DISPATCHER: Speaking '([\s\S]*?)' as (string|char|key)\r?$/gm,
+    /^\d\d:\d\d:\d\d\.\d+ - SPEECH DISPATCHER: Speaking '([^\r\n]*)' as (string|char|key)\r?$/gm,
   )).filter(match => match[2] === "string").map(match => match[1].trim());
 }
 
@@ -105,7 +105,7 @@ async function type(text) {
   for (const [index, line] of text.split("\n").entries()) {
     if (index) await key("Enter");
     if (keyboardOnly) await page.keyboard.type(line);
-    else execFileSync("xdotool", ["type", "--clearmodifiers", "--delay", "8", "--", line]);
+    else execFileSync("xdotool", ["type", "--clearmodifiers", "--delay", "42", "--", line]);
   }
 }
 async function focus(locator, label, spoken = label) {
@@ -126,15 +126,17 @@ async function chooseCategory(id, label, checkSpeech) {
   const checkbox = page.locator("#" + id);
   const summary = checkbox.locator("xpath=ancestor::details[1]/summary");
   await summary.focus();
+  if (!keyboardOnly) await pause(250);
   await key("Enter");
   await expect(checkbox).toBeVisible();
   if (checkSpeech) await focus(checkbox, `Focus ${label} checkbox`, label === "Single-player" ? /single[- ]player/ : label);
-  else await checkbox.focus();
+  else { await checkbox.focus(); if (!keyboardOnly) await pause(250); }
   const offset = mark();
   await key("Space");
   await expect(checkbox).toBeChecked();
   if (checkSpeech) await speech(`Toggle ${label}`, offset, [/(?<!not )\bchecked\b/]);
   await summary.focus();
+  if (!keyboardOnly) await pause(250);
   await key("Enter");
 }
 
@@ -142,7 +144,6 @@ const count = page.getByTestId("catalog-result-count");
 const details = name => button("Details for " + name);
 
 try {
-  const landingOffset = mark();
   await page.goto(base);
   await page.bringToFront();
   if (!keyboardOnly) {
@@ -161,6 +162,19 @@ try {
   // and later checkpoint focus positioning does not invoke control actions.
   const starter = page.locator("#starter-list");
   await expect(starter).toBeVisible();
+  if (!keyboardOnly) {
+    // Orca can still be reading the page summary when the input mounts.
+    // Interrupt continuous reading, then enter the field from the next
+    // focus target. Keep the normal focus and typing speech enabled.
+    await pause(1500);
+    await key("Control_L");
+    await pause(300);
+    if (await starter.evaluate(element => document.activeElement === element)) {
+      await key("Tab");
+      await pause(200);
+    }
+  }
+  const landingOffset = mark();
   await starter.focus();
   await expect(starter).toBeFocused();
   await speech("Starter title entry", landingOffset, ["Paste titles"]);

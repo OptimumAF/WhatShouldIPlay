@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { cpus, totalmem, platform, release } from "node:os";
+import { runCategoryJourney, runGroupJourney } from "./decision-journeys.mjs";
 
 const root = process.env.WSIP_NATIVE_QUALITY_ROOT;
 const phase = process.env.WSIP_NATIVE_QUALITY_CASE;
@@ -12,7 +13,7 @@ const endpoint = process.env.WSIP_NATIVE_QUALITY_CDP;
 const stateDir = process.env.WSIP_DATA_DIR;
 if (!root?.startsWith("D:\\") || !stateDir?.startsWith(root + "\\") ||
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint ?? "") ||
-    !["journey", "restart", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "reflow"].includes(phase)) {
+    !["journey", "restart", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow"].includes(phase)) {
   throw Error("Run the synthetic Windows native quality PowerShell harness.");
 }
 const report = { phase, hardware: { cpu: cpus()[0]?.model, logicalProcessors: cpus().length, memoryBytes: totalmem(), platform: platform(), release: release() },
@@ -172,6 +173,10 @@ try {
       if (clipped.length) observe(label+" control overflow",clipped,"fully visible at double text size");
     }
     check("Spanish task navigation with double text and fallback fonts");
+  } else if (phase==="categories"||phase==="categories-restart") {
+    await runCategoryJourney({page,state,shot,check,nav,pool,button,root,phase,mark});
+  } else if (phase==="group") {
+    await runGroupJourney({page,state,shot,check,nav,pool,button,root,mark});
   } else if (phase === "journey") {
     await mark("session time context");
     await pool(4);
@@ -419,6 +424,15 @@ try {
     await field.focus();
     const method=process.env.WSIP_NATIVE_QUALITY_BULK_INPUT;
     report.measurements.bulkInputMethod=method;
+    let pasteText=text;
+    if(method==="clipboard-event"){
+      // A large paste replaces the selected substring and preserves both
+      // surrounding titles, ending with exactly the same fixture as CDP input.
+      const prefix=titles[0]+"\n";
+      await field.fill(prefix+"Replace me\n"+titles.at(-1));
+      await field.evaluate((element,start)=>element.setSelectionRange(start,start+"Replace me".length),prefix.length);
+      pasteText=titles.slice(1,-1).join("\n");
+    }
     report.measurements.bulkInputMs=await measure(async()=>{
       if(method==="clipboard-event"){
         const handled=await field.evaluate((element,value)=>{
@@ -427,7 +441,7 @@ try {
           const event=new ClipboardEvent("paste",{clipboardData,bubbles:true,cancelable:true});
           element.dispatchEvent(event);
           return event.defaultPrevented;
-        },text);
+        },pasteText);
         assert(handled,"Application must handle this synthetic bulk paste event.");
       } else if(method==="synthetic-input"){
         await field.evaluate((element,value)=>{

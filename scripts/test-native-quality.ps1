@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Exe,
     [string]$Revision=(git rev-parse HEAD),
-    [ValidateSet('all','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow')][string]$Only='all',
+    [ValidateSet('all','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group')][string]$Only='all',
     [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
     [ValidateRange(1024,65535)][int]$Port=9431
 )
@@ -45,7 +45,45 @@ function New-Workspace([string]$Case,[int]$Count){
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $settings=@{ui_lang='en';theme='dark';include_steamcharts=$false;include_steamdb=$false;include_twitch=$false;include_itchio=$false;include_steam_import=$false;include_manual=$true;include_scanned=$false;weighted_mode=$false;adaptive_recommendations=$false;cooldown_spins=0;reduced_spin_animation=$true}
     $records=@();$attributes=@{};$profiles=@();$collections=@()
-    if($Count -eq 4){
+    if($Case -eq 'categories'){
+        # Manual classifications mirror the normalized meaning and IDs of
+        # category-selection-v1.json; provider alias decoding has its own golden tests.
+        $fixtures=@(
+            @{id='solo-shooter';name='Solo Shooter';genres=@('shooter');playModes=@('single-player')},
+            @{id='multi-shooter';name='Multiplayer Shooter';genres=@('shooter');playModes=@('competitive-multiplayer')},
+            @{id='hybrid-shooter';name='Hybrid Shooter';genres=@('shooter');playModes=@('single-player','multiplayer')},
+            @{id='solo-rpg';name='Solo RPG';genres=@('rpg');playModes=@('single-player')},
+            @{id='hybrid-genres';name='Hybrid Genres';genres=@('rpg','shooter');playModes=@('single-player','online-coop')},
+            @{id='local';name='Local Puzzle';genres=@('puzzle');playModes=@('local-coop')},
+            @{id='online';name='Online Puzzle';genres=@('puzzle');playModes=@('online-coop')},
+            @{id='generic-coop';name='Generic Co-op';genres=@('action');playModes=@('coop')},
+            @{id='unknown-mode';name='Unknown Mode';genres=@('shooter');playModes=@()},
+            @{id='unknown-genre';name='Unknown Genre';genres=@();playModes=@('single-player')},
+            @{id='unknown';name='Unknown Both';genres=@();playModes=@()},
+            @{id='manual';name='Manual Classified';genres=@('shooter');playModes=@('single-player')},
+            @{id='override';name='Overridden RPG';genres=@('rpg');playModes=@('online-coop')}
+        )
+        $records=@(foreach($item in $fixtures){
+            $id='manual:category-'+$item.id
+            $attributes[$id]=@{genres=$item.genres;playModes=$item.playModes}
+            @{id=$id;name=('Synthetic '+$item.name)}
+        })
+        $profiles=@(@{id='category-profile';name='Synthetic Categories';updated_at='2026-12-18T00:00:00Z';settings=$settings})
+    } elseif($Case -eq 'group'){
+        $records=@(
+            @{id='manual:group-alpha';name='Synthetic Shared Alpha'},
+            @{id='manual:group-beta';name='Synthetic Shared Beta'},
+            @{id='manual:group-gamma';name='Synthetic Shared Gamma'},
+            @{id='manual:group-private';name='Synthetic Private Solo'},
+            @{id='manual:group-small';name='Synthetic Too Small'}
+        )
+        $attributes=@{
+            'manual:group-beta'=@{players=2}
+            'manual:group-gamma'=@{players=2}
+            'manual:group-private'=@{players=1}
+            'manual:group-small'=@{players=1}
+        }
+    } elseif($Count -eq 4){
         $records=@(
             @{id='manual:quality-short';name='Synthetic Quick Adventure'},
             @{id='manual:quality-long';name='Synthetic Long Expedition Across the Impossible Mountains and Beyond the Very Long Fictional Horizon'},
@@ -65,7 +103,7 @@ function New-Workspace([string]$Case,[int]$Count){
         manual_records=$records;history=@();played_ids=@();completed_ids=@();settings=$settings;profiles=$profiles
         category_overrides=$attributes;collections=$collections
     }}
-    if($profiles.Count -gt 0){$state.state.active_profile_id='quality-profile'}
+    if($profiles.Count -gt 0){$state.state.active_profile_id=$profiles[0].id}
     $state | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $dir 'desktop-state.v4.json') -Encoding utf8NoBOM
     return $dir
 }
@@ -124,5 +162,11 @@ if($Only -eq 'catalog-mutations'){
     Invoke-Case 'catalog-mutations' $catalog 412 760
     Invoke-Case 'catalog-restart' $catalog 1224 880
 }
+if($Only -eq 'categories'){
+    $categories=New-Workspace 'categories' 13
+    Invoke-Case 'categories' $categories 412 760
+    Invoke-Case 'categories-restart' $categories 1224 880
+}
+if($Only -eq 'group'){Invoke-Case 'group' (New-Workspace 'group' 5) 412 760}
 Write-Output "Native quality evidence saved: $root"
 if($report.phases.Where({$_.exitCode -ne 0}).Count -gt 0){exit 1}

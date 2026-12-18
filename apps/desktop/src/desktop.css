@@ -86,3 +86,11 @@ textarea { resize: vertical; margin-top: var(--space-2); }
 .category-chips {display:flex;flex-wrap:wrap;gap:var(--space-1);}
 .category-chips button {padding:3px 8px;min-height:34px;}
 .category-editor {grid-column:1/-1;border-top:1px solid var(--rule);padding:var(--space-2) 0;}
+.couch-toggle {justify-self:start;}
+.couch-help {background:var(--paper);border:1px solid var(--border);padding:var(--space-3);border-radius:var(--radius-md);color:var(--muted);}
+.layout[data-couch="true"] {font-size:clamp(1.15rem,1.55vw,1.4rem);padding:clamp(16px,3vw,42px) max(18px,calc((100vw - 1440px)/2));}
+.layout[data-couch="true"] button, .layout[data-couch="true"] select {min-height:54px;font-size:1em;}
+.layout[data-couch="true"] .room-header, .layout[data-couch="true"] .panel {padding:var(--space-5);}
+.layout[data-couch="true"] .muted, .layout[data-couch="true"] small {font-size:.9em;}
+.layout[data-couch="true"] :focus-visible {outline-width:5px;outline-offset:5px;}
+.layout[data-couch="true"] .wheel-shell {width:min(100%,490px);}

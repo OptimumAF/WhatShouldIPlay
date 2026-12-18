@@ -408,6 +408,7 @@ pub(crate) fn render_wheel_panel(
     you_should_play_label: &'static str,
 ) -> Element {
     let display = display_spin();
+    let eligible_count = spin_pool.len();
     let visible_count = display
         .as_ref()
         .map_or(spin_pool.len(), |operation| operation.eligible.len());
@@ -434,7 +435,10 @@ pub(crate) fn render_wheel_panel(
     rsx! {
         section { class: "panel panel-primary",
             h2 { "{tr(lang, \"Wheel\", \"Ruleta\")}" }
-            p { class: "muted", "{tr(lang, \"Current pool\", \"Pool actual\")}: {visible_count} {tr(lang, \"unique games\", \"juegos unicos\")}" }
+            p { class: "muted", "{tr(lang, \"Current pool\", \"Pool actual\")}: {eligible_count} {tr(lang, \"unique games\", \"juegos unicos\")}" }
+            if display.is_some() && !spinning() && visible_count != eligible_count {
+                p {class:"muted",{tr(lang,"The wheel shows the last reveal. Your next pick uses the current eligible pool.","La ruleta muestra el último resultado. La próxima elección usa los juegos disponibles actuales.")}}
+            }
             if cooldown_exhausted {
                 p { class: "muted", "{tr(lang, \"The recent-game cooldown excludes every remaining game.\", \"El enfriamiento excluye todos los juegos restantes.\")}" }
             }
@@ -529,6 +533,7 @@ pub(crate) fn render_wheel_panel(
             }
             div { class: "button-row",
                 button {
+                    "data-couch-pick": "true",
                     disabled: spinning() || spin_pool.is_empty(),
                     onclick: move |_| {
                         start_spin(

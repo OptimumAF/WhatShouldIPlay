@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 mod categories;
 mod contracts;
+mod couch;
 mod data;
 mod engine;
 mod filters;
@@ -495,6 +496,7 @@ fn App() -> Element {
     let mut storage_blocked = data.manual_storage_blocked;
     let mut retry_save = use_signal(|| 0_u64);
     let backup = portable::use_backup_state();
+    let couch_mode = couch::use_couch_mode();
     use_effect(move || {
         let _ = retry_save();
         let snapshot = capture_local_state(data, settings, spin);
@@ -678,8 +680,9 @@ fn App() -> Element {
         style { "{SHARED_GAME_ROOM_CSS}" }
         style { "{desktop_font_css()}" }
         style { "{DESKTOP_CSS}" }
-        main { class: format!("layout {}", platform_class), "data-theme": (settings.theme)(),
+        main { class: format!("layout {}", platform_class), "data-theme": (settings.theme)(), "data-couch": if couch_mode() {"true"}else{"false"},
             {render_task_header(lang, platform_label, &(data.status)(), data.ui_lang, settings.theme, layout.active_task, layout.active_settings_section)}
+            {couch::render_control(lang,couch_mode)}
 
             if let Some(error) = storage_error() {
                 section { class: "panel", role: "alert",

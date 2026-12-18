@@ -29,8 +29,8 @@
   --surface: rgba(255, 255, 255, 0.84);
   --surface-elevated: #f8fbfe;
   --panel-border: rgba(14, 27, 44, 0.15);
-  --accent: #f25f5c;
-  --accent-ink: #10263a;
+  --accent: #742c3c;
+  --accent-ink: #fff9ef;
   --accent-2: #247ba0;
   --ghost-bg: #dae7f0;
   --ghost-ink: #15304c;
@@ -1655,7 +1655,7 @@ textarea:focus-visible,
 @keyframes pane-enter-forward {
   0% {
     opacity: 0;
-    transform: translate3d(18px, 0, 0) scale(0.985);
+    transform: translate3d(0, 4px, 0) scale(0.985);
   }
   100% {
     opacity: 1;
@@ -1666,7 +1666,7 @@ textarea:focus-visible,
 @keyframes pane-enter-backward {
   0% {
     opacity: 0;
-    transform: translate3d(-18px, 0, 0) scale(0.985);
+    transform: translate3d(0, -4px, 0) scale(0.985);
   }
   100% {
     opacity: 1;
@@ -1716,6 +1716,9 @@ textarea:focus-visible,
     position: fixed;
     inset: 0;
     z-index: 34;
+    border-radius: 0;
+    width: 100%;
+    height: 100%;
     border: 0;
     padding: 0;
     margin: 0;
@@ -1767,7 +1770,7 @@ textarea:focus-visible,
 
   .task-nav {
     overflow-x: auto;
-    grid-template-columns: repeat(4, minmax(132px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     padding-bottom: 0.2rem;
   }
 
@@ -1826,4 +1829,59 @@ textarea:focus-visible,
   .progress-dot {
     animation: none !important;
   }
+}
+
+/* Each nested grid must let its tracks shrink to the available inline size. */
+.layout, .content-stack, .settings-sidebar, .panel, .onboarding-card, .winner-popup {
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.layout :where(div, section, nav, header, aside, label, strong, li, fieldset, span, input, select, textarea) {
+  min-inline-size: 0;
+}
+.layout :where(input, select, textarea, button, .button-link, img, .wheel-shell) {
+  max-inline-size: 100%;
+}
+button, .button-link, select, .inline-check, .weight-row, .cooldown-control {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+button, .button-label { white-space: normal; overflow-wrap: anywhere; }
+.onboarding-card, .winner-popup {
+  max-height: calc(100dvh - 2rem);
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 980px) {
+  .settings-sidebar {
+    max-height: min(94dvh, var(--sheet-height, 94dvh));
+    bottom: var(--sheet-bottom, 0px);
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    scroll-padding-block: 6rem 2rem;
+    overscroll-behavior: contain;
+    background: var(--surface-elevated);
+  }
+  .settings-sidebar :focus { scroll-margin: 1rem; }
+  .layout { padding: 8px; }
+  .hero { padding: 8px; }
+  .hero-copy { display: none; }
+  .hero-topline, .hero-main, .hero-actions-primary { margin: 0; gap: 4px; }
+  .hero-topline { flex-flow: row wrap; align-items: center; }
+  .hero-utility { flex-wrap: wrap; gap: 4px; }
+  .hero-utility select, .hero-actions-primary button { font-size: .85rem; padding: .35rem; }
+  .task-nav { margin-top: 4px; gap: 2px; overflow: visible; }
+  button.task-trigger { padding: .25rem; font-size: .83rem; }
+  .task-trigger .button-label { flex-direction: column; gap: 2px; }
+  .play-stage { display: flex; flex-direction: column; padding: 12px; }
+  .play-stage .setup-summary-strip { order: 2; }
+  .play-stage > .muted { margin: 0; }
+  .wheel-shell { width: min(100%, 42svh, 420px); }
+  .play-stage-actions { margin-top: 1.6rem; }
+  .play-stage-actions button:first-child { flex: 1 1 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-transition, .section-transition, .settings-sidebar { animation: none; }
 }

@@ -48,6 +48,7 @@ export function AppShellView({
 }: AppShellViewProps) {
   return (
     <main className="layout">
+      <div style={{display: "contents"}} inert={workspaceShellProps.settingsSheetMode}>
       <a className="skip-link" href="#main-content">
         {skipToMainLabel}
       </a>
@@ -59,6 +60,7 @@ export function AppShellView({
       </div>
       <AppHeader {...appHeaderProps} />
       <UpdateBanners {...updateBannerProps} />
+      </div>
       <WorkspaceShell
         {...workspaceShellProps}
         settingsContent={
@@ -75,7 +77,7 @@ export function AppShellView({
           <LazyOnboardingModal {...onboardingModalProps} />
         </Suspense>
       ) : null}
-      <ToastStack {...toastStackProps} />
+      <div inert={workspaceShellProps.settingsSheetMode} style={{display: "contents"}}><ToastStack {...toastStackProps} /></div>
       {winnerModalProps.show ? (
         <Suspense fallback={null}>
           <LazyWinnerModal {...winnerModalProps} />

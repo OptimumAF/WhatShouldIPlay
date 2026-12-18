@@ -23,7 +23,7 @@ export const formatSyncTimestamp = (value: string | null | undefined, unknownLab
 
 export const getFocusableElements = (root: HTMLElement) =>
   [...root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
-    (element) => !element.hasAttribute("disabled") && element.getAttribute("aria-hidden") !== "true",
+    (element) => element.getClientRects().length > 0 && !element.closest("[inert]") && !element.hasAttribute("disabled") && element.getAttribute("aria-hidden") !== "true",
   );
 
 export const keepFocusInContainer = (event: KeyboardEvent, root: HTMLElement) => {

@@ -31,9 +31,7 @@ export const useNavigationActions = ({
       setShowOnboarding(false);
       setOnboardingStep(0);
       setActiveTab(nextTab);
-      if (nextTab === "settings") {
-        setSidebarOpen(true);
-      }
+      setSidebarOpen(nextTab === "settings");
       localStorage.setItem(onboardingStorageKey, JSON.stringify(true));
       pushToast("success", t("messages.quickStartComplete"));
     },
@@ -67,6 +65,7 @@ export const useNavigationActions = ({
         setActiveTab("settings");
         return;
       }
+      setSidebarOpen(false);
       setActiveTab(value);
     },
     [isMobileLayout, setActiveTab, setSidebarOpen],

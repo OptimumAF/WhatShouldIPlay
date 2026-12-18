@@ -103,13 +103,23 @@ export function AppHeader({
         </div>
       </div>
 
-      <nav className="task-nav" aria-label={t("workspaceSectionsAria")} role="tablist">
+      <nav className="task-nav" aria-label={t("workspaceSectionsAria")} role="tablist"
+        onKeyDown={(event) => {
+          const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+          const index = tabs.indexOf(event.target as HTMLButtonElement);
+          const target = { ArrowLeft: (index + 3) % 4, ArrowRight: (index + 1) % 4, Home: 0, End: 3 }[event.key];
+          if (target === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+          event.preventDefault();
+          tabs[target].focus();
+          tabs[target].click();
+        }}>
         <button
           type="button"
           className={`ghost task-trigger ${activeTab === "play" && !settingsTabActive ? "is-active" : ""}`}
           role="tab"
           aria-selected={activeTab === "play" && !settingsTabActive}
           aria-current={activeTab === "play" && !settingsTabActive ? "page" : undefined}
+          tabIndex={activeTab === "play" && !settingsTabActive ? 0 : -1}
           onClick={() => onTabChange("play")}
         >
           <span className="button-label">
@@ -123,6 +133,7 @@ export function AppHeader({
           role="tab"
           aria-selected={activeTab === "library" && !settingsTabActive}
           aria-current={activeTab === "library" && !settingsTabActive ? "page" : undefined}
+          tabIndex={activeTab === "library" && !settingsTabActive ? 0 : -1}
           onClick={() => onTabChange("library")}
         >
           <span className="button-label">
@@ -136,6 +147,7 @@ export function AppHeader({
           role="tab"
           aria-selected={activeTab === "history" && !settingsTabActive}
           aria-current={activeTab === "history" && !settingsTabActive ? "page" : undefined}
+          tabIndex={activeTab === "history" && !settingsTabActive ? 0 : -1}
           onClick={() => onTabChange("history")}
         >
           <span className="button-label">
@@ -149,6 +161,7 @@ export function AppHeader({
           role="tab"
           aria-selected={settingsTabActive}
           aria-current={settingsTabActive ? "page" : undefined}
+          tabIndex={settingsTabActive ? 0 : -1}
           onClick={() => onTabChange("settings")}
         >
           <span className="button-label">

@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { keepFocusInContainer } from "../../lib/appUtils";
 import clsx from "clsx";
 import { X } from "lucide-react";
 
@@ -27,10 +28,43 @@ export function WorkspaceShell({
   settingsContent,
   mainContent,
 }: WorkspaceShellProps) {
+  const sheet = useRef<HTMLElement>(null);
+  const close = useRef(onCloseSettings);
+  close.current = onCloseSettings;
+  useLayoutEffect(() => {
+    const panel = sheet.current;
+    if (!settingsSheetMode || !panel) return;
+    const prior = document.activeElement as HTMLElement | null;
+    const viewport = window.visualViewport;
+    const resize = () => {
+      if (!viewport) return;
+      panel.style.setProperty("--sheet-height", viewport.height + "px");
+      panel.style.setProperty("--sheet-bottom", Math.max(0, innerHeight - viewport.height - viewport.offsetTop) + "px");
+      if (panel.contains(document.activeElement)) document.activeElement?.scrollIntoView({block: "nearest"});
+    };
+    const keyDown = (event: KeyboardEvent) => {
+      if (panel.closest("[inert]")) return;
+      if (event.key === "Escape") close.current();
+      else keepFocusInContainer(event, panel);
+    };
+    panel.querySelector<HTMLElement>(".settings-sheet-close")?.focus();
+    resize();
+    viewport?.addEventListener("resize", resize);
+    viewport?.addEventListener("scroll", resize);
+    window.addEventListener("keydown", keyDown);
+    return () => {
+      viewport?.removeEventListener("resize", resize);
+      viewport?.removeEventListener("scroll", resize);
+      window.removeEventListener("keydown", keyDown);
+      requestAnimationFrame(() => (prior?.isConnected && prior !== document.body ? prior :
+        document.querySelector<HTMLElement>(".task-trigger.is-active"))?.focus());
+    };
+  }, [settingsSheetMode]);
+
   return (
     <>
       {settingsSheetMode ? (
-        <button type="button" className="settings-sheet-backdrop" aria-label={hideSettingsLabel} onClick={onCloseSettings} />
+        <button type="button" tabIndex={-1} aria-hidden="true" className="settings-sheet-backdrop" aria-label={hideSettingsLabel} onClick={onCloseSettings} />
       ) : null}
 
       <div
@@ -42,7 +76,7 @@ export function WorkspaceShell({
         )}
         id="main-content"
       >
-        <aside
+        <aside ref={sheet}
           id="settings-sidebar"
           aria-label={gameSettingsAriaLabel}
           className={clsx("settings-sidebar", !settingsSidebarVisible && "is-collapsed")}
@@ -63,7 +97,7 @@ export function WorkspaceShell({
           {settingsContent}
         </aside>
 
-        <div className="content-stack">{mainContent}</div>
+        <div className="content-stack" inert={settingsSheetMode}>{mainContent}</div>
       </div>
     </>
   );

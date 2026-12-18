@@ -64,6 +64,9 @@ export function FiltersPanel({
           <span>{t("filterGenreTag")}</span>
           <select value={filters.tag} onChange={(event) => onTagChange(event.target.value)}>
             <option value="any">{t("any")}</option>
+            {filters.tag !== "any" && !availableTags.slice(0, 250).includes(filters.tag) && (
+              <option value={filters.tag}>{filters.tag}</option>
+            )}
             {availableTags.slice(0, 250).map((tag) => (
               <option key={tag} value={tag}>
                 {tag}

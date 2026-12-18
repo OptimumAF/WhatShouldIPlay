@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "entries": [
+    {"name":"Twin","source":"steamcharts","rank":1,"appId":101},
+    {"name":"Twin","source":"steamcharts","rank":5,"appId":101},
+    {"name":"Twin","source":"steamcharts","rank":2,"appId":202},
+    {"name":"Twin","source":"steamdb","rank":1,"appId":101},
+    {"name":"Twin","source":"manual","id":"manual:alpha"}
+  ],
+  "cases": [
+    {"name":"equal overrides adaptive","weighted":false,"adaptive":true,"played":[],"cooldown":[],"ids":["manual:alpha","steam:101","steam:202"],"weights":[1,1,1],"unit":0.5,"winner":"steam:101","mode":"equal","statusExcluded":0,"cooldownExcluded":0},
+    {"name":"weighted once per source","weighted":true,"adaptive":false,"played":[],"cooldown":[],"ids":["manual:alpha","steam:101","steam:202"],"weights":[1,2.9,1.425],"unit":0.5,"winner":"steam:101","mode":"weighted","statusExcluded":0,"cooldownExcluded":0},
+    {"name":"adaptive from explicit status","weighted":true,"adaptive":true,"played":["steam:101"],"cooldown":[],"ids":["manual:alpha","steam:202"],"weights":[0.78,1.995],"unit":0.5,"winner":"steam:202","mode":"adaptive","statusExcluded":1,"cooldownExcluded":0},
+    {"name":"strict exhaustion","weighted":true,"adaptive":false,"played":["steam:101"],"cooldown":["manual:alpha","steam:202"],"ids":[],"weights":[],"unit":0,"winner":null,"mode":"weighted","statusExcluded":1,"cooldownExcluded":2}
+  ]
+}

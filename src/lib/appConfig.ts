@@ -106,6 +106,11 @@ export interface AdvancedFilters {
   releaseTo: string;
   freeOnly: boolean;
   maxPriceUsd: number;
+  includeUnknowns?: boolean;
+  availability?: "any" | "owned" | "installed";
+  sessionMinutes?: number;
+  minPlayers?: number;
+  preferenceTag?: string;
 }
 
 export interface StoredSteamImport {
@@ -385,6 +390,11 @@ export const sanitizeFilters = (input: AdvancedFilters | null | undefined): Adva
     releaseFrom: typeof input.releaseFrom === "string" ? input.releaseFrom : "",
     releaseTo: typeof input.releaseTo === "string" ? input.releaseTo : "",
     freeOnly: Boolean(input.freeOnly),
+    includeUnknowns: input.includeUnknowns === true,
+    availability: input.availability === "owned" || input.availability === "installed" ? input.availability : "any",
+    sessionMinutes: Number.isFinite(input.sessionMinutes) && input.sessionMinutes! > 0 ? input.sessionMinutes : undefined,
+    minPlayers: Number.isFinite(input.minPlayers) && input.minPlayers! > 0 ? Math.round(input.minPlayers!) : undefined,
+    preferenceTag: typeof input.preferenceTag === "string" ? input.preferenceTag.trim() || undefined : undefined,
     maxPriceUsd:
       typeof input.maxPriceUsd === "number" && Number.isFinite(input.maxPriceUsd)
         ? Math.max(0, Math.min(120, input.maxPriceUsd))

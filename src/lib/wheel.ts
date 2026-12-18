@@ -1,3 +1,5 @@
+import { calculateEffectiveWeights, drawWeightedIndex } from "./selectionWeights";
+
 export const COLOR_PALETTE = [
   "#f25f5c",
   "#247ba0",
@@ -34,29 +36,6 @@ interface SpinMotionOptions {
   jitterRatio?: number;
 }
 
-const sanitizeWeights = (count: number, weights?: number[]) => {
-  if (!weights || weights.length !== count) {
-    return null;
-  }
-  const sanitized = weights.map((weight) => (Number.isFinite(weight) ? Math.max(0, weight) : 0));
-  const total = sanitized.reduce((sum, value) => sum + value, 0);
-  if (total <= 0) {
-    return null;
-  }
-  return { sanitized, total };
-};
-
-const pickWeightedIndex = (weights: number[], total: number, random: () => number) => {
-  let cursor = random() * total;
-  for (let index = 0; index < weights.length; index += 1) {
-    cursor -= weights[index] ?? 0;
-    if (cursor <= 0) {
-      return index;
-    }
-  }
-  return weights.length - 1;
-};
-
 export const pickSpinWithWeights = (
   count: number,
   currentRotation: number,
@@ -71,10 +50,8 @@ export const pickSpinWithWeights = (
     };
   }
 
-  const weighted = sanitizeWeights(count, weights);
-  const winnerIndex = weighted
-    ? pickWeightedIndex(weighted.sanitized, weighted.total, random)
-    : Math.floor(random() * count);
+  const effective = calculateEffectiveWeights(weights, count);
+  const winnerIndex = drawWeightedIndex(effective.weights, effective.total, random());
   const segment = 360 / count;
   const revolutions =
     typeof motion?.revolutions === "number" && Number.isFinite(motion.revolutions)

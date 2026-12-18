@@ -55,8 +55,8 @@ const resources = {
           description: "Aggressive cooldown to force variety across spins.",
         },
         ownedFirst: {
-          label: "Owned Focus",
-          description: "Favors games you actually own/imported from Steam.",
+          label: "My collection",
+          description: "Manual entries and your Steam imports. Ownership is separate.",
         },
       },
       sources: "Sources",
@@ -100,7 +100,7 @@ const resources = {
       setupOddsMode: "Odds mode",
       setupCooldown: "Cooldown",
       equalOdds: "Equal odds",
-      cooldownExhausted: "Cooldown exhausted the pool, so all entries were temporarily re-enabled.",
+      cooldownExhausted: "All eligible games are on cooldown. Shorten the cooldown or add another game.",
       statusExhausted: "All games are excluded by played/completed rules. Adjust exclusions to spin again.",
       spinTheWheel: "Spin The Wheel",
       spinning: "Spinning...",
@@ -281,12 +281,12 @@ const resources = {
         weightedWheel: "Weighted mode increases odds for games from stronger sources and higher-ranked entries.",
         cooldown: "Cooldown avoids selecting games that recently won. Increase this for more variety.",
         adaptive:
-          "Learns from played/completed history and recent spins to bias odds toward sources you engage with.",
+          "Weighted mode can favor sources based on your explicit activity. Equal odds ignores this setting.",
         reducedSpin: "Uses a shorter, lower-motion wheel spin while preserving fair random selection.",
         perSourceMultipliers:
           "Higher multipliers make that source more likely in weighted mode. 1.0x is neutral.",
         suggestedMultipliers:
-          "Based on your played/completed decisions and recent winners. Use Apply Suggested Weights to adopt them.",
+          "Based on your played/completed decisions. Use Apply Suggested Weights to adopt them.",
         advancedControls:
           "Advanced controls include filters, exclusions, notifications, and cloud sync. Expand only when needed.",
         steamImport:
@@ -415,8 +415,8 @@ const resources = {
           description: "Enfriamiento agresivo para forzar variedad entre giros.",
         },
         ownedFirst: {
-          label: "Enfasis en biblioteca propia",
-          description: "Favorece juegos que ya tienes/importaste desde Steam.",
+          label: "Mi colección",
+          description: "Lista manual e importaciones de Steam. La propiedad se verifica por separado.",
         },
       },
       sources: "Fuentes",
@@ -460,7 +460,7 @@ const resources = {
       setupOddsMode: "Modo de probabilidades",
       setupCooldown: "Enfriamiento",
       equalOdds: "Probabilidades iguales",
-      cooldownExhausted: "El enfriamiento vacio el pool, asi que se reactivaron todas las entradas.",
+      cooldownExhausted: "Todos los juegos están en pausa. Acorta la pausa o añade otro juego.",
       statusExhausted: "Todos los juegos estan excluidos por reglas de jugado/completado. Ajusta exclusiones para girar.",
       spinTheWheel: "Girar ruleta",
       spinning: "Girando...",
@@ -642,7 +642,7 @@ const resources = {
           "El modo ponderado aumenta probabilidades para juegos de fuentes mas fuertes y entradas con mejor ranking.",
         cooldown: "El enfriamiento evita repetir ganadores recientes. Sube este valor para mas variedad.",
         adaptive:
-          "Aprende de jugados/completados y giros recientes para sesgar probabilidades hacia fuentes que usas mas.",
+          "Solo el modo ponderado usa tus decisiones para favorecer fuentes. No afecta a las probabilidades iguales.",
         reducedSpin: "Usa un giro mas corto y con menos movimiento manteniendo seleccion justa.",
         perSourceMultipliers:
           "Multiplicadores mas altos hacen esa fuente mas probable en modo ponderado. 1.0x es neutral.",

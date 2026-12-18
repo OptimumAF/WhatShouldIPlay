@@ -1,3 +1,4 @@
+import { calculateEffectiveWeights, createDecisionTrace, selectionModeFor, type DecisionTrace } from "../lib/selectionWeights";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 import { pickSpinWithWeights } from "../lib/wheel";
 
@@ -31,6 +32,7 @@ interface SpinOperation<TSource extends string> {
   readonly entries: ReadonlyArray<PoolEntry<TSource> & { readonly key: string }>;
   readonly effectiveWeights: ReadonlyArray<number>;
   readonly winnerIndex: number;
+  readonly trace: DecisionTrace;
   readonly winner: WinnerInfo<TSource>;
   readonly durationMs: number;
 }
@@ -100,35 +102,31 @@ export const useSpinController = <TSource extends string>({
     if (spinningRef.current || activePool.length === 0) {
       return;
     }
-    const behaviorWeighted = weightedMode || adaptiveRecommendations;
+    const mode = selectionModeFor(weightedMode, adaptiveRecommendations);
     const entries = activePool.map((entry) => ({
       ...entry,
       sources: [...entry.sources],
       key: entry.id ?? (entry.appId ? `steam:${entry.appId}` : `source:${entry.sources[0] ?? "manual"}:${entry.name.toLowerCase()}`),
     }));
-    const candidateWeights = behaviorWeighted && adaptivePoolWeights.length === entries.length
-      ? adaptivePoolWeights.map((weight) => Number.isFinite(weight) ? Math.max(0, weight) : 0)
-      : [];
-    const effectiveWeights = candidateWeights.reduce((sum, weight) => sum + weight, 0) > 0
-      ? candidateWeights
-      : entries.map(() => 1);
+    const { weights: effectiveWeights, odds } = calculateEffectiveWeights(
+      mode === "equal" ? undefined : adaptivePoolWeights, entries.length,
+    );
     const result = pickSpinWithWeights(entries.length, rotationRef.current, effectiveWeights, spinMotion);
     const selected = entries[result.winnerIndex];
     if (!selected) return;
 
-    const selectedWeight = effectiveWeights[result.winnerIndex] ?? 1;
-    const totalWeight = effectiveWeights.reduce((sum, value) => sum + value, 0);
-    const odds = selectedWeight / Math.max(totalWeight, 0.0001);
+    const trace = createDecisionTrace(mode, entries.map((entry) => ({ ...entry, id: entry.key })), effectiveWeights, result.winnerIndex);
     const winnerInfo: WinnerInfo<TSource> = {
       id: selected.key,
       name: selected.name,
       sources: [...selected.sources],
-      odds,
+      odds: odds[result.winnerIndex],
       appId: selected.appId,
       url: selected.url,
     };
     const operation: SpinOperation<TSource> = {
       entries,
+      trace,
       effectiveWeights,
       winnerIndex: result.winnerIndex,
       winner: winnerInfo,
@@ -166,6 +164,7 @@ export const useSpinController = <TSource extends string>({
   return {
     rotation,
     spinning,
+    decisionTrace: wheelSnapshot?.trace,
     wheelGames: wheelSnapshot?.entries.map((entry) => entry.name) ?? null,
     wheelSpinDurationMs: wheelSnapshot?.durationMs ?? null,
     winner,

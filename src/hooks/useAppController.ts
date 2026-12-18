@@ -133,6 +133,7 @@ export const useAppController = (): AppShellViewProps => {
   const topGames = topGamesQuery.data;
 
   const {
+    basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
     behaviorSignalsCount,
     suggestedSourceWeights,
     availableTags,
@@ -642,6 +643,14 @@ export const useAppController = (): AppShellViewProps => {
 
   const mainContentProps: MainContentPanelsProps = {
     showPlayPane,
+    recovery: {
+      basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
+      statusExcludedCount, cooldownExcludedCount, filters,
+      loading: topGamesQuery.isLoading, unavailable: topGamesQuery.isError,
+      retry: () => void topGamesQuery.refetch(),
+      change: (patch) => { setFilters((value) => ({ ...value, ...patch })); markCustom(); },
+      shorten: () => { setCooldownSpins(0); markCustom(); },
+    },
     activePoolCount: activePool.length,
     activePresetLabel:
       presetCards.find((preset) => preset.id === activePreset)?.label ??

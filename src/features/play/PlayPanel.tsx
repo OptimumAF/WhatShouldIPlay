@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Download, Eraser, Gamepad2, RotateCw, Settings2, SquareLibrary } from "lucide-react";
+import { PoolRecovery, type PoolRecoveryProps } from "./PoolRecovery";
 import { Wheel } from "../../components/Wheel";
 import { WinnerSummaryCard } from "../../components/WinnerSummaryCard";
 import type { SourceId } from "../../types";
@@ -12,6 +13,7 @@ interface PlayWinnerMeta {
 }
 
 interface PlayPanelProps {
+  recovery: PoolRecoveryProps;
   activePoolCount: number;
   activePresetLabel: string;
   enabledSourceLabels: string[];
@@ -40,6 +42,7 @@ interface PlayPanelProps {
 }
 
 export function PlayPanel({
+  recovery,
   activePoolCount,
   activePresetLabel,
   enabledSourceLabels,
@@ -104,7 +107,8 @@ export function PlayPanel({
       {advancedFilterExhausted ? <p className="status">{t("advancedFilterExhausted")}</p> : null}
       {statusExhausted ? <p className="status">{t("statusExhausted")}</p> : null}
       {cooldownSaturated ? <p className="status">{t("cooldownExhausted")}</p> : null}
-      {activePoolCount === 0 ? (
+      <PoolRecovery {...recovery} />
+      {recovery.basePoolCount === 0 && !recovery.loading ? (
         <section className="import-empty-state" aria-label={t("importFirst.title")}>
           <div className="import-empty-state-copy">
             <p className="kicker">{t("quickStart")}</p>

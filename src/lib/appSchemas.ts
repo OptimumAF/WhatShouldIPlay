@@ -91,6 +91,11 @@ const cloudSettingsSchema = z.object({
       releaseTo: z.string().optional(),
       freeOnly: z.boolean().optional(),
       maxPriceUsd: z.number().optional(),
+      includeUnknowns: z.boolean().optional(),
+      availability: z.enum(["any", "owned", "installed"]).optional(),
+      sessionMinutes: z.number().optional(),
+      minPlayers: z.number().optional(),
+      preferenceTag: z.string().optional(),
     })
     .optional(),
 });

@@ -7,7 +7,7 @@ test("a fresh profile spins manual games twice and keeps its settings after relo
 
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.locator(".settings-section-switcher").getByRole("tab", { name: "Rules" }).click();
-  await page.getByRole("button", { name: /Owned Focus/ }).click();
+  await page.getByRole("button", { name: /My collection/ }).click();
   await page.getByLabel("Reduced spin animation").check();
 
   await page.getByRole("tab", { name: "Library" }).click();

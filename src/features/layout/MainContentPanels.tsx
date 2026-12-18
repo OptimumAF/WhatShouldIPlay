@@ -22,6 +22,7 @@ interface HistoryDisplayItem {
 
 export interface MainContentPanelsProps {
   showPlayPane: boolean;
+  recovery: import("../play/PoolRecovery").PoolRecoveryProps;
   activePoolCount: number;
   activePresetLabel: string;
   enabledSourceLabels: string[];
@@ -61,6 +62,7 @@ export interface MainContentPanelsProps {
 
 export function MainContentPanels({
   showPlayPane,
+  recovery,
   activePoolCount,
   activePresetLabel,
   enabledSourceLabels,
@@ -113,6 +115,7 @@ export function MainContentPanels({
       {showPlayPane ? (
         <div className={clsx("pane-transition", paneDirection)} key="play">
           <PlayPanel
+            recovery={recovery}
             activePoolCount={activePoolCount}
             activePresetLabel={activePresetLabel}
             enabledSourceLabels={enabledSourceLabels}

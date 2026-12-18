@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     provenance::{ScanCandidate, ScanEvidence, SourceId},
-    source_index_from_label, GameItem, GameMetadata, ManualGameRecord, SourceMetadataObservation,
-    SpinHistoryItem, WeightedPoolGame,
+    GameItem, GameMetadata, ManualGameRecord, SourceMetadataObservation, SpinHistoryItem,
+    WeightedPoolGame,
 };
 
 #[derive(Clone, Debug)]
@@ -25,6 +25,47 @@ pub(crate) struct DerivedWheelData {
     pub(crate) behavior_signal_count: usize,
     pub(crate) suggested_weights: SuggestedWeights,
     pub(crate) adaptive_spin_weights: Vec<f64>,
+    pub(crate) base_count: usize,
+    pub(crate) status_excluded_count: usize,
+    pub(crate) cooldown_excluded_count: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SelectionMode {
+    Equal,
+    Weighted,
+    Adaptive,
+}
+
+impl SelectionMode {
+    pub(crate) fn from_toggles(weighted: bool, adaptive: bool) -> Self {
+        if !weighted {
+            Self::Equal
+        } else if adaptive {
+            Self::Adaptive
+        } else {
+            Self::Weighted
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DecisionCandidate {
+    id: String,
+    sources: Vec<SourceId>,
+    weight: f64,
+    odds: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DecisionTrace {
+    version: u8,
+    mode: SelectionMode,
+    candidates: Vec<DecisionCandidate>,
+    winner_id: String,
 }
 
 #[derive(Clone, Debug)]
@@ -34,6 +75,7 @@ pub(crate) struct SpinOperation {
     pub(crate) effective_weights: Vec<f64>,
     pub(crate) winner_index: usize,
     pub(crate) winner: SpinHistoryItem,
+    pub(crate) decision_trace: Option<DecisionTrace>,
     pub(crate) wheel_labels: Vec<(f64, f64, String)>,
     pub(crate) wheel_background: String,
     pub(crate) transition: String,
@@ -52,7 +94,7 @@ impl SpinOperation {
         assert!(!eligible.is_empty() && winner_index < eligible.len());
         assert_eq!(eligible.len(), effective_weights.len());
         let selected = &eligible[winner_index];
-        let total = effective_weights.iter().sum::<f64>().max(0.0001);
+        let total = effective_weights.iter().sum::<f64>();
         Self {
             id,
             eligible: eligible.to_vec(),
@@ -66,10 +108,31 @@ impl SpinOperation {
                 source_ids: selected.source_ids.clone(),
                 odds: effective_weights[winner_index] / total,
             },
+            decision_trace: None,
             wheel_labels: wheel_labels.to_vec(),
             wheel_background: wheel_background.to_string(),
             transition: transition.to_string(),
         }
+    }
+    pub(crate) fn with_mode(mut self, mode: SelectionMode) -> Self {
+        let total = self.effective_weights.iter().sum::<f64>();
+        self.decision_trace = Some(DecisionTrace {
+            version: 1,
+            mode,
+            candidates: self
+                .eligible
+                .iter()
+                .zip(&self.effective_weights)
+                .map(|(game, weight)| DecisionCandidate {
+                    id: game.id.clone(),
+                    sources: game.source_ids.clone(),
+                    weight: *weight,
+                    odds: weight / total,
+                })
+                .collect(),
+            winner_id: self.eligible[self.winner_index].id.clone(),
+        });
+        self
     }
 }
 
@@ -108,30 +171,78 @@ pub(crate) fn build_weighted_pool(
     manual: &[ManualGameRecord],
     scanned: &[ScanCandidate],
 ) -> Vec<WeightedPoolGame> {
+    build_weighted_pool_with_itchio(
+        include_steamcharts,
+        include_steamdb,
+        include_twitch,
+        include_steam_import,
+        include_manual,
+        include_scanned,
+        weighted_mode,
+        steamcharts_weight,
+        steamdb_weight,
+        twitch_weight,
+        steam_import_weight,
+        manual_weight,
+        scanned_weight,
+        steamcharts,
+        steamdb,
+        twitch,
+        steam_import,
+        manual,
+        scanned,
+        false,
+        1.0,
+        &[],
+    )
+}
+
+pub(crate) fn build_weighted_pool_with_itchio(
+    include_steamcharts: bool,
+    include_steamdb: bool,
+    include_twitch: bool,
+    include_steam_import: bool,
+    include_manual: bool,
+    include_scanned: bool,
+    weighted_mode: bool,
+    steamcharts_weight: f64,
+    steamdb_weight: f64,
+    twitch_weight: f64,
+    steam_import_weight: f64,
+    manual_weight: f64,
+    scanned_weight: f64,
+    steamcharts: &[GameItem],
+    steamdb: &[GameItem],
+    twitch: &[GameItem],
+    steam_import: &[GameItem],
+    manual: &[ManualGameRecord],
+    scanned: &[ScanCandidate],
+    include_itchio: bool,
+    itchio_weight: f64,
+    itchio: &[GameItem],
+) -> Vec<WeightedPoolGame> {
     let mut pool = HashMap::<String, WeightedPoolGame>::new();
+    let mut contributions = HashMap::<(String, SourceId), f64>::new();
 
     let mut insert = |name: &str,
                       source: SourceId,
                       id: Option<String>,
                       base_weight: f64,
                       rank: Option<usize>,
-                      score: Option<u64>,
+                      _score: Option<u64>,
                       scan_evidence: &[ScanEvidence],
                       metadata: Option<&GameMetadata>| {
-        let trimmed = crate::normalize_name(name);
+        let trimmed = name.trim().to_string();
         if trimmed.is_empty() {
             return;
         }
         let label = source.display_label();
         let key =
             id.unwrap_or_else(|| format!("source:{}:{}", source.as_str(), trimmed.to_lowercase()));
-        let score_weight = if weighted_mode {
-            compute_weight(base_weight, rank, score)
-        } else {
-            1.0
-        };
+        let score_weight = compute_weight(base_weight, rank);
+        let contribution = contributions.entry((key.clone(), source)).or_insert(0.0);
+        *contribution = contribution.max(score_weight);
         if let Some(existing) = pool.get_mut(&key) {
-            existing.weight += score_weight;
             if !existing.source_ids.contains(&source) {
                 existing.sources.push(label.to_string());
                 existing.source_ids.push(source);
@@ -221,6 +332,22 @@ pub(crate) fn build_weighted_pool(
             );
         }
     }
+    if include_itchio {
+        for game in itchio {
+            insert(
+                &game.name,
+                SourceId::Itchio,
+                game.app_id
+                    .filter(|id| *id > 0)
+                    .map(|id| format!("steam:{id}")),
+                itchio_weight,
+                game.rank,
+                game.score,
+                &[],
+                Some(&game.metadata),
+            );
+        }
+    }
     if include_steam_import {
         for game in steam_import {
             insert(
@@ -267,7 +394,17 @@ pub(crate) fn build_weighted_pool(
     }
 
     let mut output = pool.into_values().collect::<Vec<_>>();
-    output.sort_by(|left, right| left.name.cmp(&right.name).then(left.id.cmp(&right.id)));
+    output.sort_by(|left, right| left.id.cmp(&right.id));
+    for game in &mut output {
+        game.weight = if weighted_mode {
+            game.source_ids
+                .iter()
+                .map(|source| contributions[&(game.id.clone(), *source)])
+                .sum()
+        } else {
+            1.0
+        };
+    }
     let mut title_counts = HashMap::new();
     for game in &output {
         *title_counts
@@ -308,18 +445,39 @@ pub(crate) fn derive_wheel_data(
     cooldown_spins: usize,
     adaptive_recommendations: bool,
 ) -> DerivedWheelData {
+    derive_selection_data(
+        full_pool,
+        spin_history,
+        cooldown_spins,
+        true,
+        adaptive_recommendations,
+        &[],
+        &[],
+    )
+}
+
+pub(crate) fn derive_selection_data(
+    full_pool: &[WeightedPoolGame],
+    spin_history: &[SpinHistoryItem],
+    cooldown_spins: usize,
+    weighted_mode: bool,
+    adaptive_recommendations: bool,
+    played_ids: &[String],
+    completed_ids: &[String],
+) -> DerivedWheelData {
+    let status_pool = exclude_statused_games(full_pool, played_ids, completed_ids);
     let blocked_ids = spin_history
         .iter()
         .take(cooldown_spins)
-        .filter_map(|entry| entry.id.as_ref().cloned())
+        .filter_map(|entry| entry.id.as_ref())
         .collect::<HashSet<_>>();
     let blocked_legacy_names = spin_history
         .iter()
         .take(cooldown_spins)
         .filter(|entry| entry.id.is_none())
-        .map(|entry| entry.name.to_lowercase())
+        .map(|entry| entry.name.trim().to_lowercase())
         .collect::<HashSet<_>>();
-    let mut spin_pool = full_pool
+    let spin_pool = status_pool
         .iter()
         .filter(|entry| {
             !blocked_ids.contains(&entry.id)
@@ -327,13 +485,8 @@ pub(crate) fn derive_wheel_data(
         })
         .cloned()
         .collect::<Vec<_>>();
-    let cooldown_exhausted = cooldown_spins > 0 && !full_pool.is_empty() && spin_pool.is_empty();
-    if cooldown_exhausted {
-        spin_pool = full_pool.to_vec();
-    }
-
-    let segment_count = spin_pool.len().max(1);
-    let segment_angle = 360.0 / segment_count as f64;
+    let cooldown_exhausted = !status_pool.is_empty() && spin_pool.is_empty();
+    let segment_angle = 360.0 / spin_pool.len().max(1) as f64;
     let wheel_background = if spin_pool.is_empty() {
         "#f4f0e6".to_string()
     } else {
@@ -343,7 +496,7 @@ pub(crate) fn derive_wheel_data(
         .iter()
         .enumerate()
         .map(|(index, pool_game)| {
-            let angle = index as f64 * segment_angle + (segment_angle / 2.0);
+            let angle = index as f64 * segment_angle + segment_angle / 2.0;
             let flip = if angle > 90.0 && angle < 270.0 {
                 180.0
             } else {
@@ -353,29 +506,32 @@ pub(crate) fn derive_wheel_data(
         })
         .collect::<Vec<_>>();
 
-    let behavior_signal_count = spin_history.len().min(20);
-    let behavior_multipliers = compute_behavior_multipliers(spin_history);
+    let (behavior_multipliers, behavior_signal_count) =
+        compute_behavior_multipliers(full_pool, played_ids, completed_ids);
     let suggested_weights = SuggestedWeights {
-        steamcharts: suggested_source_weight(1.2, behavior_multipliers[0]),
-        steamdb: suggested_source_weight(1.15, behavior_multipliers[1]),
-        twitch: suggested_source_weight(1.0, behavior_multipliers[2]),
-        steam_import: suggested_source_weight(1.35, behavior_multipliers[3]),
-        manual: suggested_source_weight(0.9, behavior_multipliers[4]),
-        scanned: suggested_source_weight(1.0, behavior_multipliers[5]),
+        steamcharts: suggested_source_weight(1.2, behavior_multipliers[&SourceId::Steamcharts]),
+        steamdb: suggested_source_weight(1.15, behavior_multipliers[&SourceId::Steamdb]),
+        twitch: suggested_source_weight(1.0, behavior_multipliers[&SourceId::Twitchmetrics]),
+        steam_import: suggested_source_weight(1.35, behavior_multipliers[&SourceId::SteamImport]),
+        manual: suggested_source_weight(0.9, behavior_multipliers[&SourceId::Manual]),
+        scanned: suggested_source_weight(1.0, behavior_multipliers[&SourceId::Scan]),
     };
-    let adaptive_spin_weights = spin_pool
+    let mode = SelectionMode::from_toggles(weighted_mode, adaptive_recommendations);
+    let raw_weights = spin_pool
         .iter()
-        .map(|entry| {
-            let source_multiplier = if adaptive_recommendations {
-                average_source_multiplier(&entry.sources, &behavior_multipliers)
-            } else {
-                1.0
-            };
-            (entry.weight * source_multiplier).max(0.05)
+        .map(|entry| match mode {
+            SelectionMode::Equal => 1.0,
+            SelectionMode::Weighted => entry.weight,
+            SelectionMode::Adaptive => {
+                entry.weight * average_source_multiplier(&entry.source_ids, &behavior_multipliers)
+            }
         })
         .collect::<Vec<_>>();
-
+    let adaptive_spin_weights = calculate_effective_weights(&raw_weights, spin_pool.len());
     DerivedWheelData {
+        base_count: full_pool.len(),
+        status_excluded_count: full_pool.len() - status_pool.len(),
+        cooldown_excluded_count: status_pool.len() - spin_pool.len(),
         spin_pool,
         cooldown_exhausted,
         wheel_background,
@@ -386,24 +542,59 @@ pub(crate) fn derive_wheel_data(
     }
 }
 
-pub(crate) fn pick_weighted_index(weights: &[f64], rng: &mut impl rand::Rng) -> usize {
-    if weights.is_empty() {
-        return 0;
+pub(crate) fn calculate_effective_weights(input: &[f64], count: usize) -> Vec<f64> {
+    let mut weights = if input.len() == count {
+        input
+            .iter()
+            .map(|weight| {
+                if weight.is_finite() && *weight > 0.0 {
+                    *weight
+                } else {
+                    0.0
+                }
+            })
+            .collect::<Vec<_>>()
+    } else {
+        vec![0.0; count]
+    };
+    let total = weights.iter().sum::<f64>();
+    if total == 0.0 {
+        weights.fill(1.0);
+    } else if !total.is_finite() {
+        let maximum = weights.iter().copied().fold(0.0, f64::max);
+        weights.iter_mut().for_each(|weight| *weight /= maximum);
     }
-    let total = weights.iter().map(|value| value.max(0.0)).sum::<f64>();
-    if total <= 0.0 {
-        return rand::RngExt::random_range(rng, 0..weights.len());
-    }
-    let mut cursor = rand::RngExt::random_range(rng, 0.0..total);
-    for (index, weight) in weights.iter().enumerate() {
-        cursor -= weight.max(0.0);
-        if cursor <= 0.0 {
-            return index;
-        }
-    }
-    weights.len() - 1
+    weights
 }
 
+fn draw_weighted_index(weights: &[f64], unit: f64) -> Option<usize> {
+    let total = weights.iter().sum::<f64>();
+    if total <= 0.0 {
+        return None;
+    }
+    let mut cursor = (if unit.is_finite() {
+        unit.clamp(0.0, 1.0 - f64::EPSILON)
+    } else {
+        0.0
+    }) * total;
+    let mut last_positive = None;
+    for (index, weight) in weights.iter().copied().enumerate() {
+        if weight <= 0.0 {
+            continue;
+        }
+        last_positive = Some(index);
+        if cursor < weight {
+            return Some(index);
+        }
+        cursor -= weight;
+    }
+    last_positive
+}
+
+pub(crate) fn pick_weighted_index(weights: &[f64], rng: &mut impl rand::Rng) -> usize {
+    let effective = calculate_effective_weights(weights, weights.len());
+    draw_weighted_index(&effective, rand::RngExt::random::<f64>(rng)).unwrap_or(0)
+}
 pub(crate) fn spin_target_rotation(
     count: usize,
     selected_index: usize,
@@ -693,6 +884,159 @@ mod tests {
         );
     }
 
+    #[test]
+    fn shared_selection_golden_v1() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/selection-golden-v1.json"
+        ))
+        .unwrap();
+        let entries = fixture["entries"].as_array().unwrap();
+        let games = |source: &str| {
+            entries
+                .iter()
+                .filter(|entry| entry["source"] == source)
+                .map(|entry| GameItem {
+                    name: entry["name"].as_str().unwrap().to_string(),
+                    rank: entry["rank"].as_u64().map(|value| value as usize),
+                    app_id: entry["appId"].as_u64(),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>()
+        };
+        let manual = entries
+            .iter()
+            .filter(|entry| entry["source"] == "manual")
+            .map(|entry| ManualGameRecord {
+                id: entry["id"].as_str().unwrap().to_string(),
+                name: entry["name"].as_str().unwrap().to_string(),
+            })
+            .collect::<Vec<_>>();
+        for case in fixture["cases"].as_array().unwrap() {
+            let weighted = case["weighted"].as_bool().unwrap();
+            let adaptive = case["adaptive"].as_bool().unwrap();
+            let pool = build_weighted_pool(
+                true,
+                true,
+                false,
+                false,
+                true,
+                false,
+                weighted,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
+                &games("steamcharts"),
+                &games("steamdb"),
+                &[],
+                &[],
+                &manual,
+                &[],
+            );
+            let ids =
+                |field: &str| serde_json::from_value::<Vec<String>>(case[field].clone()).unwrap();
+            let cooldown = ids("cooldown")
+                .into_iter()
+                .map(|id| SpinHistoryItem {
+                    id: Some(id),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>();
+            let derived = super::derive_selection_data(
+                &pool,
+                &cooldown,
+                cooldown.len(),
+                weighted,
+                adaptive,
+                &ids("played"),
+                &[],
+            );
+            let expected = ids("ids");
+            assert_eq!(
+                derived
+                    .spin_pool
+                    .iter()
+                    .map(|game| game.id.clone())
+                    .collect::<Vec<_>>(),
+                expected
+            );
+            assert_eq!(
+                derived.status_excluded_count as u64,
+                case["statusExcluded"].as_u64().unwrap()
+            );
+            assert_eq!(
+                derived.cooldown_excluded_count as u64,
+                case["cooldownExcluded"].as_u64().unwrap()
+            );
+            let expected_weights: Vec<f64> =
+                serde_json::from_value(case["weights"].clone()).unwrap();
+            assert_eq!(derived.adaptive_spin_weights.len(), expected_weights.len());
+            for (actual, expected) in derived.adaptive_spin_weights.iter().zip(expected_weights) {
+                assert!((actual - expected).abs() < 1e-9);
+            }
+            let selected = super::draw_weighted_index(
+                &derived.adaptive_spin_weights,
+                case["unit"].as_f64().unwrap(),
+            );
+            match selected {
+                Some(index) => {
+                    let operation = SpinOperation::new(
+                        1,
+                        &derived.spin_pool,
+                        &derived.adaptive_spin_weights,
+                        index,
+                        &[],
+                        "",
+                        "",
+                    )
+                    .with_mode(super::SelectionMode::from_toggles(weighted, adaptive));
+                    let trace = operation.decision_trace.unwrap();
+                    assert_eq!(Some(trace.winner_id.as_str()), case["winner"].as_str());
+                    assert_eq!(serde_json::to_value(trace.mode).unwrap(), case["mode"]);
+                    assert_eq!(trace.version, 1);
+                    assert!(
+                        (trace
+                            .candidates
+                            .iter()
+                            .map(|candidate| candidate.odds)
+                            .sum::<f64>()
+                            - 1.0)
+                            .abs()
+                            < 1e-9
+                    );
+                }
+                None => assert!(case["winner"].is_null()),
+            }
+        }
+    }
+
+    #[test]
+    fn effective_weights_reject_invalid_and_skip_zero_boundaries() {
+        let effective =
+            super::calculate_effective_weights(&[0.0, -3.0, f64::NAN, f64::INFINITY, 3.0], 5);
+        assert_eq!(effective, [0.0, 0.0, 0.0, 0.0, 3.0]);
+        assert_eq!(super::draw_weighted_index(&effective, 0.0), Some(4));
+        assert_eq!(
+            super::calculate_effective_weights(&[0.0, 0.0], 2),
+            [1.0, 1.0]
+        );
+        assert_eq!(super::calculate_effective_weights(&[5.0], 2), [1.0, 1.0]);
+        let huge = super::calculate_effective_weights(&[f64::MAX, f64::MAX, 0.0], 3);
+        assert_eq!(huge, [1.0, 1.0, 0.0]);
+        assert_eq!(super::draw_weighted_index(&huge, 0.5), Some(1));
+        assert_eq!(super::draw_weighted_index(&huge, 1.0), Some(1));
+        let mut state = 8675309_u32;
+        let mut count = 0;
+        for _ in 0..10000 {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            if super::draw_weighted_index(&[1.0, 3.0], state as f64 / 4294967296.0) == Some(0) {
+                count += 1;
+            }
+        }
+        assert!((count as f64 / 10000.0 - 0.25).abs() < 0.025);
+    }
     fn index_at_top_pointer(count: usize, rotation: f64) -> usize {
         ((-rotation).rem_euclid(360.0) / (360.0 / count as f64)).floor() as usize
     }
@@ -779,55 +1123,71 @@ mod tests {
     }
 }
 
-fn compute_weight(base_weight: f64, rank: Option<usize>, score: Option<u64>) -> f64 {
-    let base = base_weight.clamp(0.1, 3.0);
+fn compute_weight(source_weight: f64, rank: Option<usize>) -> f64 {
+    let base = if source_weight.is_finite() && source_weight > 0.0 {
+        source_weight.min(3.0)
+    } else {
+        0.0
+    };
     let rank_boost = rank
-        .map(|value| (1.45 - ((value.saturating_sub(1)) as f64 / 40.0)).max(0.7))
+        .filter(|rank| *rank > 0)
+        .map(|value| (1.45 - (value.saturating_sub(1) as f64 / 40.0)).max(0.7))
         .unwrap_or(1.0);
-    let score_boost = score
-        .map(|value| (1.0 + ((value as f64 + 10.0).log10() / 4.0)).min(1.9))
-        .unwrap_or(1.0);
-    (base * rank_boost * score_boost).max(0.1)
+    base * rank_boost
 }
 
-fn compute_behavior_multipliers(history: &[SpinHistoryItem]) -> [f64; 6] {
-    let mut scores = [0.0_f64; 6];
-    for (index, entry) in history.iter().take(20).enumerate() {
-        let recency = (1.0 - (index as f64 / 24.0)).max(0.22);
-        for source in entry.sources.split('+') {
-            if let Some(source_index) = source_index_from_label(source) {
-                scores[source_index] += 0.55 * recency;
+fn compute_behavior_multipliers(
+    pool: &[WeightedPoolGame],
+    played_ids: &[String],
+    completed_ids: &[String],
+) -> (HashMap<SourceId, f64>, usize) {
+    let mut signals = HashMap::<&str, f64>::new();
+    for id in played_ids {
+        signals.insert(id, 1.4);
+    }
+    for id in completed_ids {
+        signals.insert(id, 2.2);
+    }
+    let mut scores = HashMap::from([
+        (SourceId::Steamcharts, 0.0),
+        (SourceId::Steamdb, 0.0),
+        (SourceId::Twitchmetrics, 0.0),
+        (SourceId::Itchio, 0.0),
+        (SourceId::SteamImport, 0.0),
+        (SourceId::Manual, 0.0),
+        (SourceId::Scan, 0.0),
+    ]);
+    for game in pool {
+        if let Some(signal) = signals.get(game.id.as_str()) {
+            for source in &game.source_ids {
+                *scores.entry(*source).or_insert(0.0) += signal;
             }
         }
     }
-
-    let max_score = scores.iter().copied().fold(0.0_f64, f64::max);
-    if max_score <= 0.0 {
-        return [1.0; 6];
-    }
-
-    scores.map(|score| {
-        let normalized = score / max_score;
-        (0.78 + normalized * 0.62).clamp(0.72, 1.45)
-    })
+    let maximum = scores.values().copied().fold(0.0, f64::max);
+    let multipliers = scores
+        .into_iter()
+        .map(|(source, score)| {
+            (
+                source,
+                if maximum > 0.0 {
+                    0.78 + score / maximum * 0.62
+                } else {
+                    1.0
+                },
+            )
+        })
+        .collect();
+    (multipliers, signals.len())
 }
 
-fn average_source_multiplier(sources: &[String], multipliers: &[f64; 6]) -> f64 {
-    let mut total = 0.0;
-    let mut count = 0_u32;
-    for source in sources {
-        if let Some(index) = source_index_from_label(source) {
-            total += multipliers[index];
-            count += 1;
-        }
-    }
-    if count == 0 {
-        1.0
-    } else {
-        total / count as f64
-    }
+fn average_source_multiplier(sources: &[SourceId], multipliers: &HashMap<SourceId, f64>) -> f64 {
+    sources
+        .iter()
+        .map(|source| multipliers.get(source).copied().unwrap_or(1.0))
+        .sum::<f64>()
+        / sources.len().max(1) as f64
 }
-
 fn suggested_source_weight(base_weight: f64, multiplier: f64) -> f64 {
     ((base_weight * multiplier).clamp(0.1, 3.0) * 10.0).round() / 10.0
 }

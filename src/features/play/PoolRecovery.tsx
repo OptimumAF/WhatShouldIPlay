@@ -1,0 +1,59 @@
+import { useTranslation } from "react-i18next";
+import { defaultFilters, type AdvancedFilters } from "../../lib/appConfig";
+import type { FilterReasonCounts } from "../../lib/selection";
+
+export interface PoolRecoveryProps {
+  basePoolCount: number;
+  filterReasonCounts: FilterReasonCounts;
+  invalidFilterRange: boolean;
+  filterTagUnavailable: boolean;
+  unknownExcludedCount: number;
+  statusExcludedCount: number;
+  cooldownExcludedCount: number;
+  filters: AdvancedFilters;
+  loading: boolean;
+  unavailable: boolean;
+  retry: () => void;
+  change: (patch: Partial<AdvancedFilters>) => void;
+  shorten: () => void;
+}
+
+export function PoolRecovery(props: PoolRecoveryProps) {
+  const { i18n } = useTranslation();
+  const es = i18n.language.startsWith("es");
+  const { filters, change, basePoolCount, statusExcludedCount, cooldownExcludedCount } = props;
+  const reasons: Record<keyof FilterReasonCounts, [string, Partial<AdvancedFilters>]> = {
+    availability: [es ? "Disponibilidad" : "Availability", { availability: "any" }],
+    platform: [es ? "Plataforma" : "Platform", { platform: "any" }],
+    tag: [filters.tag, { tag: "any" }],
+    length: [es ? "Duración total" : "Completion time", { length: "any" }],
+    releaseDate: [es ? "Fecha de lanzamiento" : "Release date", { releaseFrom: "", releaseTo: "" }],
+    price: [es ? "Precio" : "Price", { freeOnly: false, maxPriceUsd: defaultFilters.maxPriceUsd }],
+    sessionMinutes: [es ? "Tiempo" : "Session time", { sessionMinutes: undefined }],
+    players: [es ? "Jugadores" : "Players", { minPlayers: undefined }],
+  };
+  const excluded = Object.values(props.filterReasonCounts).reduce((sum, n) => sum + n, 0);
+  return <div className="pool-recovery">
+    {props.loading && <p role="status">{es ? "Buscando tendencias…" : "Checking trends…"}</p>}
+    {props.unavailable && <p role="status">{es ? "Tendencias no disponibles." : "Trends unavailable."}{" "}
+      <button className="ghost" onClick={props.retry}>{es ? "Reintentar" : "Retry"}</button></p>}
+    {props.invalidFilterRange && <p role="alert">{es ? "Intervalo inválido." : "Invalid range."}{" "}
+      <button className="ghost" onClick={() => change({releaseTo: ""})}>{es ? "Quitar fecha final" : "Remove end date"}</button></p>}
+    {props.filterTagUnavailable && <p>{es ? "Etiqueta no disponible" : "Unavailable tag"} · {filters.tag}
+      <button className="ghost" onClick={() => change({tag:"any"})}>{es ? "Quitar etiqueta" : "Clear tag"}</button></p>}
+    {excluded + statusExcludedCount + cooldownExcludedCount > 0 && <details open={excluded + statusExcludedCount + cooldownExcludedCount === basePoolCount}>
+      <summary>{es ? "Exclusiones" : "Exclusions"} · {excluded + statusExcludedCount + cooldownExcludedCount} / {basePoolCount}</summary>
+      <p>{es ? "Estado" : "Status"} {statusExcludedCount} · {es ? "Pausa" : "Cooldown"} {cooldownExcludedCount}</p>
+      <div className="button-row">
+        {(Object.keys(reasons) as (keyof FilterReasonCounts)[]).map((reason) =>
+          props.filterReasonCounts[reason] > 0 && <button key={reason} className="ghost" onClick={() => change(reasons[reason][1])}>
+            {es ? "Quitar" : "Remove"} · {reasons[reason][0]} ({props.filterReasonCounts[reason]})
+          </button>)}
+        {props.unknownExcludedCount > 0 && !filters.includeUnknowns && <button className="ghost" onClick={() => change({includeUnknowns:true})}>
+          {es ? "Aceptar datos desconocidos salvo plataforma y disponibilidad" : "Allow unknowns except platform and availability"}
+        </button>}
+        {cooldownExcludedCount > 0 && <button className="ghost" onClick={props.shorten}>{es ? "Desactivar pausa" : "Turn off cooldown"}</button>}
+      </div>
+    </details>}
+  </div>;
+}

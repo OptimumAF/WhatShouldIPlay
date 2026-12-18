@@ -48,7 +48,15 @@ The packaging workflow downloads the exact candidate again on separate GitHub-ho
 - Ubuntu verifies Debian package metadata, ownership, binaries and the desktop launcher. It installs, reinstalls, removes and restores the original package in the disposable VM. Synthetic saved data must remain byte-identical. The restored app performs a new native pick and restarts with its own workspace.
 - macOS validates archive paths, bundle identity, version and architecture. It launches from an isolated Applications directory, checks the writer lock and preserves synthetic saves during bundle replacement, removal and restoration. A process and writer lease check cannot establish visual or Gatekeeper acceptance.
 
-These rehearsals restore the same candidate bytes. The last public v0.2.4 app kept manual titles in memory. A historical binary upgrade, an earlier-version rollback and signed distribution each need distinct evidence.
+The hosted rehearsals restore the same candidate bytes. The Windows and macOS legacy profile comes from the b4f8203 writer. The last public tag v0.2.4 was Windows-only and kept manual games in memory. Its downloadable executable used a temporary certificate. Never install a temporary root for a rehearsal.
+
+For an additional Windows upgrade check, build v0.2.4 at 824ad3e in an isolated worktree and target directory. That tag did not commit a lockfile. Generate and retain a lockfile there with Rust 1.93.1, then build with `--locked`. Use a verified candidate from this repository and your own local build of that tag. From the current repository on D with dependencies installed, run the following in PowerShell.
+
+```powershell
+./scripts/test-native-quality.ps1 -Only cross-version -Exe $candidateExe -Revision $candidateCommit -PreviousSourceBuild $previousExe
+```
+
+The test stages both applications in a new test folder, exercises the previous manual list and injects a distinct historical v3 profile. It checks the migrated receipt and statuses after a real edit, restores the earlier executable, checks both saves against protected copies, then reinstalls and verifies the new app. Keep the evidence directory and both hashes. This checks source compatibility, separately from the trust and packaging of the old download.
 
 Use independently controlled clean test profiles or machines. Record the package filename/hash, source commit, OS/version and architecture, and the exact result for each supported platform.
 

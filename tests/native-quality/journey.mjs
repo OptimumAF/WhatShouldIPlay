@@ -14,7 +14,7 @@ const endpoint = process.env.WSIP_NATIVE_QUALITY_CDP;
 const stateDir = process.env.WSIP_DATA_DIR;
 if (!root?.startsWith("D:\\") || !stateDir?.startsWith(root + "\\") ||
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint ?? "") ||
-    !["journey", "restart", "rollback", "legacy-upgrade", "draw-odds", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
+    !["journey", "restart", "rollback", "previous-start", "previous-rollback", "upgraded-restart", "legacy-upgrade", "draw-odds", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
   throw Error("Run the synthetic Windows native quality PowerShell harness.");
 }
 const report = { phase, hardware: { cpu: cpus()[0]?.model, logicalProcessors: cpus().length, memoryBytes: totalmem(), platform: platform(), release: release() },
@@ -134,7 +134,9 @@ const measure = async action => {
   return Math.round((performance.now() - start) * 10) / 10;
 };
 try {
-  await expect(page.locator(".room-header")).toContainText("WhatShouldIPlay", {timeout: 15000});
+  const previous = phase === "previous-start" || phase === "previous-rollback";
+  if (previous) await expect(page.getByRole("heading", {name:"Spin For Your Next Game"})).toBeVisible({timeout:15000});
+  else await expect(page.locator(".room-header")).toContainText("WhatShouldIPlay", {timeout: 15000});
   await page.evaluate(() => {
     window.__wsipNativeQualityStep="startup";
     window.__wsipNativeQuality = { longTasks: [], layoutShifts: [] };
@@ -152,10 +154,18 @@ try {
     }).observe({type:"layout-shift",buffered:true});
   });
   report.webView = { version: browser.version(), url: page.url(), title: await page.title(), viewport: await pageState("initial") };
-  if (phase === "legacy-upgrade") {
+  if (previous) {
+    await expect(page.getByText("Current pool: 0 unique games", {exact:true})).toBeVisible();
+    await page.locator("textarea").fill("Synthetic earlier session");
+    await button("Add Manual Games").click();
+    await expect(page.getByText("Current pool: 1 unique games", {exact:true})).toBeVisible();
+    await shot(phase, page.locator(".wheel"));
+    check("v0.2.4 source build starts with an empty pool and accepts a manual game in memory");
+  } else if (phase === "legacy-upgrade" || phase === "upgraded-restart") {
     const receipt = page.getByRole("region", {name: "Chosen game result"});
     await expect(receipt).toHaveAccessibleDescription(/North Fixture.*33\.3%/);
-    await page.getByLabel("Theme").selectOption("high-contrast");
+    if (phase === "legacy-upgrade") await page.getByLabel("Theme").selectOption("high-contrast");
+    else await expect(page.getByLabel("Theme")).toHaveValue("high-contrast");
     await expect.poll(() => existsSync(join(stateDir, "desktop-state.v4.json"))).toBe(true);
     await expect.poll(() => state().settings.theme).toBe("high-contrast");
     const original = JSON.parse(readFileSync(join(stateDir, "desktop-state.v3.json"), "utf8")).state;
@@ -167,7 +177,7 @@ try {
     for (const [field, value] of Object.entries(original.history[0])) {
       assert.deepEqual(saved.history[0][field], value, field);
     }
-    await shot("legacy-receipt", receipt);
+    await shot(phase + "-receipt", receipt);
     await nav("Library").click();
     for (const {name} of original.manual_records) await expect(page.getByText(name, {exact:true}).first()).toBeVisible();
     check("Historical v3 writer to v4 settings save preserves records, receipt and statuses");

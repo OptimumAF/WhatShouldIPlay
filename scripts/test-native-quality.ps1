@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Exe,
     [string]$Revision=(git rev-parse HEAD),
-    [ValidateSet('all','portable','draw-odds','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
+    [string]$PreviousSourceBuild,
+    [ValidateSet('all','cross-version','portable','draw-odds','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
     [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
     [ValidateScript({$_ -eq 0 -or ($_ -ge 1024 -and $_ -le 65535)})][int]$Port=0
 )
@@ -203,6 +204,53 @@ function Invoke-Case([string]$Case,[string]$State,[int]$Width,[int]$Height){
 }
 Write-Report
 Write-Output "Native quality evidence: $root"
+if($Only -eq 'cross-version'){
+    # Use a locally built copy of tag v0.2.4. That release's published file
+    # used a temporary signing certificate. Never modify a trust store.
+    if(!$PreviousSourceBuild){throw 'Supply the v0.2.4 source build for this rehearsal.'}
+    $previous=(Resolve-Path -LiteralPath $PreviousSourceBuild).Path
+    if(!$previous.StartsWith('D:\',[StringComparison]::OrdinalIgnoreCase) -or
+       [IO.Path]::GetFileName($previous) -ne 'pick-a-game-desktop.exe'){
+        throw 'Expected the desktop source build on D:.'
+    }
+    $report.previousSha256=(Get-FileHash -LiteralPath $previous).Hash
+    if($report.previousSha256 -eq $report.exeSha256){throw 'Expected distinct previous and current bytes.'}
+    $package=$Exe
+    $Exe=Join-Path $root 'installed.exe'
+    $previousArchive=Join-Path $root 'original-v024.exe'
+    $workspace=New-Workspace 'fresh' 0
+    Copy-Item -LiteralPath $previous -Destination $Exe
+    Invoke-Case 'previous-start' $workspace 1224 880
+    if(!$report.phases[-1].closed -or $report.phases[-1].exitCode){throw 'Previous app did not start cleanly.'}
+    if(@(Get-ChildItem -LiteralPath $workspace -Force).Count){throw 'Unexpected previous-version workspace.'}
+    # The public version kept manual games in memory. The next development
+    # revision wrote v3, so place its real save beside the in-place upgrade.
+    $fixture=Join-Path $repo 'tests/fixtures/desktop-state.v3.json'
+    Copy-Item -LiteralPath $fixture -Destination $workspace
+    Move-Item -LiteralPath $Exe -Destination $previousArchive
+    Copy-Item -LiteralPath $package -Destination $Exe
+    if((Get-FileHash -LiteralPath $Exe).Hash -ne $report.exeSha256){throw 'Upgrade checksum mismatch.'}
+    Invoke-Case 'legacy-upgrade' $workspace 1224 880
+    if(!$report.phases[-1].closed -or $report.phases[-1].exitCode){throw 'Upgrade failed.'}
+    $primary=Join-Path $workspace 'desktop-state.v4.json'
+    $snapshot=(Get-FileHash -LiteralPath $primary).Hash
+    $protected=Join-Path $root 'protected-state'
+    Copy-Item -LiteralPath $workspace -Destination $protected -Recurse
+    Move-Item -LiteralPath $Exe -Destination (Join-Path $root 'preserved-candidate.exe')
+    Copy-Item -LiteralPath $previousArchive -Destination $Exe
+    if((Get-FileHash -LiteralPath $Exe).Hash -ne $report.previousSha256){throw 'Previous checksum mismatch.'}
+    Invoke-Case 'previous-rollback' $workspace 1224 880
+    if(!$report.phases[-1].closed -or $report.phases[-1].exitCode){throw 'Previous version did not reopen.'}
+    foreach($profile in $workspace,$protected){
+        if((Get-FileHash -LiteralPath (Join-Path $profile 'desktop-state.v4.json')).Hash -ne $snapshot -or
+           (Get-FileHash -LiteralPath (Join-Path $profile 'desktop-state.v3.json')).Hash -ne (Get-FileHash -LiteralPath $fixture).Hash){
+            throw 'Rollback altered the legacy or upgraded save.'
+        }
+    }
+    Move-Item -LiteralPath $Exe -Destination (Join-Path $root 'reopened-previous.exe')
+    Copy-Item -LiteralPath $package -Destination $Exe
+    Invoke-Case 'upgraded-restart' $workspace 1224 880
+}
 if($Only -eq 'portable'){
     # Exercise the release bytes in a disposable portable install. The previous
     # public app did not persist libraries. Use a supported v3 store to exercise

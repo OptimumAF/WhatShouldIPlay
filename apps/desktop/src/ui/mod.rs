@@ -528,6 +528,11 @@ pub(crate) fn render_wheel_panel(
         || spin_history()
             .first()
             .is_some_and(|entry| entry.choice_method.as_deref() == Some("shortlist"));
+    let receipt_key = spin_history()
+        .first()
+        .and_then(|entry| entry.spun_at.clone())
+        .unwrap_or_default();
+    let focus_new_receipt = display.is_some();
     rsx! {
         section { class: "panel panel-primary",
             h2 { "{tr(lang, \"Wheel\", \"Ruleta\")}" }
@@ -541,6 +546,23 @@ pub(crate) fn render_wheel_panel(
             p { class: "muted", {format!("{} {} · {} {} · {} {}", base_count, tr(lang, "in selected sources", "en fuentes seleccionadas"), status_excluded_count, tr(lang, "excluded by status", "excluidos por estado"), cooldown_excluded_count, tr(lang, "recent", "recientes"))} }
             if cooldown_exhausted {
                 button { class: "ghost", onclick: move |_| cooldown_spins.set(0), {tr(lang, "Remove cooldown", "Quitar enfriamiento")} }
+            }
+            {crate::shortlist::render_switch(lang,shortlist,spinning())}
+            if (shortlist.showing)(){
+                {crate::shortlist::render_shortlist(lang,shortlist,&shortlist_pool,&shortlist_weights,attributes,spinning,move |index|begin_shortlist(true,Some(index)))}
+            }
+            if !(shortlist.showing)(){
+            div { class: "button-row",
+                button {
+                    "data-couch-pick":"true",disabled:spinning()||empty,
+                    onclick:move |_|begin_spin(false,None),
+                    "{spin_button_label}"
+                }
+                button {class:"ghost",disabled:spinning()||empty,onclick:move |_|begin_instant(true,None),{tr(lang,"Instant pick","Elegir al instante")}}
+                if spinning() { button {class:"ghost",onclick:move |_|{
+                    if let Some(operation)=pending_spin(){finalize_spin_result(operation.id,spinning,pending_spin,winner,winner_sources,winner_odds,spin_history,journal,result_dismissed);}
+                },{tr(lang,"Skip reveal","Saltar animación")}} }
+            }
             }
             if empty {
                 section { class: "import-empty-state",
@@ -580,10 +602,46 @@ pub(crate) fn render_wheel_panel(
                     }
                 }
             }
-            {crate::shortlist::render_switch(lang,shortlist,spinning())}
-            if (shortlist.showing)(){
-                {crate::shortlist::render_shortlist(lang,shortlist,&shortlist_pool,&shortlist_weights,attributes,spinning,move |index|begin_shortlist(true,Some(index)))}
-            }else{
+            if let Some(error) = local_storage_error() {
+                p { role: "alert", "{error}" }
+            }
+            if !winner().is_empty() && result_dismissed(){
+                button{class:"ghost",onclick:move |_|result_dismissed.set(false),{tr(lang,"Show last result","Mostrar último resultado")}}
+            }
+            if !winner().is_empty() && !result_dismissed() {
+                div { key:"{receipt_key}", class: "winner winner-rich", role: "region", tabindex:"-1","data-wsip-result":"true","aria-label":tr(lang,"Chosen game result","Resultado de juego elegido"),
+                    onmounted:move |event|async move {if focus_new_receipt{let _=event.data().set_focus(true).await;}},
+                    onkeydown:move |event|{if event.key()==Key::Escape{result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");}},
+                    button{class:"ghost",onclick:move |_|{result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");},{tr(lang,"Close result","Cerrar resultado")}}
+                    p { "{you_should_play_label}" }
+                    strong { "{winner}" }
+                    p { "{tr(lang, \"Sources\", \"Fuentes\")}" }
+                    div { class: "source-chip-row",
+                        for source in winner_sources().split('+') {
+                            span {
+                                class: "source-chip",
+                                "data-source": source_chip_attr(source),
+                                "{source_label_for_display(lang, source)}"
+                            }
+                        }
+                    }
+                    p { class: "muted", "{winner_availability}" }
+                    p { {format!("{}: {}", if selected_shortlist{tr(lang,"Wheel odds (your shortlist choice)","Probabilidad de ruleta (tu elección de lista)")}else{tr(lang,"Odds this spin","Probabilidad en este giro")}, format_odds(winner_odds()))} }
+                    if let Some(id) = result_id {
+                        if id.starts_with("manual:")&&!manual_records().iter().any(|record|record.id==id){p{class:"muted",{tr(lang,"This manual game was removed from your library. Restore it to edit outcomes.","Este juego manual se eliminó de tu biblioteca. Restáuralo para editar resultados.")}}}else{
+                        {game_status_actions(lang, &id,&winner_name,journal,attributes,played_ids,completed_ids)}
+                        {crate::journal::render_result_actions(lang,journal,attributes,&id,&winner_name)}
+                        }
+                        p { class: "muted", {tr(lang, "Open the game in your launcher when ready.", "Abre el juego en tu plataforma cuando quieras.")} }
+                        if let Some(url)=result_url {
+                            a {href:"{url}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Open game page","Abrir página del juego")}}
+                        }else if let Some(app_id)=id.strip_prefix("steam:").and_then(|value|value.parse::<u64>().ok()).filter(|id|*id>0){
+                            a {href:"https://store.steampowered.com/app/{app_id}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Steam game page","Página del juego en Steam")}}
+                        }
+                    }
+                }
+            }
+            if !(shortlist.showing)(){
             if visible_count > 50 {
                 p {class:"muted", {tr(lang,"Large pool: the compact brass reveal is decorative. The chosen ID and odds come from the full eligible pool.","Grupo grande: la representación compacta es decorativa. El juego elegido y sus probabilidades provienen de todos los candidatos.")}}
             }
@@ -636,17 +694,6 @@ pub(crate) fn render_wheel_panel(
                 }
                 p { class: "wheel-caption", "{tr(lang, \"Equal-sized slices are a visual reveal. Draw odds follow your selection rules.\", \"Las secciones iguales son una representación visual. Las probabilidades siguen tus reglas.\")}" }
             }
-            div { class: "button-row",
-                button {
-                    "data-couch-pick":"true",disabled:spinning()||empty,
-                    onclick:move |_|begin_spin(false,None),
-                    "{spin_button_label}"
-                }
-                button {class:"ghost",disabled:spinning()||empty,onclick:move |_|begin_instant(true,None),{tr(lang,"Instant pick","Elegir al instante")}}
-                if spinning() { button {class:"ghost",onclick:move |_|{
-                    if let Some(operation)=pending_spin(){finalize_spin_result(operation.id,spinning,pending_spin,winner,winner_sources,winner_odds,spin_history,journal,result_dismissed);}
-                },{tr(lang,"Skip reveal","Saltar animación")}} }
-            }
             }
             if !current_candidates.is_empty(){
                 details {class:"pool-preview",summary { {format!("{} ({})",tr(lang,"Eligible games and odds","Juegos disponibles y probabilidades"),eligible_count)} }
@@ -654,44 +701,7 @@ pub(crate) fn render_wheel_panel(
                     if eligible_count>60{p {class:"muted",{tr(lang,"First 60 shown. Every eligible candidate participates in the draw.","Se muestran los primeros 60. Todos los candidatos participan en la elección.")}}}
                 }
             }
-            if let Some(error) = local_storage_error() {
-                p { role: "alert", "{error}" }
-            }
-            if !winner().is_empty() && result_dismissed(){
-                button{class:"ghost",onclick:move |_|result_dismissed.set(false),{tr(lang,"Show last result","Mostrar último resultado")}}
-            }
-            if !winner().is_empty() && !result_dismissed() {
-                div { class: "winner winner-rich", role: "region", tabindex:"-1","data-wsip-result":"true","aria-label":tr(lang,"Chosen game result","Resultado de juego elegido"),
-                    onkeydown:move |event|{if event.key()==Key::Escape{result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");}},
-                    button{class:"ghost",onclick:move |_|{result_dismissed.set(true);document::eval("document.querySelector('[data-couch-pick]')?.focus();");},{tr(lang,"Close result","Cerrar resultado")}}
-                    p { "{you_should_play_label}" }
-                    strong { "{winner}" }
-                    p { "{tr(lang, \"Sources\", \"Fuentes\")}" }
-                    div { class: "source-chip-row",
-                        for source in winner_sources().split('+') {
-                            span {
-                                class: "source-chip",
-                                "data-source": source_chip_attr(source),
-                                "{source_label_for_display(lang, source)}"
-                            }
-                        }
-                    }
-                    p { class: "muted", "{winner_availability}" }
-                    p { {format!("{}: {}", if selected_shortlist{tr(lang,"Wheel odds (your shortlist choice)","Probabilidad de ruleta (tu elección de lista)")}else{tr(lang,"Odds this spin","Probabilidad en este giro")}, format_odds(winner_odds()))} }
-                    if let Some(id) = result_id {
-                        if id.starts_with("manual:")&&!manual_records().iter().any(|record|record.id==id){p{class:"muted",{tr(lang,"This manual game was removed from your library. Restore it to edit outcomes.","Este juego manual se eliminó de tu biblioteca. Restáuralo para editar resultados.")}}}else{
-                        {game_status_actions(lang, &id,&winner_name,journal,attributes,played_ids,completed_ids)}
-                        {crate::journal::render_result_actions(lang,journal,attributes,&id,&winner_name)}
-                        }
-                        p { class: "muted", {tr(lang, "Open the game in your launcher when ready.", "Abre el juego en tu plataforma cuando quieras.")} }
-                        if let Some(url)=result_url {
-                            a {href:"{url}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Open game page","Abrir página del juego")}}
-                        }else if let Some(app_id)=id.strip_prefix("steam:").and_then(|value|value.parse::<u64>().ok()).filter(|id|*id>0){
-                            a {href:"https://store.steampowered.com/app/{app_id}",target:"_blank",rel:"noopener noreferrer",{tr(lang,"Steam game page","Página del juego en Steam")}}
-                        }
-                    }
-                }
-            }
+
         }
     }
 }
@@ -894,9 +904,6 @@ fn finalize_spin_result(
         );
     }
     result_dismissed.set(false);
-    document::eval(
-        "requestAnimationFrame(()=>document.querySelector('[data-wsip-result]')?.focus());",
-    );
     let mut history = spin_history();
     history.insert(0, selected);
     if history.len() > 30 {

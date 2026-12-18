@@ -381,7 +381,12 @@ fn parse_ui_lang(value: &str) -> UiLang {
 }
 
 fn main() {
-    dioxus::launch(App);
+    dioxus::LaunchBuilder::desktop()
+        .with_cfg(
+            dioxus::desktop::Config::new()
+                .with_window(dioxus::desktop::WindowBuilder::new().with_title("WhatShouldIPlay")),
+        )
+        .launch(App);
 }
 
 fn host_platform_class() -> &'static str {
@@ -914,8 +919,11 @@ fn App() -> Element {
                 }
 
                 if (layout.active_task)() == "tonight" {
-                    div { class: "content-stack",
-                    {filters::render_filters(lang, settings.filters,&collection_items, filter_excluded, filter_unknown,false)}
+                    div { class: "content-stack tonight-workspace",
+                    details {class:"tonight-filters",
+                        summary { {format!("{} · {} {}",tr(lang,"Filters and session","Filtros y sesión"),filter_excluded,tr(lang,"excluded","excluidos"))} }
+                        {filters::render_filters(lang, settings.filters,&collection_items, filter_excluded, filter_unknown,false)}
+                    }
                     if snoozed_count>0 { p {class:"muted",{format!("{} {}",snoozed_count,tr(lang,"games snoozed until their chosen time.","juegos pospuestos hasta la fecha elegida."))}} }
                     {render_wheel_panel(
                         lang,

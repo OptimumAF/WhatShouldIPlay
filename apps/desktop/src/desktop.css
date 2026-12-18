@@ -111,3 +111,13 @@ textarea { resize: vertical; margin-top: var(--space-2); }
 .source-health-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:var(--space-3);margin-top:var(--space-3);}
 .source-health-card{display:grid;gap:var(--space-1);border:1px solid var(--rule);border-radius:var(--radius-md);padding:var(--space-3);}
 .source-health-card small{overflow-wrap:anywhere;}
+.tonight-filters{border:1px solid var(--border);border-radius:var(--radius-md);background:var(--paper);}
+.tonight-filters>summary{cursor:pointer;padding:var(--space-3);font-weight:600;color:var(--brand);}
+.tonight-filters>section{box-shadow:none;border:0;border-top:1px solid var(--rule);border-radius:0;}
+.panel-primary>h2,.panel-primary>p{margin:0;}
+@media (max-width:900px){
+  .layout:not([data-couch="true"]){padding:12px 16px;gap:var(--space-2);}
+  .room-header{gap:var(--space-2);padding:var(--space-2) 0;}
+  .room-status{margin:0;}
+  .workspace,.content-stack{gap:var(--space-2);}
+}

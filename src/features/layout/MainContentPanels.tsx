@@ -20,6 +20,9 @@ interface HistoryDisplayItem {
   odds: string;
 }
 
+import { useRoom } from "../RoomContext";
+import { LocalWorkspacePanel } from "../settings/LocalWorkspacePanel";
+
 export interface MainContentPanelsProps {
   showPlayPane: boolean;
   recovery: import("../play/PoolRecovery").PoolRecoveryProps;
@@ -102,6 +105,7 @@ export function MainContentPanels({
   const { t } = useTranslation();
   const paneOrder = useMemo(() => ["play", "library", "history", "settings"] as const, []);
   const activePane = showPlayPane ? "play" : showLibraryPane ? "library" : showHistoryPane ? "history" : "settings";
+  const { workspace } = useRoom();
   const previousPaneRef = useRef<typeof activePane>(activePane);
   const paneDirection =
     paneOrder.indexOf(activePane) >= paneOrder.indexOf(previousPaneRef.current) ? "is-forward" : "is-backward";
@@ -162,12 +166,14 @@ export function MainContentPanels({
             renameLabel={t("renameGame")}
             saveNameLabel={t("saveName")}
           />
+          <LocalWorkspacePanel area="library" {...workspace} />
         </div>
       ) : null}
 
       {showHistoryPane ? (
         <div className={clsx("pane-transition", paneDirection)} key="history">
           <SpinHistoryPanel title={t("spinHistoryTitle")} emptyLabel={t("noSpins")} items={historyDisplayItems} />
+          <LocalWorkspacePanel area="journal" {...workspace} />
         </div>
       ) : null}
 

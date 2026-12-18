@@ -1,5 +1,7 @@
 import { useCallback } from "react";
 import { sanitizeManualRecords, type ManualGameRecord } from "../lib/manualIdentity";
+import type { Collection, JournalEvent } from "../lib/appSchemas";
+import type { SelectionAttributeMap } from "../lib/selection";
 import type { GameStatusRecord } from "../lib/appConfig";
 import type { SourceId } from "../types";
 
@@ -14,6 +16,9 @@ interface SnapshotLike {
   spinHistory?: SnapshotSpinHistoryEntry[];
   manualGames?: string[];
   manualRecords?: ManualGameRecord[];
+  attributes?: SelectionAttributeMap;
+  collections?: Collection[];
+  journal?: JournalEvent[];
   steamImport?: unknown;
   exclusions?: unknown;
   notifications?: unknown;
@@ -76,6 +81,9 @@ interface UseApplyCloudSnapshotInput<
   normalizeManualGames: (entries: string[]) => string[];
   manualRecords: ManualGameRecord[];
   setManualRecords: (entries: ManualGameRecord[]) => void;
+  setAttributes?: (entries: SelectionAttributeMap) => void;
+  setCollections?: (entries: Collection[]) => void;
+  setJournal?: (entries: JournalEvent[]) => void;
   sanitizeSteamImport: (raw: unknown) => TSteamImport;
   setSteamId: (value: string) => void;
   setSteamImportGames: (entries: TGameEntry[]) => void;
@@ -117,6 +125,9 @@ export const useApplyCloudSnapshot = <
   normalizeManualGames,
   manualRecords,
   setManualRecords,
+  setAttributes,
+  setCollections,
+  setJournal,
   sanitizeSteamImport,
   setSteamId,
   setSteamImportGames,
@@ -167,6 +178,9 @@ export const useApplyCloudSnapshot = <
       }
 
       if (snapshot.manualRecords || snapshot.manualGames) setManualRecords(incomingManualRecords);
+      if (snapshot.attributes) setAttributes?.(snapshot.attributes);
+      if (snapshot.collections) setCollections?.(snapshot.collections);
+      if (snapshot.journal) setJournal?.(snapshot.journal);
 
       if (snapshot.steamImport) {
         const sanitized = sanitizeSteamImport(snapshot.steamImport);
@@ -229,6 +243,9 @@ export const useApplyCloudSnapshot = <
       setExcludeCompleted,
       setExcludePlayed,
       setManualRecords,
+  setAttributes,
+  setCollections,
+  setJournal,
       setNotificationsEnabled,
       setPlayedGames,
       setPlayedRecords,

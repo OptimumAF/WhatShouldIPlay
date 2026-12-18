@@ -122,12 +122,14 @@ test("two manual records with the same title remain separate wheel entries", asy
   await page.getByRole("button", { name: "Spin The Wheel" }).click();
   await expect(page.locator(".winner-overlay")).toBeVisible({ timeout: 10_000 });
   await page.getByRole("dialog").getByRole("button", { name: "Mark Played" }).click();
-  const playedId = await page.evaluate(() => {
+  const readPlayedId = () => page.evaluate(() => {
     const exclusions = JSON.parse(localStorage.getItem("pickagame.exclusions.v1") ?? "{}") as {
       playedRecords?: Array<{ id: string }>;
     };
     return exclusions.playedRecords?.[0]?.id;
   });
+  await expect.poll(readPlayedId).toBeTruthy();
+  const playedId = await readPlayedId();
   expect(["manual:synthetic-one", "manual:synthetic-two"]).toContain(playedId);
   await page.getByRole("dialog").getByRole("button", { name: "Nice" }).click();
   await expect(page.getByText(/1 games in this spin pool/)).toBeVisible();
@@ -169,6 +171,11 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
       playedRecords: [{ id: "manual:cloud-one", name: "Cloud Name" }], completedRecords: [],
     }));
   }, settings);
+  await page.route("https://api.github.com/gists", async (route) => {
+    const body = route.request().postDataJSON() as { files: Record<string, { content: string }> };
+    remoteSnapshot = JSON.parse(body.files["whatshouldiplay-sync.json"].content);
+    await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "synthetic-manual-gist" }) });
+  });
   await page.route("https://api.github.com/gists/synthetic-manual-gist", async (route) => {
     if (route.request().method() === "PATCH") {
       const body = route.request().postDataJSON() as { files: Record<string, { content: string }> };
@@ -189,8 +196,8 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
   await page.getByRole("tab", { name: "Advanced" }).click();
   await page.getByRole("button", { name: "Show Advanced Options" }).click();
   await page.getByLabel("GitHub token with gist scope").fill("synthetic-auth-only");
-  await page.getByLabel("Sync Gist ID").fill("synthetic-manual-gist");
-  await page.getByRole("button", { name: "Push Sync" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Create Gist + Push" }).click();
   await expect.poll(() => remoteSnapshot?.manualRecords).toEqual([
     { id: "manual:cloud-one", name: "Cloud Name" },
     { id: "manual:cloud-two", name: "Second Name" },
@@ -206,6 +213,7 @@ test("portable Gist snapshot restores manual IDs, status, and history after a lo
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Advanced" }).click();
   await page.getByRole("button", { name: "Pull Sync" }).click();
+  await page.getByRole("button", { name: "Replace included sections" }).click();
   await page.getByRole("tab", { name: "Library" }).click();
   await expect(page.getByRole("textbox", { name: "Rename Cloud Name" })).toHaveValue("Cloud Name");
   await page.reload();

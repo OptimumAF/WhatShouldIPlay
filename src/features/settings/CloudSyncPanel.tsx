@@ -43,6 +43,7 @@ interface CloudSyncPanelProps {
   conflict: CloudConflictState | null;
   onKeepLocal: () => void;
   onApplyRemote: () => void;
+  onMerge?: () => void;
   restorePoints: CloudRestorePointOption[];
   onRestorePoint: (id: string) => void;
   onClearRestorePoints: () => void;
@@ -59,24 +60,20 @@ export function CloudSyncPanel({
   onPushSync,
   onPullSync,
   onDisconnect,
-  activeAccountProfileId,
-  accountProfiles,
-  accountProfileDraftName,
-  onActiveAccountProfileChange,
-  onAccountProfileDraftNameChange,
-  onCreateProfile,
-  onSaveCurrentToActive,
-  onApplyActive,
-  onDeleteActive,
   cloudReferenceLabel,
   conflict,
   onKeepLocal,
   onApplyRemote,
+  onMerge,
   restorePoints,
   onRestorePoint,
   onClearRestorePoints,
 }: CloudSyncPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const l = (english: string, spanish: string) => i18n.resolvedLanguage?.startsWith("es") ? spanish : english;
+  const confirmUpload = (action: () => void) => {
+    if (window.confirm(l("Upload your manual library, settings, imported games, statuses, history, profiles, collections and journal to an unlisted GitHub Gist? Anyone with its link can read it.", "¿Subir tu biblioteca manual, configuración, juegos importados, estados, historial, perfiles, colecciones y diario a un Gist no listado de GitHub? Quien tenga el enlace puede leerlo."))) action();
+  };
 
   return (
     <section className="panel" aria-labelledby="cloud-sync-heading">
@@ -117,13 +114,13 @@ export function CloudSyncPanel({
         />
       </div>
       <div className="button-row">
-        <button type="button" onClick={onCreateGistPush} disabled={cloudSyncLoading}>
+        <button type="button" onClick={() => confirmUpload(onCreateGistPush)} disabled={cloudSyncLoading}>
           <span className="button-label">
             <FilePlus2 className="ui-icon" aria-hidden="true" />
             {cloudSyncLoading ? t("updating") : t("createGistPush")}
           </span>
         </button>
-        <button type="button" className="ghost" onClick={onPushSync} disabled={cloudSyncLoading}>
+        <button type="button" className="ghost" onClick={() => confirmUpload(onPushSync)} disabled={cloudSyncLoading}>
           <span className="button-label">
             <Upload className="ui-icon" aria-hidden="true" />
             {t("pushSync")}
@@ -135,73 +132,24 @@ export function CloudSyncPanel({
             {t("pullSync")}
           </span>
         </button>
-        <button type="button" className="ghost" onClick={onDisconnect} disabled={cloudSyncLoading || (!gistToken && !gistId)}>
+        <button type="button" className="ghost" onClick={() => { if (window.confirm(l("Disconnect this device? Local games remain and the remote Gist is retained.", "¿Desconectar este dispositivo? Los juegos locales y el Gist remoto se conservan."))) onDisconnect(); }} disabled={cloudSyncLoading || (!gistToken && !gistId)}>
           {t("disconnectCloudSync")}
         </button>
-      </div>
-
-      <div className="cloud-account-profiles">
-        <strong>{t("accountProfilesTitle")}</strong>
-        <p className="muted">{t("accountProfilesDescription")}</p>
-        <div className="steam-grid">
-          <label className="filter-field" htmlFor="account-profile-select">
-            <span>{t("activeProfile")}</span>
-            <select id="account-profile-select" value={activeAccountProfileId} onChange={(event) => onActiveAccountProfileChange(event.target.value)}>
-              <option value="">{t("none")}</option>
-              {accountProfiles.map((profile) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name} ({profile.updatedAtLabel})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="filter-field" htmlFor="account-profile-name">
-            <span>{t("newProfileName")}</span>
-            <input
-              id="account-profile-name"
-              type="text"
-              value={accountProfileDraftName}
-              onChange={(event) => onAccountProfileDraftNameChange(event.target.value)}
-              placeholder={t("newProfilePlaceholder")}
-            />
-          </label>
-        </div>
-        <div className="button-row">
-          <button type="button" className="ghost" onClick={onCreateProfile}>
-            {t("createProfile")}
-          </button>
-          <button type="button" className="ghost" onClick={onSaveCurrentToActive} disabled={!activeAccountProfileId}>
-            {t("saveCurrentToActive")}
-          </button>
-          <button type="button" className="ghost" onClick={onApplyActive} disabled={!activeAccountProfileId}>
-            {t("applyActive")}
-          </button>
-          <button type="button" className="ghost" onClick={onDeleteActive} disabled={!activeAccountProfileId}>
-            {t("deleteActive")}
-          </button>
-        </div>
-        {accountProfiles.length > 0 ? (
-          <p className="muted">{t("profilesStored", { count: accountProfiles.length })}</p>
-        ) : (
-          <p className="muted">{t("noProfilesSaved")}</p>
-        )}
       </div>
 
       <p className="muted">{t("cloudReference", { value: cloudReferenceLabel })}</p>
       {conflict ? (
         <div className="cloud-sync-conflict" role="alert">
           <p>
-            {t("cloudConflictOlder", {
-              remote: conflict.remoteLabel,
-              local: conflict.localLabel,
-            })}
+            {l("Remote changes need review.", "Los cambios remotos necesitan revisión.")} {conflict.remoteLabel} / {conflict.localLabel}
           </p>
           <div className="button-row">
             <button type="button" className="ghost" onClick={onKeepLocal} disabled={cloudSyncLoading}>
-              {t("keepLocal")}
+              {l("Cancel / keep local", "Cancelar / conservar local")}
             </button>
+            {onMerge && <button type="button" onClick={onMerge} disabled={cloudSyncLoading}>{l("Merge remote", "Combinar datos remotos")}</button>}
             <button type="button" onClick={onApplyRemote} disabled={cloudSyncLoading}>
-              {t("applyRemoteAnyway")}
+              {l("Replace included sections", "Reemplazar secciones incluidas")}
             </button>
           </div>
         </div>

@@ -1,0 +1,235 @@
+import { useState, type Dispatch, type SetStateAction } from "react";
+import { useTranslation } from "react-i18next";
+import type { AccountProfilePreset, CloudRestorePoint, PoolGame, StoredSettings } from "../../lib/appConfig";
+import type { CloudSyncSnapshot, Collection, JournalEvent } from "../../lib/appSchemas";
+import { backupSummary, MAX_BACKUP_BYTES, mergePortableBackups, parseManualCsv, parsePortableBackup } from "../../lib/portableSnapshot";
+import type { WorkspacePersistence } from "../../hooks/useAppPersistence";
+
+export interface LocalWorkspacePanelProps {
+  area?: "library" | "journal" | "settings";
+  buildSnapshot: () => CloudSyncSnapshot;
+  applySnapshot: (raw: unknown, options?: { updateReference?: boolean }) => void;
+  pushRestorePoint: (reason: string) => void;
+  restorePoints: CloudRestorePoint[];
+  profiles: AccountProfilePreset[];
+  activeProfileId: string;
+  setProfiles: Dispatch<SetStateAction<AccountProfilePreset[]>>;
+  setActiveProfileId: (id: string) => void;
+  currentSettings: () => StoredSettings;
+  applySettings: (settings: StoredSettings) => void;
+  collections: Collection[];
+  setCollections: Dispatch<SetStateAction<Collection[]>>;
+  journal: JournalEvent[];
+  setJournal: Dispatch<SetStateAction<JournalEvent[]>>;
+  catalog: PoolGame[];
+  persistence: WorkspacePersistence;
+}
+
+const download = (filename: string, data: unknown) => {
+  const objectUrl = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+};
+
+export const LocalWorkspacePanel = ({
+  area, buildSnapshot, applySnapshot, pushRestorePoint, restorePoints,
+  profiles, activeProfileId, setProfiles, setActiveProfileId, currentSettings, applySettings,
+  collections, setCollections, journal, setJournal, catalog, persistence,
+}: LocalWorkspacePanelProps) => {
+  const { i18n } = useTranslation();
+  const l = (english: string, spanish: string) => i18n.resolvedLanguage?.startsWith("es") ? spanish : english;
+  const [incoming, setIncoming] = useState<CloudSyncSnapshot | null>(null);
+  const [message, setMessage] = useState("");
+  const [profileName, setProfileName] = useState("");
+  const [collectionName, setCollectionName] = useState("");
+  const [selectedCollection, setSelectedCollection] = useState("");
+  const [query, setQuery] = useState("");
+  const [journalQuery, setJournalQuery] = useState("");
+  const [removedEvent, setRemovedEvent] = useState<JournalEvent | null>(null);
+  const active = profiles.find((profile) => profile.id === activeProfileId);
+  const collection = collections.find((item) => item.id === selectedCollection);
+  const dirty = Boolean(active && JSON.stringify(active.settings) !== JSON.stringify(currentSettings()));
+  const status = persistence.status;
+  const backupStats = incoming ? backupSummary(incoming) : null;
+  const saveProfile = (id: string) => setProfiles((current) => current.map((profile) =>
+    profile.id === id ? { ...profile, settings: currentSettings(), updatedAt: new Date().toISOString() } : profile));
+  const openBackup = async (file: File) => {
+    setIncoming(null);
+    setMessage("");
+    try {
+      if (file.size > MAX_BACKUP_BYTES) throw new Error("File exceeds the 10 MB limit.");
+      const text = await file.text();
+      if (file.name.toLowerCase().endsWith(".csv")) {
+        const manualRecords = parseManualCsv(text);
+        setIncoming({ version: 2, manualRecords, manualGames: manualRecords.map((entry) => entry.name) });
+      } else setIncoming(parsePortableBackup(text));
+    } catch (error) { setMessage(i18n.resolvedLanguage?.startsWith("es") ? "No se pudo leer el archivo. Comprueba su tamaño (máximo 10 MB), formato y versión." : error instanceof Error ? error.message : "Could not read the backup."); }
+  };
+  const applyIncoming = (replace: boolean) => {
+    if (!incoming) return;
+    try {
+      const before = buildSnapshot();
+      // CSV is an additive, manual-only import; JSON replacement applies
+      // supplied sections and keeps unsupported or absent sections intact.
+      const snapshot = replace ? incoming : mergePortableBackups(before, incoming);
+      if (!persistence.beginTransaction(() => applySnapshot(before, { updateReference: false }))) {
+        setMessage(l("Wait for the workspace to save before importing.", "Espera a que se guarde el espacio de trabajo antes de importar.")); return;
+      }
+      pushRestorePoint(l("Before local backup import", "Antes de importar la copia local"));
+      applySnapshot(snapshot, { updateReference: false });
+      setIncoming(null);
+      setMessage(l("Backup applied in this workspace. Check the save status before closing.", "Copia aplicada. Comprueba el estado de guardado antes de cerrar."));
+    } catch { setMessage(l("The backup could not be applied. The existing workspace is available.", "No se pudo aplicar la copia. El espacio existente sigue disponible.")); }
+  };
+  const createProfile = (duplicate = false) => {
+    const name = profileName.trim();
+    if (!name || profiles.length >= 20 || profiles.some((profile) => profile.name.toLowerCase() === name.toLowerCase())) {
+      setMessage(l("Choose a unique profile name. Up to 20 profiles are supported.", "Elige un nombre de perfil único. Se admiten hasta 20 perfiles."));
+      return;
+    }
+    const id = crypto.randomUUID();
+    const settings = duplicate ? active?.settings ?? currentSettings() : currentSettings();
+    if (active && dirty) saveProfile(active.id);
+    setProfiles((current) => [{ id, name, updatedAt: new Date().toISOString(), settings }, ...current]);
+    setActiveProfileId(id);
+    applySettings(settings);
+    setProfileName("");
+  };
+  const switchProfile = (id: string) => {
+    if (!id || id === activeProfileId) return;
+    const target = profiles.find((profile) => profile.id === id);
+    if (!target) return;
+    if (active && dirty) saveProfile(active.id);
+    setActiveProfileId(id);
+    applySettings(target.settings);
+  };
+  const createCollection = () => {
+    const name = collectionName.trim();
+    if (!name) return;
+    const id = crypto.randomUUID();
+    setCollections((current) => [...current, { id, name, gameIds: [] }]);
+    setSelectedCollection(id);
+    setCollectionName("");
+  };
+  const toggleGame = (id: string) => {
+    setCollections((current) => current.map((item) => item.id !== selectedCollection ? item : {
+      ...item, gameIds: item.gameIds.includes(id) ? item.gameIds.filter((gameId) => gameId !== id) : [...item.gameIds, id],
+    }));
+  };
+  return (
+    <div className="panel-content local-workspace">
+      {message && <p role="status">{message}</p>}
+      {(!area || area === "settings") && <section className="settings-section">
+        <h2>{l("Local workspace", "Espacio de trabajo local")}</h2>
+        <p role="status">{status === "saved" ? l("Saved on this device.", "Guardado en este dispositivo.") : status === "saving" ? l("Saving changes…", "Guardando cambios…") :
+          status === "conflict" ? l("Another tab saved a newer workspace. This tab has unsaved changes.", "Otra pestaña guardó una versión más reciente. Esta pestaña tiene cambios sin guardar.") :
+          status === "recovery" ? l("Stored data is damaged. Recovered data is shown where available.", "Los datos guardados están dañados. Se muestran los datos recuperados disponibles.") : l("Changes are unsaved. Browser storage is unavailable or full.", "Cambios sin guardar. El almacenamiento del navegador no está disponible o está lleno.")}</p>
+        {status === "conflict" && <div className="button-row">
+          <button type="button" onClick={persistence.reload}>{l("Load saved workspace", "Cargar espacio guardado")}</button>
+          <button type="button" onClick={() => { if (window.confirm(l("Replace the other tab's saved workspace with these local changes?", "¿Reemplazar el espacio guardado de la otra pestaña con estos cambios locales?"))) persistence.keepLocal(); }}>{l("Keep this workspace", "Conservar este espacio")}</button>
+        </div>}
+        {(status === "error" || status === "recovery") && <button type="button" onClick={persistence.retry}>{l("Retry save", "Reintentar guardado")}</button>}
+        <div className="button-row">
+          <button type="button" onClick={() => {
+            try { download("whatshouldiplay-backup.json", buildSnapshot()); }
+            catch { setMessage(l("Unable to create the backup.", "No se pudo crear la copia de seguridad.")); }
+          }}>{l("Export JSON backup", "Exportar copia JSON")}</button>
+          <label>{l("Preview JSON or name-column CSV", "Vista previa JSON o CSV con columna name")}
+            <input type="file" accept=".json,.csv,application/json,text/csv" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void openBackup(file);
+              event.target.value = "";
+            }} />
+          </label>
+        </div>
+        {incoming && backupStats && <div aria-live="polite">
+          <p>{l("Backup preview", "Vista previa de la copia")}: {backupStats.games} {l("manual games", "juegos manuales")}, {backupStats.history} {l("history records", "registros de historial")}, {backupStats.profiles} {l("profiles", "perfiles")}, {backupStats.collections} {l("collections", "colecciones")}, {backupStats.journal} {l("journal events", "eventos del diario")}.</p>
+          <p>{l("Merge keeps existing records when the same ID or Steam account conflicts. Replace updates only sections present in the file. Credentials and unsupported fields are excluded.", "Combinar conserva los registros existentes si hay conflicto de ID o cuenta de Steam. Reemplazar actualiza las secciones incluidas. Se excluyen credenciales y campos no compatibles.")}</p>
+          <div className="button-row">
+            <button type="button" onClick={() => applyIncoming(false)}>{l("Merge backup", "Combinar copia")}</button>
+            <button type="button" onClick={() => applyIncoming(true)}>{l("Replace included sections", "Reemplazar secciones incluidas")}</button>
+            <button type="button" onClick={() => setIncoming(null)}>{l("Cancel import", "Cancelar importación")}</button>
+          </div>
+        </div>}
+        {restorePoints.length > 0 && <details><summary>{l("Restore points", "Puntos de restauración")} ({restorePoints.length})</summary>
+          {restorePoints.map((point) => <div key={point.id} className="button-row">
+            <span>{point.reason} · {new Date(point.createdAt).toLocaleString()}</span>
+            <button type="button" onClick={() => {
+              const before = buildSnapshot();
+              if (!persistence.beginTransaction(() => applySnapshot(before, { updateReference: false }))) return;
+              pushRestorePoint(l("Before local restore", "Antes de la restauración local")); applySnapshot(point.snapshot, { updateReference: false });
+            }}>{l("Restore", "Restaurar")}</button>
+          </div>)}
+        </details>}
+              </section>}
+      {(!area || area === "library") && <section className="settings-section">
+        <h2>{l("Settings profiles", "Perfiles de configuración")}</h2>
+        <p>{l("Profiles save selection settings. Your library and journal are shared. Switching saves pending settings first.", "Los perfiles guardan las reglas de selección. La biblioteca y el diario son compartidos. Al cambiar se guardan los cambios pendientes.")}</p>
+        <label>{l("Active profile", "Perfil activo")} <select value={activeProfileId} onChange={(event) => switchProfile(event.target.value)}>
+          {!activeProfileId && <option value="">{l("Current settings", "Configuración actual")}</option>}
+          {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+        </select></label>
+        {dirty && <p>{l("Settings have pending changes.", "Hay cambios de configuración pendientes.")}</p>}
+        <label>{l("Profile name", "Nombre del perfil")} <input value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label>
+        <div className="button-row">
+          <button type="button" onClick={() => createProfile()}>{l("Create profile", "Crear perfil")}</button>
+          {active && <>
+            <button type="button" onClick={() => saveProfile(active.id)}>{l("Save edits", "Guardar cambios")}</button>
+            <button type="button" onClick={() => createProfile(true)}>{l("Duplicate", "Duplicar")}</button>
+            <button type="button" onClick={() => {
+              const name = profileName.trim();
+              if (name && !profiles.some((profile) => profile.id !== active.id && profile.name.toLowerCase() === name.toLowerCase()))
+                setProfiles((current) => current.map((profile) => profile.id === active.id ? { ...profile, name } : profile));
+            }}>{l("Rename", "Renombrar")}</button>
+            <button type="button" onClick={() => {
+              if (!window.confirm(l("Delete this settings profile? The library and journal will be preserved.", "¿Eliminar este perfil de configuración? Se conservarán la biblioteca y el diario."))) return;
+              setProfiles((current) => current.filter((profile) => profile.id !== active.id));
+              const next = profiles.find((profile) => profile.id !== active.id);
+              setActiveProfileId(next?.id ?? "");
+              if (next) applySettings(next.settings);
+            }}>{l("Delete profile", "Eliminar perfil")}</button>
+          </>}
+        </div>
+      </section>}
+      {(!area || area === "library") && <section className="settings-section">
+        <h2>{l("Collections", "Colecciones")}</h2>
+        <label>{l("Collection name", "Nombre de la colección")} <input value={collectionName} onChange={(event) => setCollectionName(event.target.value)} /></label>
+        <button type="button" onClick={createCollection}>{l("Add collection", "Añadir colección")}</button>
+        <label>{l("Collection", "Colección")} <select value={selectedCollection} onChange={(event) => setSelectedCollection(event.target.value)}>
+          <option value="">{l("Choose a collection", "Seleccionar una colección")}</option>
+          {collections.map((item) => <option value={item.id} key={item.id}>{item.name} ({item.gameIds.length})</option>)}
+        </select></label>
+        {collection && <>
+          <label>{l("Find games", "Buscar juegos")} <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <div className="collection-members">
+            {catalog.filter((game) => game.name.toLowerCase().includes(query.toLowerCase())).map((game) =>
+              <label key={game.id}><input type="checkbox" checked={collection.gameIds.includes(game.id)} onChange={() => toggleGame(game.id)} /> {game.name}</label>)}
+            {collection.gameIds.filter((id) => !catalog.some((game) => game.id === id)).map((id) =>
+              <label key={id}><input type="checkbox" checked onChange={() => toggleGame(id)} /> {l("Unavailable", "No disponible")}: {id}</label>)}
+          </div>
+        </>}
+      </section>}
+      {(!area || area === "journal") && <section className="settings-section">
+        <h2>{l("Play journal", "Diario de juego")}</h2>
+        <p>{l("The latest 1,000 journal events and 50 spin results are retained here. Export a backup to keep a longer record.", "Se conservan los últimos 1000 eventos del diario y 50 resultados de giros. Exporta una copia para guardar un registro más amplio.")}</p>
+        <label>{l("Search events", "Buscar eventos")} <input type="search" value={journalQuery} onChange={(event) => setJournalQuery(event.target.value)} /></label>
+        <button type="button" onClick={() => download("whatshouldiplay-journal.json", { version: 2, journal })}>{l("Export journal", "Exportar diario")}</button>
+        {removedEvent && <button type="button" onClick={() => {
+          setJournal((current) => [removedEvent, ...current].sort((a, b) => b.at.localeCompare(a.at))); setRemovedEvent(null);
+        }}>{l("Undo removed event", "Deshacer eliminación")}</button>}
+        {journal.filter((event) => {
+          const name = catalog.find((game) => game.id === event.gameId)?.name ?? event.gameId;
+          return `${name} ${event.kind} ${event.reason ?? ""}`.toLowerCase().includes(journalQuery.toLowerCase());
+        }).map((event) => <div key={event.id} className="button-row">
+          <span>{catalog.find((game) => game.id === event.gameId)?.name ?? event.gameId} · {event.kind} · {new Date(event.at).toLocaleString()} {event.reason}</span>
+          <button type="button" aria-label={l("Remove journal event", "Eliminar evento del diario")} onClick={() => {
+            setRemovedEvent(event); setJournal((current) => current.filter((item) => item.id !== event.id));
+          }}>{l("Remove", "Eliminar")}</button>
+        </div>)}
+      </section>}
+    </div>
+  );
+};

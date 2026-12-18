@@ -16,6 +16,20 @@ interface ScreenReaderAnnouncement {
   text: string;
 }
 
+import { useRoom } from "../RoomContext";
+import { useTranslation } from "react-i18next";
+
+function SaveWarning() {
+  const { workspace: { persistence }, openSettings } = useRoom();
+  const { i18n } = useTranslation();
+  const es = i18n.language.startsWith("es");
+  if (["saving", "saved"].includes(persistence.status)) return null;
+  return <div role="alert" className="panel">
+    {es ? "Cambios sin guardar. Revisa el espacio local antes de salir." : "Unsaved changes. Review your local workspace before leaving."}
+    <button type="button" onClick={openSettings}>{es ? "Abrir ajustes" : "Review settings"}</button>
+  </div>;
+}
+
 export interface AppShellViewProps {
   skipToMainLabel: string;
   appHeaderProps: ComponentProps<typeof AppHeader>;
@@ -60,6 +74,7 @@ export function AppShellView({
         <span key={screenReaderAssertive.id}>{screenReaderAssertive.text}</span>
       </div>
       <AppHeader {...appHeaderProps} />
+      <SaveWarning />
       <UpdateBanners {...updateBannerProps} />
       </div>
       <WorkspaceShell

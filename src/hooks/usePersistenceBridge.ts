@@ -32,6 +32,9 @@ interface UsePersistenceBridgeInput {
   spinHistory: SpinHistoryItem[];
   manualGames: string[];
   manualRecords: ManualGameRecord[];
+  attributes?: import("../lib/selection").SelectionAttributeMap;
+  collections?: import("../lib/appSchemas").Collection[];
+  journal?: import("../lib/appSchemas").JournalEvent[];
   steamId: string;
   steamImportGames: GameEntry[];
   excludePlayed: boolean;
@@ -66,6 +69,9 @@ export const usePersistenceBridge = ({
   spinHistory,
   manualGames,
   manualRecords,
+  attributes,
+  collections,
+  journal,
   steamId,
   steamImportGames,
   excludePlayed,
@@ -145,11 +151,14 @@ export const usePersistenceBridge = ({
     [cloudProvider, gistId],
   );
 
-  useAppPersistence({
+  return useAppPersistence({
     settings: persistedSettings,
     spinHistory,
     manualGames,
     manualRecords,
+  attributes,
+  collections,
+  journal,
     steamImport: persistedSteamImport,
     exclusions: persistedExclusions,
     notifications: persistedNotifications,

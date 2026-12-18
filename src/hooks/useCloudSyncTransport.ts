@@ -1,12 +1,10 @@
-import { useCallback } from "react";
-import { CloudSyncError, createSyncGist, pullSyncSnapshot, updateSyncGist } from "../lib/cloudSyncClient";
-import { formatSyncTimestamp } from "../lib/appUtils";
+import { useCallback, useRef } from "react";
+import { CloudSyncError, createSyncGist, readSyncSnapshot, remoteRevisionReference, snapshotsEqual, updateSyncGist } from "../lib/cloudSyncClient";
+import type { CloudSyncSnapshot } from "../lib/appSchemas";
 
 type ToastTone = "info" | "success" | "error";
 
-interface BaseSnapshot {
-  exportedAt?: string;
-}
+type BaseSnapshot = CloudSyncSnapshot;
 
 interface UseCloudSyncTransportInput<TSnapshot extends BaseSnapshot> {
   gistId: string;
@@ -21,6 +19,7 @@ interface UseCloudSyncTransportInput<TSnapshot extends BaseSnapshot> {
   setGistId: (value: string) => void;
   setCloudSyncReferenceAt: (value: string) => void;
   setPendingCloudConflictSnapshot: (value: TSnapshot | null) => void;
+  setPendingRemoteRevision?: (value: string) => void;
   setCloudSyncStatus: (value: string) => void;
   setCloudSyncLoading: (value: boolean) => void;
 }
@@ -33,14 +32,18 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
   pushToast,
   buildCloudSnapshot,
   parseCloudSnapshot,
-  applyCloudSnapshot,
-  pushCloudRestorePoint,
   setGistId,
   setCloudSyncReferenceAt,
   setPendingCloudConflictSnapshot,
+  setPendingRemoteRevision,
   setCloudSyncStatus,
   setCloudSyncLoading,
 }: UseCloudSyncTransportInput<TSnapshot>) => {
+  const latestBuild = useRef(buildCloudSnapshot);
+  latestBuild.current = buildCloudSnapshot;
+  const latestGistId = useRef(gistId);
+  latestGistId.current = gistId;
+  const requestInProgress = useRef(false);
   const pushCloudSync = useCallback(async () => {
     const token = gistToken.trim();
     if (!token) {
@@ -54,11 +57,34 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
       return;
     }
 
+    if (requestInProgress.current) return;
+    requestInProgress.current = true;
     setCloudSyncLoading(true);
     setCloudSyncStatus(t("messages.cloudUploading"));
     try {
       const snapshot = buildCloudSnapshot();
+      const remote = await readSyncSnapshot({
+        gistId: gistId.trim(), token,
+        noFileError: t("messages.cloudNoSyncFile"),
+        emptyFileError: t("messages.cloudEmptySyncFile"),
+      });
+      if (!snapshotsEqual(snapshot, latestBuild.current()) || latestGistId.current !== gistId) {
+        throw new CloudSyncError("Local workspace changed while checking the remote. Retry the push.");
+      }
+      if (snapshotsEqual(remote.snapshot, snapshot)) {
+        setCloudSyncReferenceAt(remoteRevisionReference(remote));
+        setCloudSyncStatus("Local and remote snapshots already agree.");
+        return;
+      }
+      if (!cloudSyncReferenceAt || (remote.snapshot.exportedAt !== cloudSyncReferenceAt && remoteRevisionReference(remote) !== cloudSyncReferenceAt)) {
+        setPendingRemoteRevision?.(remoteRevisionReference(remote));
+        setPendingCloudConflictSnapshot(parseCloudSnapshot(remote.snapshot));
+        setCloudSyncStatus("Remote changes need review before a push.");
+        return;
+      }
+      if (!remote.etag) throw new CloudSyncError("GitHub did not supply a remote revision. Pull and retry.");
       await updateSyncGist({
+        expectedEtag: remote.etag,
         gistId: gistId.trim(),
         token,
         snapshot,
@@ -72,10 +98,13 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
       setCloudSyncStatus(message);
       pushToast("error", `${message} Check token permissions and gist access, then retry.`);
     } finally {
+      requestInProgress.current = false;
       setCloudSyncLoading(false);
     }
   }, [
     buildCloudSnapshot,
+    cloudSyncReferenceAt,
+    parseCloudSnapshot,
     gistId,
     gistToken,
     pushToast,
@@ -83,6 +112,7 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
     setCloudSyncReferenceAt,
     setCloudSyncStatus,
     setPendingCloudConflictSnapshot,
+  setPendingRemoteRevision,
     t,
   ]);
 
@@ -94,6 +124,8 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
       return;
     }
 
+    if (requestInProgress.current) return;
+    requestInProgress.current = true;
     setCloudSyncLoading(true);
     setCloudSyncStatus(t("messages.cloudCreatingGist"));
     try {
@@ -117,6 +149,7 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
       setCloudSyncStatus(message);
       pushToast("error", `${message} Verify token scope and GitHub API availability.`);
     } finally {
+      requestInProgress.current = false;
       setCloudSyncLoading(false);
     }
   }, [
@@ -128,6 +161,7 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
     setCloudSyncStatus,
     setGistId,
     setPendingCloudConflictSnapshot,
+  setPendingRemoteRevision,
     t,
   ]);
 
@@ -144,58 +178,46 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
       return;
     }
 
+    if (requestInProgress.current) return;
+    requestInProgress.current = true;
     setCloudSyncLoading(true);
     setCloudSyncStatus(t("messages.cloudDownloading"));
     try {
-      const parsed = await pullSyncSnapshot({
-        gistId: gistId.trim(),
-        token,
+      const remote = await readSyncSnapshot({
+        gistId: gistId.trim(), token,
         noFileError: t("messages.cloudNoSyncFile"),
         emptyFileError: t("messages.cloudEmptySyncFile"),
       });
-      const remoteSnapshot = parseCloudSnapshot(parsed);
-      const remoteTimestamp = remoteSnapshot.exportedAt;
-      const remoteMillis = remoteTimestamp ? Date.parse(remoteTimestamp) : NaN;
-      const referenceMillis = cloudSyncReferenceAt ? Date.parse(cloudSyncReferenceAt) : NaN;
-      if (
-        remoteTimestamp &&
-        cloudSyncReferenceAt &&
-        Number.isFinite(remoteMillis) &&
-        Number.isFinite(referenceMillis) &&
-        remoteMillis < referenceMillis
-      ) {
-        setPendingCloudConflictSnapshot(remoteSnapshot);
-        setCloudSyncStatus(
-          t("cloudConflictOlder", {
-            remote: formatSyncTimestamp(remoteTimestamp, t("unknown")),
-            local: formatSyncTimestamp(cloudSyncReferenceAt, t("unknown")),
-          }),
-        );
-        pushToast("info", t("messages.cloudConflictChoose"));
+      const remoteSnapshot = parseCloudSnapshot(remote.snapshot);
+      if (latestGistId.current !== gistId) throw new CloudSyncError("Gist changed during the download.");
+      if (snapshotsEqual(remoteSnapshot, latestBuild.current())) {
+        setCloudSyncReferenceAt(remoteRevisionReference(remote));
+        setCloudSyncStatus("Local and remote snapshots already agree.");
+        setPendingCloudConflictSnapshot(null);
       } else {
-        pushCloudRestorePoint(t("messages.cloudRestorePointBeforePulledApply"));
-        applyCloudSnapshot(remoteSnapshot);
-        setCloudSyncStatus(t("messages.cloudDownloadedApplied"));
-        pushToast("success", t("messages.cloudDownloadedApplied"));
+        setPendingRemoteRevision?.(remoteRevisionReference(remote));
+        setPendingCloudConflictSnapshot(remoteSnapshot);
+        setCloudSyncStatus("Remote changes are ready for review. Merge, replace or keep local.");
+        pushToast("info", t("messages.cloudConflictChoose"));
       }
     } catch (error) {
       const message = error instanceof CloudSyncError ? error.message : t("messages.cloudSyncUnexpectedError");
       setCloudSyncStatus(message);
       pushToast("error", `${message} ${t("messages.retryHint")}`);
     } finally {
+      requestInProgress.current = false;
       setCloudSyncLoading(false);
     }
   }, [
-    applyCloudSnapshot,
-    cloudSyncReferenceAt,
+    setCloudSyncReferenceAt,
     gistId,
     gistToken,
     parseCloudSnapshot,
-    pushCloudRestorePoint,
     pushToast,
     setCloudSyncLoading,
     setCloudSyncStatus,
     setPendingCloudConflictSnapshot,
+  setPendingRemoteRevision,
     t,
   ]);
 

@@ -5,6 +5,8 @@ import { SteamImportPanel } from "./SteamImportPanel";
 import { FiltersPanel } from "./FiltersPanel";
 import { ExclusionsPanel } from "./ExclusionsPanel";
 import { NotificationsPanel } from "./NotificationsPanel";
+import { useRoom } from "../RoomContext";
+import { LocalWorkspacePanel } from "./LocalWorkspacePanel";
 import { CloudSyncPanel } from "./CloudSyncPanel";
 import { SourceCatalogPanel } from "./SourceCatalogPanel";
 import { SelectionRulesPanel } from "./SelectionRulesPanel";
@@ -254,6 +256,7 @@ export function SettingsContent({
   onClearRestorePoints,
 }: SettingsContentProps) {
   const { t } = useTranslation();
+  const { workspace, mergePendingCloudConflict } = useRoom();
   const [activeSection, setActiveSection] = useState<"sources" | "rules" | "advanced">("sources");
   const sectionOrder = useMemo(() => ["sources", "rules", "advanced"] as const, []);
   const previousSectionRef = useRef<typeof activeSection>(activeSection);
@@ -266,6 +269,7 @@ export function SettingsContent({
 
   return (
     <>
+      <LocalWorkspacePanel area="settings" {...workspace} />
       <section className="panel settings-section-shell" aria-labelledby="settings-section-heading">
         <h2 id="settings-section-heading" className="section-heading">
           <span className="heading-label">{t("settingsSection.title")}</span>
@@ -406,6 +410,7 @@ export function SettingsContent({
               onApplyActive={onApplyActive}
               onDeleteActive={onDeleteActive}
               cloudReferenceLabel={cloudReferenceLabel}
+              onMerge={mergePendingCloudConflict}
               conflict={cloudConflict}
               onKeepLocal={onKeepLocal}
               onApplyRemote={onApplyRemote}

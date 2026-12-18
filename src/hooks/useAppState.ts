@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { type CloudSyncSnapshot } from "../lib/appSchemas";
+import { attributesSchema, collectionsSchema, journalSchema, spinHistorySchema, type Collection, type JournalEvent, type CloudSyncSnapshot } from "../lib/appSchemas";
+import type { SelectionAttributeMap } from "../lib/selection";
 import { readStorage } from "../lib/appUtils";
 import {
   sanitizeAccountProfiles,
@@ -32,6 +33,9 @@ import {
 import { normalizeGames } from "../lib/wheel";
 import { attachLegacyManualHistoryIds, reconcileManualNames, sanitizeManualRecords, type ManualGameRecord } from "../lib/manualIdentity";
 import {
+  ATTRIBUTES_STORAGE_KEY,
+  COLLECTIONS_STORAGE_KEY,
+  JOURNAL_STORAGE_KEY,
   ACTIVE_ACCOUNT_PROFILE_STORAGE_KEY,
   ACCOUNT_PROFILES_STORAGE_KEY,
   CLOUD_SYNC_REFERENCE_STORAGE_KEY,
@@ -51,7 +55,7 @@ import type { GameEntry } from "../types";
 
 export const useAppState = () => {
   const initialSettings = sanitizeSettings(readStorage<StoredSettings | null>(SETTINGS_STORAGE_KEY, null));
-  const initialManualGames = normalizeGames(readStorage<string[]>(MANUAL_GAMES_STORAGE_KEY, []));
+  const initialManualGames = normalizeGames(readStorage<unknown[]>(MANUAL_GAMES_STORAGE_KEY, []).filter((value): value is string => typeof value === "string"));
   const [manualRecords, setManualRecords] = useState<ManualGameRecord[]>(() =>
     sanitizeManualRecords(readStorage<unknown>(MANUAL_RECORDS_STORAGE_KEY, null), initialManualGames));
   const manualGames = useMemo(() => manualRecords.map((record) => record.name), [manualRecords]);
@@ -63,7 +67,10 @@ export const useAppState = () => {
     });
   }, []);
   const initialHistory = attachLegacyManualHistoryIds(
-    readStorage<SpinHistoryItem[]>(HISTORY_STORAGE_KEY, []), manualRecords);
+    readStorage<SpinHistoryItem[]>(HISTORY_STORAGE_KEY, []).flatMap((entry) => {
+      const parsed = spinHistorySchema.element.safeParse(entry);
+      return parsed.success ? [parsed.data] : [];
+    }), manualRecords);
   const initialSteamImport = sanitizeSteamImport(readStorage<StoredSteamImport | null>(STEAM_IMPORT_STORAGE_KEY, null));
   const rawExclusions = readStorage<StoredExclusions | null>(EXCLUSION_STORAGE_KEY, null);
   const initialExclusions = migrateLegacyManualExclusions(
@@ -96,6 +103,9 @@ export const useAppState = () => {
   const [activePreset, setActivePreset] = useState(initialSettings.activePreset);
   const [filters, setFilters] = useState<AdvancedFilters>(sanitizeFilters(initialSettings.filters));
 
+  const [attributes, setAttributes] = useState<SelectionAttributeMap>(() => attributesSchema.catch({}).parse(readStorage(ATTRIBUTES_STORAGE_KEY, {})));
+  const [collections, setCollections] = useState<Collection[]>(() => collectionsSchema.catch([]).parse(readStorage(COLLECTIONS_STORAGE_KEY, [])));
+  const [journal, setJournal] = useState<JournalEvent[]>(() => journalSchema.catch([]).parse(readStorage(JOURNAL_STORAGE_KEY, [])));
   const [manualInput, setManualInput] = useState("");
   const [steamImportGames, setSteamImportGames] = useState<GameEntry[]>(initialSteamImport.steamImportGames);
   // Legacy stored credentials are intentionally not loaded into a new browser session.
@@ -162,6 +172,7 @@ export const useAppState = () => {
       setFilters,
     },
     library: {
+      attributes, setAttributes, collections, setCollections, journal, setJournal,
       manualInput,
       setManualInput,
       manualGames,

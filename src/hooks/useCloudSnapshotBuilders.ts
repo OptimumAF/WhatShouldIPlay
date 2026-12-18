@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { serializePortableSnapshot } from "../lib/portableSnapshot";
-import type { CloudSyncSnapshot } from "../lib/appSchemas";
+import type { CloudSyncSnapshot, Collection, JournalEvent } from "../lib/appSchemas";
+import type { SelectionAttributeMap } from "../lib/selection";
 import type { ManualGameRecord } from "../lib/manualIdentity";
 import type { GameStatusRecord } from "../lib/appConfig";
 import type { SourceId } from "../types";
@@ -28,6 +29,9 @@ interface UseCloudSnapshotBuildersInput<TSettings, TGameEntry, TSpinHistory exte
   spinHistory: TSpinHistory[];
   manualGames: string[];
   manualRecords: ManualGameRecord[];
+  attributes?: SelectionAttributeMap;
+  collections?: Collection[];
+  journal?: JournalEvent[];
   steamId: string;
   steamImportGames: TGameEntry[];
   excludePlayed: boolean;
@@ -58,6 +62,9 @@ export const useCloudSnapshotBuilders = <
   spinHistory,
   manualGames,
   manualRecords,
+  attributes,
+  collections,
+  journal,
   steamId,
   steamImportGames,
   excludePlayed,
@@ -77,12 +84,15 @@ export const useCloudSnapshotBuilders = <
 }: UseCloudSnapshotBuildersInput<TSettings, TGameEntry, TSpinHistory, TSnapshot>) => {
   const buildCloudSnapshot = useCallback(
     (): CloudSyncSnapshot => serializePortableSnapshot({
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       settings: currentSettingsSnapshot(),
       spinHistory: spinHistory.slice(0, 50),
       manualGames,
       manualRecords,
+  attributes,
+  collections,
+  journal,
       steamImport: {
         steamId,
         steamImportGames,
@@ -121,6 +131,9 @@ export const useCloudSnapshotBuilders = <
       excludePlayed,
       manualGames,
       manualRecords,
+  attributes,
+  collections,
+  journal,
       notificationsEnabled,
       playedGames,
       playedRecords,

@@ -1,5 +1,5 @@
-import { useCallback } from "react";
-import { cloudSyncSnapshotSchema, type CloudSyncSnapshot } from "../lib/appSchemas";
+import { useCallback, useState } from "react";
+import { type CloudSyncSnapshot, type Collection, type JournalEvent } from "../lib/appSchemas";
 import type {
   AccountProfilePreset,
   CloudRestorePoint,
@@ -9,6 +9,8 @@ import type {
   StoredSettings,
   StoredSteamImport,
 } from "../lib/appConfig";
+import { serializePortableSnapshot, mergePortableBackups } from "../lib/portableSnapshot";
+import type { SelectionAttributeMap } from "../lib/selection";
 import type { GameEntry, SourceId } from "../types";
 import { normalizeGames } from "../lib/wheel";
 import { migrateLegacyManualExclusions, type GameStatusRecord } from "../lib/appConfig";
@@ -32,6 +34,12 @@ interface UseCloudWorkspaceInput {
   manualGames: string[];
   manualRecords: ManualGameRecord[];
   setManualRecords: (entries: ManualGameRecord[]) => void;
+  attributes?: SelectionAttributeMap;
+  setAttributes?: (entries: SelectionAttributeMap) => void;
+  collections?: Collection[];
+  setCollections?: (entries: Collection[]) => void;
+  journal?: JournalEvent[];
+  setJournal?: (entries: JournalEvent[]) => void;
   steamId: string;
   setSteamId: (value: string) => void;
   steamImportGames: GameEntry[];
@@ -94,6 +102,12 @@ export const useCloudWorkspace = ({
   manualGames,
   manualRecords,
   setManualRecords,
+  attributes,
+  setAttributes,
+  collections,
+  setCollections,
+  journal,
+  setJournal,
   steamId,
   setSteamId,
   steamImportGames,
@@ -141,6 +155,7 @@ export const useCloudWorkspace = ({
   sanitizeNotifications,
   sanitizeAccountProfiles,
 }: UseCloudWorkspaceInput) => {
+  const [pendingRemoteRevision, setPendingRemoteRevision] = useState("");
   const applyCloudRestorePointsUpdater = useCallback(
     (updater: (current: CloudRestorePoint[]) => CloudRestorePoint[]) => {
       setCloudRestorePoints(updater);
@@ -182,6 +197,9 @@ export const useCloudWorkspace = ({
     spinHistory,
     manualGames,
     manualRecords,
+    attributes,
+    collections,
+    journal,
     steamId,
     steamImportGames,
     excludePlayed,
@@ -212,7 +230,10 @@ export const useCloudWorkspace = ({
     [],
   );
   const safeParseCloudSnapshot = useCallback(
-    (raw: unknown) => cloudSyncSnapshotSchema.safeParse(raw) as { success: true; data: CloudSyncSnapshot } | { success: false },
+    (raw: unknown): { success: true; data: CloudSyncSnapshot } | { success: false } => {
+      try { return { success: true, data: serializePortableSnapshot(raw) }; }
+      catch { return { success: false }; }
+    },
     [],
   );
   const clearPendingCloudConflict = useCallback(() => {
@@ -237,6 +258,9 @@ export const useCloudWorkspace = ({
     normalizeManualGames: normalizeGames,
     manualRecords,
     setManualRecords,
+    setAttributes,
+    setCollections,
+    setJournal,
     sanitizeSteamImport: (raw) => sanitizeSteamImport(raw as StoredSteamImport | null),
     setSteamId,
     setSteamImportGames,
@@ -262,6 +286,7 @@ export const useCloudWorkspace = ({
 
   const {
     dismissCloudConflict,
+    mergePendingCloudConflict,
     applyPendingCloudConflict,
     restoreFromCloudPoint,
     createAccountProfile,
@@ -283,10 +308,12 @@ export const useCloudWorkspace = ({
     currentSettingsSnapshot,
     applyStoredSettings,
     pushCloudRestorePoint,
+    acceptRemoteRevision: () => { if (pendingRemoteRevision) setCloudSyncReferenceAt(pendingRemoteRevision); },
+    mergeCloudSnapshot: (snapshot) => ({ ...mergePortableBackups(buildCloudSnapshot(), snapshot), exportedAt: snapshot.exportedAt }),
     applyCloudSnapshot,
   });
 
-  const parseCloudSnapshot = useCallback((raw: unknown) => cloudSyncSnapshotSchema.parse(raw), []);
+  const parseCloudSnapshot = useCallback((raw: unknown) => serializePortableSnapshot(raw), []);
 
   const { pushCloudSync, createCloudSyncGist, pullCloudSync } = useCloudSyncTransport({
     gistId,
@@ -301,6 +328,7 @@ export const useCloudWorkspace = ({
     setGistId,
     setCloudSyncReferenceAt,
     setPendingCloudConflictSnapshot,
+    setPendingRemoteRevision,
     setCloudSyncStatus,
     setCloudSyncLoading,
   });
@@ -324,7 +352,11 @@ export const useCloudWorkspace = ({
   });
 
   return {
+    buildCloudSnapshot,
+    applyCloudSnapshot,
+    pushCloudRestorePoint,
     dismissCloudConflict,
+    mergePendingCloudConflict,
     applyPendingCloudConflict,
     createAccountProfile,
     saveCurrentToActiveProfile,

@@ -45,11 +45,10 @@ import {
 } from "../lib/pwa";
 import type { SettingsContentProps } from "../features/settings/SettingsContent";
 import type { MainContentPanelsProps } from "../features/layout/MainContentPanels";
-import type { AppShellViewProps } from "../features/layout/AppShellView";
 import { ONBOARDING_STORAGE_KEY } from "../lib/storageKeys";
 import type { SourceId } from "../types";
 
-export const useAppController = (): AppShellViewProps => {
+export const useAppController = () => {
   const { t } = useTranslation();
   const { initialHistory, settings, library, exclusions, notifications, cloud, runtime, layout } = useAppState();
   const {
@@ -58,6 +57,7 @@ export const useAppController = (): AppShellViewProps => {
     setSpinSpeedProfile, reducedSpinAnimation, setReducedSpinAnimation, activePreset, setActivePreset, filters, setFilters,
   } = settings;
   const {
+    attributes, setAttributes, collections, setCollections, journal, setJournal,
     manualInput, setManualInput, manualGames, setManualGames, manualRecords, setManualRecords, steamImportGames, setSteamImportGames,
     steamApiKey, setSteamApiKey, steamId, setSteamId, steamImportStatus, setSteamImportStatus, steamImportLoading,
     setSteamImportLoading,
@@ -133,7 +133,7 @@ export const useAppController = (): AppShellViewProps => {
   const topGames = topGamesQuery.data;
 
   const {
-    basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
+    catalog, basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
     behaviorSignalsCount,
     suggestedSourceWeights,
     availableTags,
@@ -146,6 +146,7 @@ export const useAppController = (): AppShellViewProps => {
     statusExhausted,
     cooldownSaturated,
   } = useGamePoolData({
+    attributes,
     topGames,
     manualRecords,
     steamImportGames,
@@ -165,7 +166,8 @@ export const useAppController = (): AppShellViewProps => {
     cooldownSpins,
   });
 
-  usePersistenceBridge({
+  const persistence = usePersistenceBridge({
+    attributes, collections, journal,
     enabledSources,
     sourceWeights,
     weightedMode,
@@ -363,6 +365,7 @@ export const useAppController = (): AppShellViewProps => {
   });
 
   const {
+    buildCloudSnapshot, applyCloudSnapshot, pushCloudRestorePoint, mergePendingCloudConflict,
     dismissCloudConflict,
     applyPendingCloudConflict,
     createAccountProfile,
@@ -379,6 +382,7 @@ export const useAppController = (): AppShellViewProps => {
     onRestorePoint,
     onClearRestorePoints,
   } = useCloudWorkspace({
+    attributes, setAttributes, collections, setCollections, journal, setJournal,
     t,
     pushToast,
     currentSettingsSnapshot,
@@ -742,6 +746,16 @@ export const useAppController = (): AppShellViewProps => {
   });
 
   return {
+    room: {
+      workspace: {
+        buildSnapshot: buildCloudSnapshot, applySnapshot: applyCloudSnapshot, pushRestorePoint: pushCloudRestorePoint,
+        restorePoints: cloudRestorePoints, profiles: accountProfiles, activeProfileId: activeAccountProfileId,
+        setProfiles: setAccountProfiles, setActiveProfileId: setActiveAccountProfileId, currentSettings: currentSettingsSnapshot,
+        applySettings: applyStoredSettings, collections, setCollections, journal, setJournal, catalog, persistence,
+      },
+      mergePendingCloudConflict, attributes, setAttributes, activePool, adaptivePoolWeights, filters, setFilters,
+      openSettings: () => handleHeaderTabChange("settings"),
+    },
     ...shellLayoutProps,
     settingsContentProps,
     mainContentProps,

@@ -32,6 +32,8 @@ interface UseCloudProfileActionsInput<TSettings, TSnapshot> {
   currentSettingsSnapshot: () => TSettings;
   applyStoredSettings: (settings: TSettings) => void;
   pushCloudRestorePoint: (reason: string) => void;
+  mergeCloudSnapshot?: (snapshot: TSnapshot) => TSnapshot;
+  acceptRemoteRevision?: () => void;
   applyCloudSnapshot: (rawSnapshot: unknown, options?: { updateReference?: boolean }) => void;
 }
 
@@ -50,6 +52,8 @@ export const useCloudProfileActions = <TSettings, TSnapshot>({
   currentSettingsSnapshot,
   applyStoredSettings,
   pushCloudRestorePoint,
+  mergeCloudSnapshot,
+  acceptRemoteRevision,
   applyCloudSnapshot,
 }: UseCloudProfileActionsInput<TSettings, TSnapshot>) => {
   const dismissCloudConflict = useCallback(() => {
@@ -62,9 +66,19 @@ export const useCloudProfileActions = <TSettings, TSnapshot>({
     if (!pendingCloudConflictSnapshot) return;
     pushCloudRestorePoint(t("messages.cloudRestorePointBeforeRemoteConflict"));
     applyCloudSnapshot(pendingCloudConflictSnapshot);
+    acceptRemoteRevision?.();
     setCloudSyncStatus(t("messages.cloudAppliedRemoteStatus"));
     pushToast("success", t("messages.cloudAppliedRemoteToast"));
-  }, [applyCloudSnapshot, pendingCloudConflictSnapshot, pushCloudRestorePoint, pushToast, setCloudSyncStatus, t]);
+  }, [acceptRemoteRevision, applyCloudSnapshot, pendingCloudConflictSnapshot, pushCloudRestorePoint, pushToast, setCloudSyncStatus, t]);
+
+  const mergePendingCloudConflict = useCallback(() => {
+    if (!pendingCloudConflictSnapshot || !mergeCloudSnapshot) return;
+    pushCloudRestorePoint("Before cloud merge");
+    applyCloudSnapshot(mergeCloudSnapshot(pendingCloudConflictSnapshot));
+    acceptRemoteRevision?.();
+    setCloudSyncStatus("Remote changes merged. Review the local workspace before pushing.");
+    pushToast("success", "Remote changes merged.");
+  }, [acceptRemoteRevision, applyCloudSnapshot, mergeCloudSnapshot, pendingCloudConflictSnapshot, pushCloudRestorePoint, pushToast, setCloudSyncStatus]);
 
   const restoreFromCloudPoint = useCallback(
     (point: CloudRestorePoint<TSnapshot>) => {
@@ -175,6 +189,7 @@ export const useCloudProfileActions = <TSettings, TSnapshot>({
 
   return {
     dismissCloudConflict,
+    mergePendingCloudConflict,
     applyPendingCloudConflict,
     restoreFromCloudPoint,
     createAccountProfile,

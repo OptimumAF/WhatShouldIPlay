@@ -1,12 +1,12 @@
+import { readWorkspaceValue } from "./workspacePersistence";
+
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export const readStorage = <T,>(key: string, fallback: T) => {
   if (typeof window === "undefined") return fallback;
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    return readWorkspaceValue(localStorage, key, fallback);
   } catch {
     return fallback;
   }

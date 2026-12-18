@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.use({ serviceWorkers: "block" });
+
 const STEAM_CANARY = "synthetic-steam-key-never-export";
 const GIST_CANARY = "synthetic-gist-token-never-export";
 
@@ -17,6 +19,7 @@ test("Cloud Sync explains secret Gists and disconnect keeps the local library", 
 
   await page.getByLabel("GitHub token with gist scope").fill(GIST_CANARY);
   await page.getByLabel("Sync Gist ID").fill("synthetic-gist-id");
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Disconnect" }).click();
   await expect(page.getByLabel("GitHub token with gist scope")).toBeEmpty();
   await expect(page.getByLabel("Sync Gist ID")).toBeEmpty();
@@ -97,6 +100,7 @@ test("pulling a legacy Gist keeps the session key local and never uploads the ol
       await route.fulfill({
         status: 200,
         contentType: "application/json",
+        headers: { etag: '"legacy-revision"', "access-control-expose-headers": "etag" },
         body: JSON.stringify({
           files: {
             "whatshouldiplay-sync.json": {
@@ -125,6 +129,7 @@ test("pulling a legacy Gist keeps the session key local and never uploads the ol
   await page.getByLabel("GitHub token with gist scope").fill("synthetic-auth-only");
   await page.getByLabel("Sync Gist ID").fill("synthetic-gist-id");
   await page.getByRole("button", { name: "Pull Sync" }).click();
+  await page.getByRole("button", { name: "Replace included sections" }).click();
 
   await expect.poll(() => page.evaluate(() => localStorage.getItem("pickagame.manual-games.v1"))).toContain("Legacy Game");
   await page.getByRole("tab", { name: "Sources" }).click();
@@ -133,12 +138,13 @@ test("pulling a legacy Gist keeps the session key local and never uploads the ol
   const requestPromise = page.waitForRequest(
     (request) => request.url() === "https://api.github.com/gists/synthetic-gist-id" && request.method() === "PATCH",
   );
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Push Sync" }).click();
   const request = await requestPromise;
   const body = JSON.stringify(request.postDataJSON());
   expect(body).not.toContain(remoteKey);
   expect(body).not.toContain("synthetic-session-only-key");
-  expect(methods).toEqual(["GET", "PATCH"]);
+  await expect.poll(() => methods).toEqual(["GET", "GET", "PATCH"]);
 });
 
 test("legacy restore points are scrubbed and Gist upload contains only portable data", async ({ page }) => {
@@ -166,8 +172,8 @@ test("legacy restore points are scrubbed and Gist upload contains only portable 
     );
   }, STEAM_CANARY);
 
-  await page.route("https://api.github.com/gists/synthetic-gist-id", async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  await page.route("https://api.github.com/gists", async (route) => {
+    await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "synthetic-gist-id" }) });
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Spin For Your Next Game" })).toBeVisible();
@@ -182,11 +188,11 @@ test("legacy restore points are scrubbed and Gist upload contains only portable 
   await page.getByRole("tab", { name: "Advanced" }).click();
   await page.getByRole("button", { name: "Show Advanced Options" }).click();
   await page.getByLabel("GitHub token with gist scope").fill("synthetic-auth-only");
-  await page.getByLabel("Sync Gist ID").fill("synthetic-gist-id");
   const requestPromise = page.waitForRequest(
-    (request) => request.url() === "https://api.github.com/gists/synthetic-gist-id" && request.method() === "PATCH",
+    (request) => request.url() === "https://api.github.com/gists" && request.method() === "POST",
   );
-  await page.getByRole("button", { name: "Push Sync" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Create Gist + Push" }).click();
   const request = await requestPromise;
   const body = request.postDataJSON();
   expect(JSON.stringify(body)).not.toContain(STEAM_CANARY);

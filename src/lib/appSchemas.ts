@@ -9,6 +9,16 @@ import type { TopGamesPayload } from "../types";
 
 export const payloadSchema = topGamesPayloadSchema;
 
+export const pathFreeString = z.string().refine((value) =>
+  !/(?:^|:)(?:[a-z]:[\\/]|\\\\|file:\/\/|\/)/i.test(value), "Local paths are not portable.");
+const portableUrl = z.string().optional().transform((value) => {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? value : undefined;
+  } catch { return undefined; }
+});
+
 export const steamOwnedSchema = z.object({
   response: z
     .object({
@@ -34,8 +44,8 @@ export const storedSteamImportSchema = z.object({
 
 // Portable snapshots deliberately omit the locally stored Steam API key.
 export const portableSteamImportSchema = z.object({
-  steamId: z.string().default(""),
-  steamImportGames: z.array(gameMetadataSchema).default([]),
+  steamId: pathFreeString.default(""),
+  steamImportGames: z.array(gameMetadataSchema.extend({ name: pathFreeString, providerId: pathFreeString.optional(), url: portableUrl })).default([]),
 });
 
 export const storedExclusionsSchema = z.object({
@@ -43,8 +53,8 @@ export const storedExclusionsSchema = z.object({
   excludeCompleted: z.boolean().default(true),
   playedGames: z.array(z.string()).default([]),
   completedGames: z.array(z.string()).default([]),
-  playedRecords: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
-  completedRecords: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+  playedRecords: z.array(z.object({ id: pathFreeString, name: pathFreeString })).default([]),
+  completedRecords: z.array(z.object({ id: pathFreeString, name: pathFreeString })).default([]),
 });
 
 export const storedNotificationSettingsSchema = z.object({
@@ -60,20 +70,20 @@ export const storedCloudSyncSchema = z.object({
   gistToken: z.string().default(""),
 });
 
-const spinHistorySchema = z.array(
+export const spinHistorySchema = z.array(
   z.object({
-    id: z.string().optional(),
-    name: z.string(),
+    id: pathFreeString.optional(),
+    name: pathFreeString,
     sources: z.array(sourceIdSchema),
     odds: z.number(),
     appId: z.number().optional(),
-    url: z.string().optional(),
+    url: portableUrl,
     spunAt: z.string(),
   }),
 );
 
 const sourceToggleIdSchema = z.enum([...topGameSourceIds, "manual", "steamImport"]);
-const cloudSettingsSchema = z.object({
+export const cloudSettingsSchema = z.object({
   enabledSources: z.partialRecord(sourceToggleIdSchema, z.boolean()).optional(),
   sourceWeights: z.partialRecord(sourceToggleIdSchema, z.number()).optional(),
   weightedMode: z.boolean().optional(),
@@ -107,16 +117,56 @@ const accountProfileSchema = z.object({
   settings: cloudSettingsSchema,
 });
 
+export const gameAttributesSchema = z.object({
+  owned: z.boolean().optional(),
+  installed: z.boolean().optional(),
+  favorite: z.boolean().optional(),
+  enjoyed: z.boolean().optional(),
+  snoozeUntil: z.string().optional(),
+  sessionMinutes: z.number().positive().optional(),
+  players: z.number().int().positive().optional(),
+  tags: z.array(z.string()).max(100).optional(),
+  platforms: z.array(z.enum(["windows", "linux", "mac"])).max(3).optional(),
+  linkedTo: pathFreeString.optional(),
+  updatedAt: z.string().optional(),
+  status: z.enum(["started", "playing", "abandoned", "saved"]).optional(),
+  reason: z.string().optional(),
+  cover: z.string().refine((value) => {
+    try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password; }
+    catch { return false; }
+  }).optional(),
+});
+export const attributesSchema = z.record(pathFreeString, gameAttributesSchema);
+export const collectionsSchema = z.array(z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  gameIds: z.array(pathFreeString),
+})).max(1000);
+export const journalSchema = z.array(z.object({
+  id: z.string().min(1),
+  gameId: pathFreeString,
+  kind: z.enum(["chosen", "started", "playing", "completed", "abandoned", "feedback", "saved", "snoozed"]),
+  at: z.string(),
+  reason: z.string().optional(),
+  enjoyed: z.boolean().optional(),
+})).max(10000);
+
+export type Collection = z.infer<typeof collectionsSchema>[number];
+export type JournalEvent = z.infer<typeof journalSchema>[number];
+
 export const cloudSyncSnapshotSchema = z.object({
-  version: z.number().default(1),
+  version: z.union([z.literal(1), z.literal(2)]).default(1),
   exportedAt: z.string().optional(),
   settings: cloudSettingsSchema.optional(),
   spinHistory: spinHistorySchema.optional(),
-  manualGames: z.array(z.string()).optional(),
-  manualRecords: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+  manualGames: z.array(pathFreeString).optional(),
+  manualRecords: z.array(z.object({ id: pathFreeString, name: pathFreeString })).optional(),
   steamImport: portableSteamImportSchema.optional(),
   exclusions: storedExclusionsSchema.optional(),
   notifications: storedNotificationSettingsSchema.optional(),
+  attributes: attributesSchema.optional(),
+  collections: collectionsSchema.optional(),
+  journal: journalSchema.optional(),
   profiles: z
     .object({
       activeProfileId: z.string().optional(),

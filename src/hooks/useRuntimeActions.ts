@@ -12,7 +12,6 @@ interface UseRuntimeActionsInput {
   setSwUpdateReady: (value: boolean) => void;
   setNotificationsEnabled: (value: boolean) => void;
   setNotificationStatus: (value: string) => void;
-  t: (key: string, options?: Record<string, unknown>) => string;
 }
 
 export const useRuntimeActions = ({
@@ -23,7 +22,6 @@ export const useRuntimeActions = ({
   setSwUpdateReady,
   setNotificationsEnabled,
   setNotificationStatus,
-  t,
 }: UseRuntimeActionsInput) => {
   const notificationPermissionRequest = useRef(0);
   const handleInstall = useCallback(async () => {
@@ -61,25 +59,25 @@ export const useRuntimeActions = ({
       const request = ++notificationPermissionRequest.current;
       if (!enabled) {
         setNotificationsEnabled(false);
-        setNotificationStatus(t("notificationsDisabledStatus"));
+        setNotificationStatus("notificationsDisabledStatus");
         return;
       }
 
       if (!supportsPageNotifications()) {
         setNotificationsEnabled(false);
-        setNotificationStatus(t("notificationsUnsupportedStatus"));
+        setNotificationStatus("notificationsUnsupportedStatus");
         return;
       }
 
       if (Notification.permission === "granted") {
         setNotificationsEnabled(true);
-        setNotificationStatus(t("notificationsEnabledStatus"));
+        setNotificationStatus("notificationsEnabledStatus");
         return;
       }
 
       if (Notification.permission === "denied") {
         setNotificationsEnabled(false);
-        setNotificationStatus(t("notificationsDeniedStatus"));
+        setNotificationStatus("notificationsDeniedStatus");
         return;
       }
       let permission: NotificationPermission;
@@ -89,18 +87,18 @@ export const useRuntimeActions = ({
       } catch {
         if (request !== notificationPermissionRequest.current) return;
         setNotificationsEnabled(false);
-        setNotificationStatus(t("notificationsUnsupportedStatus"));
+        setNotificationStatus("notificationsUnsupportedStatus");
         return;
       }
       if (permission === "granted") {
         setNotificationsEnabled(true);
-        setNotificationStatus(t("notificationsEnabledStatus"));
+        setNotificationStatus("notificationsEnabledStatus");
       } else {
         setNotificationsEnabled(false);
-        setNotificationStatus(t("notificationsDeniedStatus"));
+        setNotificationStatus(permission === "denied" ? "notificationsDeniedStatus" : "notificationsDismissedStatus");
       }
     },
-    [setNotificationStatus, setNotificationsEnabled, t],
+    [setNotificationStatus, setNotificationsEnabled],
   );
 
   return {

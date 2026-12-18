@@ -332,7 +332,6 @@ export const useAppController = () => {
     setSwUpdateReady,
     setNotificationsEnabled,
     setNotificationStatus,
-    t,
   });
 
   const { currentSettingsSnapshot, applyStoredSettings } = useStoredSettingsState<

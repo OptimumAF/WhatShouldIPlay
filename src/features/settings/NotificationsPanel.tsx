@@ -82,7 +82,7 @@ export function NotificationsPanel({
       </div>
       {notificationStatus ? (
         <p className="status" role="status" aria-live="polite">
-          {notificationStatus}
+          {t(notificationStatus)}
         </p>
       ) : null}
     </section>

@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
 
+// Permission-state tests supply the missing delivery capability on browsers
+// without worker notifications. The unsupported browser test uses the real surface.
+function supplyWorkerCapability() {
+  if (typeof ServiceWorkerRegistration.prototype.showNotification !== "function") {
+    ServiceWorkerRegistration.prototype.showNotification = async () => { throw Error("Unexpected delivery in permission test"); };
+  }
+}
+
 test("notification permission is explicit, denial is recoverable, and revocation disables alerts", async ({ page }) => {
+  await page.addInitScript(supplyWorkerCapability);
   await page.addInitScript(() => {
     const testState = {
       permission: "default" as NotificationPermission,
@@ -86,4 +95,26 @@ test("an old tab cannot re-enable worker preferences after another tab disables 
   await second.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
   expect(await isEnabled()).toBe(false);
   await second.close();
+});
+
+test("a dismissed permission request stays off and its recovery follows the language", async ({page}) => {
+  await page.addInitScript(supplyWorkerCapability);
+  await page.addInitScript(() => {
+    localStorage.setItem("pickagame.onboarding.v1","true");
+    Object.defineProperty(Notification, "permission", { configurable:true, get: () => "default" });
+    Notification.requestPermission = async () => "default";
+  });
+  await page.goto("/");
+  const tab = (name:string) => page.getByRole("tab", {name, exact:true});
+  await tab("Settings").click();
+  await tab("Notifications").click();
+  const enabled = page.getByRole("checkbox",{name:/^Notifications enabled/});
+  await enabled.click();
+  await expect(enabled).not.toBeChecked();
+  await expect(page.getByText(/Permission is unset/)).toBeVisible();
+  await tab("Appearance & language").click();
+  await page.locator(".lang-picker select").selectOption("es");
+  await tab("Notificaciones").click();
+  await expect(page.getByText(/Permiso sin configurar/)).toBeVisible();
+  await expect(page.getByText(/Permission is unset/)).toHaveCount(0);
 });

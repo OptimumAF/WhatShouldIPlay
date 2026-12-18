@@ -70,7 +70,7 @@ export const useRuntimeEffects = ({
       const supportsNotifications = supportsPageNotifications();
       if (!supportsNotifications || Notification.permission !== "granted") {
         setNotificationsEnabled(false);
-        setNotificationStatus(t(supportsNotifications ? "notificationsDeniedStatus" : "notificationsUnsupportedStatus"));
+        setNotificationStatus(!supportsNotifications ? "notificationsUnsupportedStatus" : Notification.permission === "denied" ? "notificationsDeniedStatus" : "notificationsDismissedStatus");
       }
     };
     reconcilePermission();

@@ -50,6 +50,7 @@ export interface DecisionTrace {
   mode: SelectionMode;
   candidates: { id: string; sources: string[]; weight: number; odds: number }[];
   winnerId: string;
+  choiceMethod?: "shortlist";
 }
 
 export const createDecisionTrace = (

@@ -7,6 +7,7 @@ import type { SourceId } from "../../types";
 interface WinnerMeta {
   sources: SourceId[];
   odds: number;
+  choiceMethod?: "shortlist";
   appId?: number;
   url?: string;
 }
@@ -45,7 +46,7 @@ export function WinnerModal({
   onMarkPlayed,
   onMarkCompleted,
 }: WinnerModalProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   if (!show || !winner || !winnerMeta) {
     return null;
@@ -67,13 +68,13 @@ export function WinnerModal({
         <div className="winner-glow" />
         <div className="winner-burst winner-burst-a" aria-hidden="true" />
         <div className="winner-burst winner-burst-b" aria-hidden="true" />
-        <p className="winner-tag">{t("winner")}</p>
+        <p className="winner-tag">{winnerMeta.choiceMethod ? (i18n.language.startsWith("es") ? "Tu elección de la lista" : "Your shortlist choice") : t("winner")}</p>
         <h3 id="winner-title">{winner}</h3>
         <SourceAccentChips sources={winnerMeta.sources} formatSourceLabel={formatSourceList} />
         <AvailabilityNote sources={winnerMeta.sources} />
         <div className="winner-moment-grid">
           <div>
-            <span>{t("spinOdds")}</span>
+            <span>{winnerMeta.choiceMethod ? (i18n.language.startsWith("es") ? "Probabilidad en ruleta" : "Wheel odds") : t("spinOdds")}</span>
             <strong>{formatOdds(winnerMeta.odds)}</strong>
           </div>
           <div>

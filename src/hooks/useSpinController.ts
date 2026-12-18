@@ -1,6 +1,6 @@
 import { calculateEffectiveWeights, createDecisionTrace, selectionModeFor, type DecisionTrace } from "../lib/selectionWeights";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
-import { pickSpinWithWeights } from "../lib/wheel";
+import { landOnIndex, pickSpinWithWeights } from "../lib/wheel";
 
 interface PoolEntry<TSource extends string> {
   id?: string;
@@ -15,6 +15,7 @@ interface WinnerInfo<TSource extends string> {
   name: string;
   sources: TSource[];
   odds: number;
+  choiceMethod?: "shortlist";
   appId?: number;
   url?: string;
 }
@@ -95,6 +96,7 @@ export const useSpinController = <TSource extends string>({
     adaptivePoolWeights: number[];
     spinMotion: SpinMotion;
     fallbackDurationMs?: number;
+    chosenId?: string;
   }) => {
     const { activePool, weightedMode, adaptiveRecommendations, adaptivePoolWeights, spinMotion, fallbackDurationMs } = params;
     if (spinningRef.current || activePool.length === 0) {
@@ -109,12 +111,19 @@ export const useSpinController = <TSource extends string>({
     const { weights: effectiveWeights, odds } = calculateEffectiveWeights(
       mode === "equal" ? undefined : adaptivePoolWeights, entries.length,
     );
-    const result = pickSpinWithWeights(entries.length, rotationRef.current, effectiveWeights, spinMotion);
+    const explicit = params.chosenId !== undefined;
+    const index = explicit ? entries.findIndex(entry => entry.key === params.chosenId) : -1;
+    if (explicit && !(effectiveWeights[index] > 0)) return;
+    const result = explicit
+      ? landOnIndex(entries.length, rotationRef.current, index, { revolutions: 1, jitterRatio: 0 }, () => 0.5)
+      : pickSpinWithWeights(entries.length, rotationRef.current, effectiveWeights, spinMotion);
     const selected = entries[result.winnerIndex];
     if (!selected) return;
 
     const trace = createDecisionTrace(mode, entries.map((entry) => ({ ...entry, id: entry.key })), effectiveWeights, result.winnerIndex);
+    if (explicit) trace.choiceMethod = "shortlist";
     const winnerInfo: WinnerInfo<TSource> = {
+      choiceMethod: trace.choiceMethod,
       id: selected.key,
       name: selected.name,
       sources: [...selected.sources],

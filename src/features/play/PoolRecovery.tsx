@@ -23,6 +23,8 @@ export function PoolRecovery(props: PoolRecoveryProps) {
   const es = i18n.language.startsWith("es");
   const { filters, change, basePoolCount, statusExcludedCount, cooldownExcludedCount } = props;
   const reasons: Record<keyof FilterReasonCounts, [string, Partial<AdvancedFilters>]> = {
+    scope: [es ? "Lista" : "Library scope", { selectionScope: "any" }],
+    party: [es ? "Grupo" : "Party", { sessionParty: "any", minPlayers: undefined }],
     contentType: [es ? "Solo juegos" : "Games only", { gamesOnly: false }],
     genre: [es ? "Género" : "Genre", { genres: [] }],
     playMode: [es ? "Modo de juego" : "Play mode", { playModes: [] }],
@@ -33,7 +35,7 @@ export function PoolRecovery(props: PoolRecoveryProps) {
     releaseDate: [es ? "Fecha de lanzamiento" : "Release date", { releaseFrom: "", releaseTo: "" }],
     price: [es ? "Precio" : "Price", { freeOnly: false, maxPriceUsd: defaultFilters.maxPriceUsd }],
     sessionMinutes: [es ? "Tiempo" : "Session time", { sessionMinutes: undefined }],
-    players: [es ? "Jugadores" : "Players", { minPlayers: undefined }],
+    players: [es ? "Jugadores" : "Players", { minPlayers: undefined, sessionParty: "any" }],
   };
   const excluded = Object.values(props.filterReasonCounts).reduce((sum, n) => sum + n, 0);
   return <div className="pool-recovery">
@@ -52,8 +54,12 @@ export function PoolRecovery(props: PoolRecoveryProps) {
           props.filterReasonCounts[reason] > 0 && <button key={reason} className="ghost" onClick={() => change(reasons[reason][1])}>
             {es ? "Quitar" : "Remove"} · {reasons[reason][0]} ({props.filterReasonCounts[reason]})
           </button>)}
+        {props.unknownExcludedCount > 0 && !filters.includeUnknownSession && (filters.sessionMinutes || filters.minPlayers || filters.sessionParty === "solo") &&
+          <button className="ghost" onClick={() => change({includeUnknownSession:true})}>
+            {es ? "Permitir datos de sesión desconocidos" : "Allow unknown session information"}
+          </button>}
         {props.unknownExcludedCount > 0 && !filters.includeUnknowns && <button className="ghost" onClick={() => change({includeUnknowns:true})}>
-          {es ? "Aceptar duración, precio, fecha, etiquetas y jugadores desconocidos" : "Allow unknown time, price, date, tags and player counts"}
+          {es ? "Aceptar duración total, precio, fecha y etiquetas desconocidos" : "Allow unknown completion time, price, date and tags"}
         </button>}
         {cooldownExcludedCount > 0 && <button className="ghost" onClick={props.shorten}>{es ? "Desactivar pausa" : "Turn off cooldown"}</button>}
       </div>

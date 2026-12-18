@@ -76,6 +76,7 @@ export interface WinnerInfo {
   name: string;
   sources: SourceId[];
   odds: number;
+  choiceMethod?: "shortlist";
   appId?: number;
   url?: string;
 }
@@ -126,6 +127,9 @@ export interface AdvancedFilters {
   playModes?: PlayModeId[];
   includeUnknownCategories?: boolean;
   gamesOnly?: boolean;
+  selectionScope?: "any" | "collection" | "discover";
+  sessionParty?: "any" | "solo" | "group";
+  includeUnknownSession?: boolean;
 }
 
 export interface StoredSteamImport {
@@ -408,6 +412,9 @@ export const sanitizeFilters = (input: AdvancedFilters | null | undefined): Adva
     includeUnknowns: input.includeUnknowns === true,
     ...sanitizeCategorySelection(input),
     gamesOnly: input.gamesOnly === true,
+    selectionScope: input.selectionScope === "collection" || input.selectionScope === "discover" ? input.selectionScope : "any",
+    sessionParty: input.sessionParty === "solo" || input.sessionParty === "group" ? input.sessionParty : "any",
+    includeUnknownSession: input.includeUnknownSession === true,
     availability: input.availability === "owned" || input.availability === "installed" ? input.availability : "any",
     sessionMinutes: Number.isFinite(input.sessionMinutes) && input.sessionMinutes! > 0 ? input.sessionMinutes : undefined,
     minPlayers: Number.isFinite(input.minPlayers) && input.minPlayers! > 0 ? Math.round(input.minPlayers!) : undefined,

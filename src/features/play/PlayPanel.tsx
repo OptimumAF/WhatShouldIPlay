@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useRoom } from "../RoomContext";
+import { SessionControls } from "../../components/SessionControls";
+import { ShortlistPanel } from "../../components/ShortlistPanel";
 import { CategoryFilters } from "../../components/CategoryFilters";
 import { calculateEffectiveWeights } from "../../lib/selectionWeights";
 import { Download, RotateCw, Settings2, SquareLibrary } from "lucide-react";
@@ -14,6 +16,7 @@ const DESKTOP_RELEASES_URL = "https://github.com/OptimumAF/WhatShouldIPlay/relea
 interface PlayWinnerMeta {
   sources: SourceId[];
   odds: number;
+  choiceMethod?: "shortlist";
 }
 
 interface PlayPanelProps {
@@ -75,7 +78,7 @@ export function PlayPanel({
   const { t, i18n } = useTranslation();
   const es = i18n.language.startsWith("es");
   const l = (en: string, translated: string) => es ? translated : en;
-  const { activePool, adaptivePoolWeights, adaptiveRecommendations, decisionTrace, wheelIndex, instantPick, categoryUnknownExcludedCount } = useRoom();
+  const { attributes, availableTags, previewCount, commitChoice, activePool, adaptivePoolWeights, adaptiveRecommendations, decisionTrace, wheelIndex, instantPick, categoryUnknownExcludedCount } = useRoom();
   const [expanded, setExpanded] = useState(false);
   const [limit, setLimit] = useState(40);
   const [query, setQuery] = useState("");
@@ -97,6 +100,11 @@ export function PlayPanel({
       <div className="evening-controls">
         <CategoryFilters value={recovery.filters} onChange={next => recovery.change(next)}
           unknownCount={categoryUnknownExcludedCount} idPrefix="tonight"/>
+        <details className="session-prompt"><summary>{l("Time, mood & players", "Tiempo, ánimo y jugadores")}
+          {recovery.filters.sessionMinutes ? " · " + recovery.filters.sessionMinutes + " min" : ""}</summary>
+          <SessionControls value={recovery.filters} onChange={recovery.change} weightedMode={weightedMode}
+            availableTags={availableTags} eligibleCount={activePoolCount} previewCount={previewCount} />
+        </details>
       {advancedFilterExhausted ? <p className="status">{t("advancedFilterExhausted")}</p> : null}
       {statusExhausted ? <p className="status">{t("statusExhausted")}</p> : null}
       {cooldownSaturated ? <p className="status">{t("cooldownExhausted")}</p> : null}
@@ -148,10 +156,6 @@ export function PlayPanel({
           {drawn ? l("View the next pool", "Ver próximas opciones") : l("Review the wheel’s draw", "Ver el último sorteo")}
         </button>}
         <details><summary>{l("Draw settings", "Opciones de sorteo")}</summary>
-          <label className="category-option"><input type="checkbox" checked={recovery.filters.gamesOnly === true}
-            onChange={event => recovery.change({gamesOnly:event.target.checked})} />
-            {l("Hide known software, demos and add-ons", "Ocultar software, demos y complementos conocidos")}
-          </label>
           <p>{mode} · {t("setupCooldown")} {cooldownSpins}</p>
           <p>{enabledSourceLabels.join(" · ") || t("none")}</p>
           <button className="ghost" onClick={onOpenSettings}>{t("showSettings")}</button>
@@ -175,6 +179,8 @@ export function PlayPanel({
         <p>{l("The wheel reveals the pick. See the pool for actual odds.", "La ruleta revela la elección. Consulta las probabilidades en la lista.")}
         {games.length > 12 && l(" Eight numbers are shown at a time.", " Se muestran ocho números a la vez.")}</p>
       </div>
+      <ShortlistPanel pool={activePool} weights={adaptivePoolWeights} attributes={attributes}
+        onCommit={commitChoice} onPickForMe={onSpin} disabled={spinning} />
       {winner && winnerMeta ? (
         <WinnerSummaryCard
           prompt={t("youShouldPlay")}
@@ -182,7 +188,7 @@ export function PlayPanel({
           sourceLabel={t("sourceLabel")}
           sources={winnerMeta.sources}
           formatSourceLabel={formatSourceList}
-          oddsLabel={t("spinOdds")}
+          oddsLabel={winnerMeta.choiceMethod ? l("Shortlist · wheel odds", "Lista breve · probabilidad en ruleta") : t("spinOdds")}
           oddsValue={formatOdds(winnerMeta.odds)}
           playedLabel={t("winnerActions.played")}
           completedLabel={t("winnerActions.completed")}

@@ -77,6 +77,7 @@ export const spinHistorySchema = z.array(
     name: pathFreeString,
     sources: z.array(sourceIdSchema),
     odds: z.number(),
+    choiceMethod: z.literal("shortlist").optional(),
     appId: z.number().optional(),
     url: portableUrl,
     spunAt: z.string(),
@@ -111,6 +112,9 @@ export const cloudSettingsSchema = z.object({
       playModes: z.array(z.string()).transform(normalizePlayModes).optional(),
       includeUnknownCategories: z.boolean().optional(),
       gamesOnly: z.boolean().optional(),
+      selectionScope: z.enum(["any", "collection", "discover"]).optional(),
+      sessionParty: z.enum(["any", "solo", "group"]).optional(),
+      includeUnknownSession: z.boolean().optional(),
     })
     .optional(),
 });

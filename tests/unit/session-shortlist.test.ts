@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { defaultFilters, defaultEnabledSources, defaultSourceWeights } from "../../src/lib/appConfig";
+import { buildSelectionPool, deriveSelection } from "../../src/lib/selection";
+import { sampleShortlist, shortlistSignature } from "../../src/lib/shortlist";
+import { resetSessionFilters } from "../../src/lib/session";
+
+const pool = buildSelectionPool([
+  { name: "Solo", source: "manual", id: "manual:solo", tags: ["Single-player", "Relaxed"] },
+  { name: "Coop", source: "manual", id: "manual:coop", tags: ["Online Co-op"] },
+  { name: "Hybrid", source: "manual", id: "manual:hybrid", tags: ["Single-player", "Online Co-op"] },
+  { name: "Unknown", source: "steamdb", appId: 4 },
+], defaultEnabledSources, defaultSourceWeights);
+const input = {
+  pool, filters: defaultFilters, weightedMode: true, adaptiveRecommendations: false, playedGames: [], completedGames: [],
+  playedRecords: [], completedRecords: [], excludePlayed: true, excludeCompleted: true, spinHistory: [], cooldownSpins: 0,
+  attributes: { "manual:solo": { sessionMinutes: 30 }, "manual:coop": { sessionMinutes: 60, players: 4 }, "manual:hybrid": { sessionMinutes: 90, players: 2 } },
+};
+
+test("session solo/group, scope and time constraints compose with explicit unknown policy", () => {
+  const solo = deriveSelection({ ...input, filters: { ...defaultFilters, sessionParty: "solo", sessionMinutes: 45 } });
+  assert.deepEqual(solo.activePool.map((game) => game.id), ["manual:solo"]);
+  const group = deriveSelection({ ...input, filters: { ...defaultFilters, sessionParty: "group", minPlayers: 3 } });
+  assert.deepEqual(group.activePool.map((game) => game.id), ["manual:coop"]);
+  const discovers = deriveSelection({ ...input, filters: { ...defaultFilters, selectionScope: "discover" } });
+  assert.deepEqual(discovers.activePool.map((game) => game.id), ["steam:4"]);
+  const unknown = deriveSelection({ ...input, filters: { ...defaultFilters, sessionMinutes: 30, includeUnknownSession: true } });
+  assert.deepEqual(unknown.activePool.map((game) => game.id), ["manual:solo", "steam:4"]);
+  const strictTime = deriveSelection({ ...input, filters: { ...defaultFilters, sessionMinutes: 30, includeUnknowns: true } });
+  assert.deepEqual(strictTime.activePool.map((game) => game.id), ["manual:solo"]);
+});
+
+test("mood preference affects weighted mode only and reset preserves other constraints", () => {
+  const base = deriveSelection(input);
+  const preferred = deriveSelection({ ...input, filters: { ...defaultFilters, preferenceTag: "Relaxed" } });
+  const index = preferred.activePool.findIndex((game) => game.id === "manual:solo");
+  assert.equal(preferred.adaptivePoolWeights[index], base.adaptivePoolWeights[index] * 1.25);
+  const equal = deriveSelection({ ...input, weightedMode: false, filters: { ...defaultFilters, preferenceTag: "Relaxed" } });
+  assert.deepEqual(equal.adaptivePoolWeights, [1, 1, 1, 1]);
+  const reset = resetSessionFilters({ ...defaultFilters, platform: "windows", genres: ["shooter"], includeUnknowns: true, sessionMinutes: 60, minPlayers: 3 });
+  assert.equal(reset.sessionMinutes, undefined);
+  assert.equal(reset.minPlayers, undefined);
+  assert.equal(reset.platform, "windows");
+  assert.deepEqual(reset.genres, ["shooter"]);
+  assert.equal(reset.includeUnknowns, true);
+});
+
+test("shortlist samples eligible identities without replacement, never picks zero weight or fabricates missing choices", () => {
+  const derived = deriveSelection({ ...input, filters: { ...defaultFilters, sessionParty: "solo" }, weightedMode: false });
+  const shortlist = sampleShortlist(derived.activePool, derived.adaptivePoolWeights, () => 0);
+  assert.deepEqual(shortlist.map((choice) => choice.game.id), derived.activePool.map((game) => game.id));
+  assert.deepEqual(shortlist.map((choice) => choice.odds), [0.5, 0.5]);
+  assert.equal(sampleShortlist(pool, [0, 1, 0, 1], () => 0.5).length, 2);
+  assert.equal(sampleShortlist([], []).length, 0);
+  assert.equal(sampleShortlist(pool, [1, 1, 1, 1], () => 0.5).length, 3);
+  assert.notEqual(shortlistSignature(pool, [1, 1, 1, 1]), shortlistSignature(pool, [2, 1, 1, 1]));
+});
+
+test("snooze compares actual timestamps across offset changes", () => {
+  const attr = { "manual:solo": { snoozeUntil: "2026-01-01T09:00:00-08:00" } };
+  const before = deriveSelection({ ...input, attributes: attr, now: "2026-01-01T16:59:00Z" });
+  assert.ok(!before.activePool.some((game) => game.id === "manual:solo"));
+  const after = deriveSelection({ ...input, attributes: attr, now: "2026-01-01T17:00:00Z" });
+  assert.ok(after.activePool.some((game) => game.id === "manual:solo"));
+});

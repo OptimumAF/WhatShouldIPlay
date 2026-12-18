@@ -81,3 +81,34 @@ test("manual details persist and remote cover requests require approval", async 
   await page.locator("#catalog-categories-genre-rpg").check();
   await expect(page.locator(".catalog-row")).toHaveCount(2);
 });
+
+test("session preview doesn't change the pool until apply, and shortlist uses one eligible decision", async ({ page }) => {
+  await page.locator(".session-prompt summary").press("Enter");
+  await page.getByLabel("Solo / group").selectOption("solo");
+  await expect(page.locator(".session-controls")).toContainText("Preview: 2 eligible");
+  await expect(page.locator(".wheel-label")).toHaveCount(4);
+  await page.getByRole("button", { name: "Apply session choices" }).press("Enter");
+  await expect(page.locator(".wheel-label")).toHaveCount(2);
+  await page.getByRole("button", { name: "Show three" }).press("Enter");
+  const cards = page.locator(".shortlist-card");
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator(".shortlist-grid")).not.toContainText("Bravo");
+  const refresh = page.getByRole("button", { name: /Refresh choices/ });
+  for (let i=0; i<3; i++) await refresh.click();
+  await expect(refresh).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.getByRole("button", { name: "Choose Alpha" }).press("Enter");
+  await expect(page.locator("#winner-title")).toHaveText("Alpha");
+  await expect(page.locator(".winner-tag")).toHaveText("Your shortlist choice");
+  await expect(page.locator(".winner-moment-grid")).toContainText(/50(?:\.0+)?%/);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.locator(".wheel-label")).toHaveCount(2);
+  await expect(page.getByText(/Shortlist · wheel odds/)).toBeAttached();
+  await page.locator(".session-prompt summary").click();
+  await page.getByLabel("Time budget").fill("30");
+  await page.getByRole("button", { name: "Apply session choices" }).click();
+  await expect(page.getByRole("button", { name: "Show three" })).toBeDisabled();
+  await page.getByRole("button", { name: "Reset session choices" }).click();
+  await expect(page.locator(".wheel-label")).toHaveCount(4);
+});

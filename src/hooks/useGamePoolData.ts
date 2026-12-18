@@ -1,4 +1,4 @@
-import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import {
   sourceKeys, type AdvancedFilters, type EnabledSources, type GameStatusRecord,
   type SourceWeights, type SpinHistoryItem,
@@ -51,6 +51,16 @@ export const useGamePoolData = ({
   const basePool = useMemo(() =>
     buildSelectionPool(allEntries, enabledSources, sourceWeights, attributes),
     [allEntries, enabledSources, sourceWeights, attributes]);
-  const selection = deriveSelection({ pool: basePool, catalog, attributes, now: new Date().toISOString(), ...rules });
-  return { ...selection, allEntries, catalog };
+  const [now, setNow] = useState(() => new Date().toISOString());
+  useEffect(() => {
+    const expires = Object.values(attributes ?? {}).map((attribute) => Date.parse(attribute.snoozeUntil ?? ""))
+      .filter((at) => Number.isFinite(at) && at > Date.now());
+    if (!expires.length) return;
+    const next = Math.min(...expires);
+    const timer = window.setTimeout(() => setNow(new Date().toISOString()), Math.max(1, Math.min(next - Date.now() + 1, 60_000)));
+    return () => window.clearTimeout(timer);
+  }, [attributes, now]);
+  const previewSelection = (filters: AdvancedFilters) => deriveSelection({ pool: basePool, catalog, attributes, now: new Date().toISOString(), ...rules, filters });
+  const selection = previewSelection(rules.filters);
+  return { ...selection, allEntries, catalog, previewSelection };
 };

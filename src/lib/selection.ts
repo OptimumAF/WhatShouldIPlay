@@ -178,7 +178,7 @@ export const canonicalIdentity = (id: string, attributes: SelectionAttributeMap)
   return current;
 };
 
-type FilterReason = "contentType" | "genre" | "playMode" | "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
+type FilterReason = "scope" | "party" | "contentType" | "genre" | "playMode" | "availability" | "platform" | "tag" | "length" | "releaseDate" | "price" | "sessionMinutes" | "players";
 export type FilterReasonCounts = Record<FilterReason, number>;
 
 interface SelectionInput {
@@ -215,7 +215,7 @@ export const deriveSelection = ({
     const linked = (catalogById.get(game.id) ?? []).map((entry) => attributes[entry.id] ?? {});
     return Object.assign({}, ...linked, attributes[game.id] ?? {}) as SelectionAttributes;
   };
-  const counts: FilterReasonCounts = { contentType: 0, genre: 0, playMode: 0, availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
+  const counts: FilterReasonCounts = { scope: 0, party: 0, contentType: 0, genre: 0, playMode: 0, availability: 0, platform: 0, tag: 0, length: 0, releaseDate: 0, price: 0, sessionMinutes: 0, players: 0 };
   let unknownExcludedCount = 0;
   let categoryUnknownExcludedCount = 0;
   const invalidFilterRange = Boolean(filters.releaseFrom && filters.releaseTo && filters.releaseFrom > filters.releaseTo) ||
@@ -236,10 +236,14 @@ export const deriveSelection = ({
       return false;
     };
     const allows = (value: boolean | undefined) => value === true || (value === undefined && filters.includeUnknowns === true);
+    const allowsSession = (value: boolean | undefined) => value === true || (value === undefined && filters.includeUnknownSession === true);
     const platforms = [...new Set([...(game.platforms ?? []), ...(attr.platforms ?? [])])];
     const tags = [...new Set([...(game.tags ?? []), ...(attr.tags ?? [])])];
     const observedOwned = catalogById.get(game.id)?.some((candidate) => candidate.observations.ownership.status === "observed");
     const owned = attr.owned ?? observedOwned;
+    const inCollection = owned === true || attr.installed === true || catalogById.get(game.id)?.some((entry) => entry.sources.includes("manual") || entry.sources.includes("steamImport"));
+    if (filters.selectionScope === "collection" && !inCollection) return reject("scope");
+    if (filters.selectionScope === "discover" && inCollection) return reject("scope");
     if (filters.availability === "owned" && owned !== true) return reject("availability", owned === undefined);
     if (filters.availability === "installed" && attr.installed !== true) return reject("availability", attr.installed === undefined);
     if (filters.platform !== "any" && !platforms.includes(filters.platform)) return reject("platform", platforms.length === 0);
@@ -267,11 +271,20 @@ export const deriveSelection = ({
         return reject("price", price === undefined || !Number.isFinite(price));
     }
     if (filters.sessionMinutes !== undefined && filters.sessionMinutes > 0) {
-      if (!allows(attr.sessionMinutes === undefined ? undefined : attr.sessionMinutes <= filters.sessionMinutes))
+      if (!allowsSession(attr.sessionMinutes === undefined ? undefined : attr.sessionMinutes <= filters.sessionMinutes))
         return reject("sessionMinutes", attr.sessionMinutes === undefined);
     }
-    if (filters.minPlayers !== undefined && filters.minPlayers > 0) {
-      if (!allows(attr.players === undefined ? undefined : attr.players >= filters.minPlayers))
+    if (filters.sessionParty === "solo") {
+      const mode = evaluateCategories(game, { playModes: ["single-player"], includeUnknownCategories: filters.includeUnknownSession }, attr);
+      if (!mode.modeMatches) return reject("party", mode.modeUnknown);
+    }
+    if (filters.sessionParty === "group") {
+      const mode = evaluateCategories(game, { playModes: ["multiplayer"], includeUnknownCategories: true }, attr);
+      if (!mode.modeMatches) return reject("party");
+    }
+    const minimumPlayers = filters.sessionParty === "group" ? Math.max(2, filters.minPlayers ?? 2) : filters.minPlayers;
+    if (minimumPlayers !== undefined && minimumPlayers > 0) {
+      if (!allowsSession(attr.players === undefined ? undefined : attr.players >= minimumPlayers))
         return reject("players", attr.players === undefined);
     }
     return true;
@@ -285,7 +298,7 @@ export const deriveSelection = ({
   ].map((name) => name.trim().toLowerCase()));
   const statusPool = advancedPool.filter((game) => {
     const snoozed = attributed(game).snoozeUntil;
-    return !blockedIds.has(game.id) && !blockedNames.has(game.name.toLowerCase()) && !(snoozed && snoozed > now);
+    return !blockedIds.has(game.id) && !blockedNames.has(game.name.toLowerCase()) && !(snoozed && Date.parse(snoozed) > Date.parse(now));
   });
   const cooldownIds = new Set(spinHistory.slice(0, cooldownSpins).flatMap((entry) => entry.id ? [resolveId(entry.id)] : []));
   const cooldownNames = new Set(spinHistory.slice(0, cooldownSpins).flatMap((entry) => entry.id ? [] : [entry.name.trim().toLowerCase()]));

@@ -4,3 +4,19 @@
 .category-filter-group fieldset { min-width: 0; border: 0; margin: .65rem 0 0; padding: 0; }
 .category-options, .category-chips { display: flex; flex-wrap: wrap; gap: .45rem .7rem; }
 .category-option { display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem; overflow-wrap: anywhere; }
+.session-controls, .shortlist-panel { display: grid; gap: .65rem; min-width: 0; }
+.shortlist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .6rem; }
+.shortlist-card { padding: .75rem; border: 1px solid currentColor; border-radius: .5rem; min-width: 0; overflow-wrap: anywhere; }
+.shortlist-card p { margin: .35rem 0; }
+.session-controls .catalog-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .6rem; }
+.session-controls .catalog-controls > label { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
+.session-controls .catalog-controls > .category-option { flex-direction: row; }
+
+.play-stage .shortlist-panel { grid-column: 1 / -1; order: 4; padding-block: 1rem; border-top: 1px solid var(--rule); }
+.play-stage .shortlist-card { border-color: var(--rule); background: var(--paper); box-shadow: var(--shadow); padding: 1rem; }
+.play-stage .shortlist-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem),1fr)); }
+.session-prompt { border-bottom: 1px solid var(--rule); padding-block: .35rem; }
+.session-prompt summary { font-weight: 650; color: var(--brand); min-height: 44px; cursor: pointer; padding-block: .6rem; }
+.session-controls input, .session-controls select { max-width: 100%; min-width: 0; }
+.session-controls p { margin: 0; color: var(--muted); }
+.category-option { min-height: 44px; }

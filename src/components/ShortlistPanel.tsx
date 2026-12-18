@@ -1,0 +1,79 @@
+import "./categoryFilters.css";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { PoolGame } from "../lib/appConfig";
+import type { SelectionAttributeMap } from "../lib/selection";
+import { categoriesOf, genreDefinitions, playModeDefinitions } from "../lib/categories";
+import { sampleShortlist, shortlistSignature, MAX_SHORTLIST_REFRESHES, type ShortlistChoice } from "../lib/shortlist";
+
+interface ShortlistPanelProps {
+  pool: readonly PoolGame[];
+  weights: readonly number[];
+  attributes?: SelectionAttributeMap;
+  onCommit: (gameId: string) => void;
+  onPickForMe?: () => void;
+  disabled?: boolean;
+}
+
+
+export const ShortlistPanel = ({ pool, weights, attributes = {}, onCommit, onPickForMe, disabled }: ShortlistPanelProps) => {
+  const { i18n } = useTranslation();
+  const spanish = i18n.resolvedLanguage?.startsWith("es");
+  const l = (english: string, translated: string) => spanish ? translated : english;
+  const signature = shortlistSignature(pool, weights);
+  const [operation, setOperation] = useState<{ signature: string; choices: ShortlistChoice[]; refreshes: number } | null>(null);
+  const [budget, setBudget] = useState({ signature: "", draws: 0 });
+  const draws = budget.signature === signature ? budget.draws : 0;
+  const committed = useRef(false);
+  const current = operation?.signature === signature ? operation : null;
+  useEffect(() => {
+    if (operation && operation.signature !== signature) { setOperation(null); committed.current = false; }
+  }, [operation, signature]);
+  const open = () => {
+    if (draws > MAX_SHORTLIST_REFRESHES) return;
+    committed.current = false;
+    setBudget({ signature, draws: draws + 1 });
+    setOperation({ signature, choices: sampleShortlist(pool, weights), refreshes: draws });
+  };
+  const refresh = () => {
+    if (!current || draws > MAX_SHORTLIST_REFRESHES || disabled) return;
+    open();
+  };
+  return (
+    <section className="shortlist-panel" aria-label={l("Selection choice", "Opciones de elección")}>
+      <div className="button-row">
+        {onPickForMe && <button type="button" aria-pressed={!current} disabled={disabled || !pool.length} onClick={() => { setOperation(null); onPickForMe(); }}>{l("Pick for me", "Elige por mí")}</button>}
+        <button type="button" aria-pressed={!!current} disabled={disabled || !pool.length || !!current || draws > MAX_SHORTLIST_REFRESHES} onClick={open}>{l("Show three", "Mostrar tres")}</button>
+      </div>
+      {draws > MAX_SHORTLIST_REFRESHES && !current && <p>{l("Shortlist refreshes are exhausted until the eligible pool changes.", "Se agotaron las actualizaciones hasta que cambie la lista elegible.")}</p>}
+      {!pool.length && <p>{l("No eligible games. Adjust a constraint to see choices.", "No hay juegos elegibles. Ajusta un filtro para ver opciones.")}</p>}
+      {current && <>
+        <p role="status">{l(`${current.choices.length} choices sampled without replacement from the current eligible pool. No status or feedback changes until you act.`,
+          `${current.choices.length} opciones elegidas sin reemplazo de los juegos elegibles. Los estados y preferencias no cambian hasta que actúes.`)}</p>
+        <div className="shortlist-grid">
+          {current.choices.map(({ game, odds }) => {
+            const attr = attributes[game.id] ?? {};
+            const categories = categoriesOf(game, attr);
+            return <article className="shortlist-card" key={game.id}>
+              <h3>{game.name}</h3>
+              <p>{genreDefinitions.filter((entry) => categories.genres.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label).join(", ") || l("Genre unknown", "Género desconocido")}</p>
+              <p>{playModeDefinitions.filter((entry) => categories.playModes.includes(entry.id)).map((entry) => spanish ? entry.es : entry.label).join(", ") || l("Play mode unknown", "Modo desconocido")}</p>
+              <p>{attr.sessionMinutes !== undefined ? l(`Your session estimate: ${attr.sessionMinutes} min`, `Tu estimación de sesión: ${attr.sessionMinutes} min`) : l("Session time unknown", "Duración de sesión desconocida")}</p>
+              {game.estimatedLength && <p>{l("Provider completion-length estimate", "Estimación del proveedor sobre duración total")}: {game.estimatedLength}</p>}
+              <p>{attr.players !== undefined ? l(`Confirmed maximum players: ${attr.players}`, `Máximo de jugadores confirmado: ${attr.players}`) : l("Player capacity unknown", "Capacidad de jugadores desconocida")}</p>
+              <p>{attr.owned === true ? l("Owned · confirmed", "Propio · confirmado") : attr.owned === false ? l("Not owned", "No propio") : game.observations.ownership.status === "observed" ? l("Owned · Steam import", "Propio · Steam") : l("Ownership unknown", "Propiedad desconocida")} · {attr.installed === true ? l("Installed · confirmed", "Instalado · confirmado") : attr.installed === false ? l("Not installed", "No instalado") : l("Installation unknown", "Instalación desconocida")}</p>
+              <p>{l("Eligible under current filters", "Elegible según los filtros actuales")} · {l("Wheel odds", "Probabilidad en ruleta")} {(odds * 100).toFixed(1)}%</p>
+              <button type="button" aria-label={l(`Choose ${game.name}`, `Elegir ${game.name}`)} disabled={disabled || committed.current} onClick={() => {
+                if (committed.current || disabled || operation?.signature !== signature || !pool.some((candidate) => candidate.id === game.id)) return;
+                committed.current = true; setOperation(null); onCommit(game.id);
+              }}>{l("Choose this game", "Elegir este juego")}</button>
+            </article>;
+          })}
+        </div>
+        <div className="button-row"><button type="button" className="ghost" disabled={disabled || draws > MAX_SHORTLIST_REFRESHES} onClick={refresh}>{l(`Refresh choices (${Math.max(0, MAX_SHORTLIST_REFRESHES + 1 - draws)} left)`, `Actualizar opciones (quedan ${Math.max(0, MAX_SHORTLIST_REFRESHES + 1 - draws)})`)}</button>
+          <button type="button" className="ghost" onClick={() => setOperation(null)}>{l("Close shortlist", "Cerrar lista de opciones")}</button>
+        </div>
+      </>}
+    </section>
+  );
+};

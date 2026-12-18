@@ -52,6 +52,14 @@ export const pickSpinWithWeights = (
 
   const effective = calculateEffectiveWeights(weights, count);
   const winnerIndex = drawWeightedIndex(effective.weights, effective.total, random());
+  return landOnIndex(count, currentRotation, winnerIndex, motion, random);
+};
+
+export const landOnIndex = (count: number, currentRotation: number, winnerIndex: number,
+  motion?: SpinMotionOptions, random: () => number = Math.random) => {
+  if (!Number.isInteger(winnerIndex) || winnerIndex < 0 || winnerIndex >= count) {
+    return { nextRotation: currentRotation, winnerIndex: -1 };
+  }
   const segment = 360 / count;
   const revolutions =
     typeof motion?.revolutions === "number" && Number.isFinite(motion.revolutions)

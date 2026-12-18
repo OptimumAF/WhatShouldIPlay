@@ -133,7 +133,7 @@ export const useAppController = () => {
   const topGames = topGamesQuery.data;
 
   const {
-    categoryUnknownExcludedCount, catalog, basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
+    previewSelection, categoryUnknownExcludedCount, catalog, basePoolCount, filterReasonCounts, invalidFilterRange, filterTagUnavailable, unknownExcludedCount,
     behaviorSignalsCount,
     suggestedSourceWeights,
     availableTags,
@@ -525,8 +525,9 @@ export const useAppController = () => {
     setNotificationsEnabledWithPermission,
   });
 
-  const handleSpin = (instant = false) => {
+  const handleSpin = (instant = false, chosenId?: string) => {
     spin({
+      chosenId,
       activePool,
       weightedMode,
       adaptiveRecommendations,
@@ -732,6 +733,8 @@ export const useAppController = () => {
         setProfiles: setAccountProfiles, setActiveProfileId: setActiveAccountProfileId, currentSettings: currentSettingsSnapshot,
         applySettings: applyStoredSettings, collections, setCollections, journal, setJournal, catalog, persistence,
       },
+      previewCount: (draft: AdvancedFilters) => previewSelection(draft).activePool.length, availableTags,
+      commitChoice: (id: string) => handleSpin(true, id),
       wheelIndex, decisionTrace, categoryUnknownExcludedCount, instantPick: () => handleSpin(true), adaptiveRecommendations,
       mergePendingCloudConflict, attributes, setAttributes, activePool, adaptivePoolWeights, filters, setFilters,
       catalogProps: {

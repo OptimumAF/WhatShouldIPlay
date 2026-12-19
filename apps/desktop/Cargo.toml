@@ -18,7 +18,7 @@ csv = "1.4"
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 dioxus = { version = "0.7", features = ["desktop"] }
-dirs = "6.0"
+dirs = "7.0"
 rand = "0.10"
 regex = "1.12"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }

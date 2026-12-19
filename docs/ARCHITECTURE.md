@@ -21,4 +21,4 @@ The browser runs React and TypeScript from `src/main.tsx`. The native entry poin
 
 A refresh is a reviewable data change. The web build packages the committed dataset and records the exact document, service worker and feed digests in `publication.json`. Desktop embeds that dataset as a fallback when the shared feed is unavailable. Direct provider requests are a last resort. Users can still choose from local games.
 
-Integration checks run on main. Scheduled refreshes run from the default branch. The historical master branch has a separate Pages workflow. Release packaging, provenance verification, platform rehearsals and authorized publication are separate steps in the [release guide](RELEASING.md).
+The default branch `main` runs integration checks and scheduled feed refreshes. A reviewed change reaches Pages through a separate, authorized manual deployment. The protected historical `master` branch retains its own push deployment workflow. Release packaging, provenance verification, platform rehearsals and authorized publication are separate steps in the [release guide](RELEASING.md).

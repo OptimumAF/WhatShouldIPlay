@@ -1,6 +1,6 @@
 # Game Room client support
 
-This describes the December 18, 2026 integration branch. See the [roadmap](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) for acceptance and the [verification log](verification-log.md) for dated runs. A browser journey here uses a production build in a controlled browser context. A Windows journey uses an isolated synthetic profile in the Dioxus app. The public Pages build and published desktop binaries have their own release gates.
+This describes the December 19, 2026 integration branch. See the [roadmap](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) for acceptance and the [verification log](verification-log.md) for dated runs. Browser journeys use a production build in a controlled browser context. Live Pages checks are identified separately. A Windows journey uses an isolated synthetic profile in the Dioxus app. The public Pages build and published desktop binaries have their own release gates.
 
 | Capability | Web | Desktop |
 |---|---|---|
@@ -15,7 +15,7 @@ This describes the December 18, 2026 integration branch. See the [roadmap](https
 | Optional sync | [Unlisted Gist](cloud-sync.md) with explicit review and conflict handling. Synthetic transport only. Anyone with the URL can read it. | Use portable files. There is no native cloud connection. |
 | Offline and alerts | A completed cache allows saved-library picks offline. Two production builds tested at the project subpath. Reminders depend on browser permission and a running page. No scheduled push service. Headed Chrome registered one real background notification. OS presentation and installation remain unverified. | Local persisted library. No browser service worker or scheduled notification service. |
 | Sharing and groups | Preview the allowlisted public payload before copying or sharing. Versioned challenges use a pinned pool. Local groups use public vetoes and explicit consent. | Local text export and pasted challenge previews. The Windows pass-and-play test verified intersection, renewed consent, two vetoes and exclusion from backups. Real group usability still needs independent participants. |
-| Release | Main runs browser CI. Pages follows master, which has separate deployment authorization. | Locked build matrix for Windows, macOS and Linux. Windows WebView2 and Linux WebKitGTK have interactive evidence. [All three 0.3.0 formats](candidate-acceptance.md) passed checksum, provenance and disposable-machine rehearsal. Windows is unsigned. macOS signing and notarization are unverified. No production distribution was performed. |
+| Release | [Pages verification](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50419775415) passed at db5b68c, including a separate live check of a September tab upgrade and offline reopening. Deployment from `main` is manual. | Locked build matrix for Windows, macOS and Linux. Windows WebView2 and Linux WebKitGTK have interactive evidence. [All three 0.3.0 formats](candidate-acceptance.md) passed checksum, provenance and disposable-machine rehearsal. Windows is unsigned. macOS signing and notarization are unverified. No production distribution was performed. |
 
 ## Verification boundaries
 

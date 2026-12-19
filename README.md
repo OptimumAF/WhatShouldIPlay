@@ -1,12 +1,12 @@
 # WhatShouldIPlay
 
-[![Deploy Web App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/deploy-pages.yml/badge.svg?branch=master)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/deploy-pages.yml)
+[![Deploy Web App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/deploy-pages.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/deploy-pages.yml)
 [![Build Desktop App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/build-desktop.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/build-desktop.yml)
 [![Web CI](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/web-ci.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/web-ci.yml)
 
 Choose a game for the evening you have. Paste a few titles, select **Use my list**, then **Pick my game**. You can also import a file or try a temporary sample shelf. No account or API key is needed.
 
-This README describes the `main` integration branch. The [public site](https://optimumaf.github.io/WhatShouldIPlay/) follows the separate Pages release path on `master`. See [roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) for the current checklist, [client support](docs/feature-parity.md) for tested capabilities and [verification evidence](docs/verification-log.md) for results and limits.
+[Open the Game Room](https://optimumaf.github.io/WhatShouldIPlay/). The [live publication record](https://optimumaf.github.io/WhatShouldIPlay/publication.json) identifies the deployed revision and each feed observation. The default branch `main` can include newer changes. See [roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) for the current checklist, [client support](docs/feature-parity.md) for tested capabilities and [verification evidence](docs/verification-log.md) for results and limits.
 
 ## The Game Room
 
@@ -95,10 +95,10 @@ cargo build --locked --release
 
 ## Automation
 
-These descriptions apply to the workflows on main. GitHub schedules use the default branch, which remains master. Review its workflow revision before a refresh or publication.
+New pull requests and scheduled refreshes use `main`. See the [release guide](docs/RELEASING.md) for manual review, publication and rollback.
 
-- `refresh-data.yml` checks for updates every six hours on the default branch. The reviewed workflow requires a pull request for changed data.
-- `deploy-pages.yml` handles an authorized Pages deployment and verifies the published document, worker and feed. A main push leaves the site unchanged.
+- `refresh-data.yml` checks for updates every six hours on the default branch. Changed data requires review. GitHub currently blocks automated PR creation, so the job reports failure and links the change for a maintainer to open manually.
+- `deploy-pages.yml` runs manually on `main` for an authorized rollout and verifies the public document, worker and feed. Pushing to `main` alone leaves the site unchanged. The protected historical `master` branch retains its own deployment trigger.
 - `build-desktop.yml`: Windows/macOS/Linux checks and artifacts for `main` and `master`
 - `package-desktop.yml`: Manually dispatched, checksummed and attested desktop candidate packaging
 - `release-desktop-signed.yml`: Explicit publication of a reviewed candidate at its exact version tag, with signed Windows verification

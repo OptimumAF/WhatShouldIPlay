@@ -1,6 +1,6 @@
 # Game Room integration
 
-[Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The last integrated data and client checkpoint is [7f30c42](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f30c420aa8caaad42fe0e4d334e082147765a34) on [main](https://github.com/OptimumAF/WhatShouldIPlay/commits/main). To include subsequent evidence updates, run `git fetch origin main` and `git rev-parse origin/main`. The default branch remains master at b4f8203. Neither GitHub Pages nor a desktop release was published.
+[Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The [live web app](https://optimumaf.github.io/WhatShouldIPlay/) was deployed from [db5b68c](https://github.com/OptimumAF/WhatShouldIPlay/commit/db5b68cadf000b243f7e80c6876eb08c67adc0a9) on [main](https://github.com/OptimumAF/WhatShouldIPlay/commits/main), now the default branch. The desktop package rehearsal remains at [7f30c42](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f30c42). To include subsequent evidence updates, run `git fetch origin main` and `git rev-parse origin/main`. The protected historical branch `master` remains at b4f8203. No desktop release was published.
 
 ## Ownership and worktrees
 
@@ -14,14 +14,19 @@ See the [verification log](verification-log.md) for individual results, [client 
 
 [PR #90](https://github.com/OptimumAF/WhatShouldIPlay/pull/90) subsequently updated only the shared trend dataset. The integrated candidate at 7f30c42 includes per-provider protection against older and empty observations, even on the first desktop load. Its four push workflows passed. Local validation passed 115 web units, 222 browser journeys, 106 Rust tests in each configuration and a seven-part native check. The [repeat package rehearsal](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50401370522) also passed all six jobs, and the exact downloaded Windows portable passed 25 local phases. The candidate assessment now identifies those updated packages. Local Firefox could not write its Windows registry preference, so Firefox ran on GitHub. The [current checks](https://github.com/OptimumAF/WhatShouldIPlay/actions?query=branch%3Amain) follow the newest push. Any new distribution revision requires a fresh packaging rehearsal.
 
+## December 19, 2026 UTC · Pages and feed
+
+[Pages verification](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50419775415/job/155567199770) passed for #64. The [publication record](https://optimumaf.github.io/WhatShouldIPlay/publication.json) and all 12 artifact files matched the public site. The live upgrade retained both synthetic games from a September tab. Both upgraded and new sessions completed offline picks. Local screenshots, the prior site, the published archive and the comparisons are under D:/Dev/_Temp/wsip-pages-db5b68c-20261219.
+
+Scheduled refreshes and new PRs use `main`. If GitHub denies the refresh job permission to open a PR, follow its comparison link to submit the data change manually. Verify the exact commit, providers and checks. Publishing from `main` is a separate manual action. [PR #91](https://github.com/OptimumAF/WhatShouldIPlay/pull/91) was closed unmerged. A push to `master` still has a legacy deployment trigger.
+
 ## Open evidence and next actions
 
-Use #49 for completed work across all phases. Six tickets still require external evidence or authorization.
+Use #49 for completed work across all phases. Five tickets still require external evidence or authorization.
 
-- **#64** Pages still serves the historical build. Approve the exact promotion to master and public deployment before merging there. Choose manual review requests as tested, or permit GitHub Actions to open them. After authorization, verify the public revision, worker, feed and source timestamps against the uploaded build.
 - **#69** Use a consenting visible Steam library with a session API key and SteamID64 entered locally on desktop. Keep the key out of logs, fixtures, chat and issues.
 - **#73** Authorize a disposable unlisted Gist write and use a temporary Gist-scoped token locally. Exercise concurrent changes and disconnect. Remote history remains after disconnect.
 - **#83 and #85** The solo and automated runs found and resolved #88 and #89. The five-person unaided measure and the two-person pass-and-play observation still require consenting participants or anonymized results. Use the same group for both. No outside contact was made.
 - **#86** Confirm an actual controller at seated distance, including repeat, disconnect, exit and a separately approved safe open or game launch. Windows evidence uses simulated Gamepad API input.
 
-Hold public distribution. Follow [release and rollback](RELEASING.md) for any approved rollout. Do not infer public rollout, human feedback or account access from a successful local or hosted test.
+Keep desktop distribution on hold. Follow [release and rollback](RELEASING.md) for future authorized rollouts.

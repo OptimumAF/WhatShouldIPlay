@@ -20,6 +20,10 @@ See the [verification log](verification-log.md) for individual results, [client 
 
 Scheduled refreshes and new PRs use `main`. If GitHub denies the refresh job permission to open a PR, follow its comparison link to submit the data change manually. Verify the exact commit, providers and checks. Publishing from `main` is a separate manual action. [PR #91](https://github.com/OptimumAF/WhatShouldIPlay/pull/91) was closed unmerged. A push to `master` still has a legacy deployment trigger.
 
+## CI follow-up on main
+
+[96b3b37](https://github.com/OptimumAF/WhatShouldIPlay/commit/96b3b37833827063eb4cbb6c0644c7228ae78d4c) bounds the screen-reader helpers' shutdown after web and Linux native tests (#92). The [web journey](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50421028500) matched 35 speech checkpoints and the [native Linux job](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50421028432/job/155571098843) completed the pick, announcement and restart. The live web and rehearsed desktop revisions above remain unchanged.
+
 ## Open evidence and next actions
 
 Use #49 for completed work across all phases. Five tickets still require external evidence or authorization.

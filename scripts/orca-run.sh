@@ -29,13 +29,8 @@ fi
 
 out="$WSIP_ORCA_EVIDENCE"
 children=()
-cleanup() {
-    for pid in "${children[@]}"; do
-        kill "$pid" 2>/dev/null || true
-    done
-    wait || true
-}
-trap cleanup EXIT
+source scripts/orca-cleanup.sh
+trap cleanup_orca_session EXIT
 
 {
     orca --version
@@ -80,7 +75,6 @@ cp scripts/orca-customizations.py "$prefs/orca-customizations.py"
 orca --user-prefs="$prefs" --speech-system=speechdispatcherfactory --debug \
     --debug-file="$out/orca-debug.log" > "$out/orca-process.log" 2>&1 &
 orca_pid="$!"
-children+=("$orca_pid")
 for _ in {1..60}; do
     kill -0 "$orca_pid"
     if grep -q 'SPEECH DISPATCHER: Speaking ' "$out/orca-debug.log" 2>/dev/null; then break; fi

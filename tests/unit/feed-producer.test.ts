@@ -136,8 +136,12 @@ test("producer writes a version-1 feed from offline provider responses", async (
     const url = String(input);
     requests.push(url);
     if (url.startsWith("https://store.steampowered.com/api/appdetails?")) {
-      const appId = new URL(url).searchParams.get("appids");
-      const data = appId === "10101" ? steam.usdPaid : appId === "20202" ? steam.eurPaid : undefined;
+      const query = new URL(url).searchParams;
+      const appId = query.get("appids");
+      // An unspecified storefront can return a currency outside our contract.
+      const data = query.get("cc") !== "us" || query.get("l") !== "english"
+        ? steam.unsupportedCurrency
+        : appId === "10101" ? steam.usdPaid : appId === "20202" ? steam.eurPaid : undefined;
       if (!data) throw new Error(`Unexpected App ID: ${appId}`);
       return new Response(JSON.stringify({ [appId]: { success: true, data } }), { status: 200 });
     }
@@ -213,6 +217,68 @@ test("producer writes a version-1 feed from offline provider responses", async (
     assert.deepEqual(JSON.parse(await readFile(destinationPath, "utf8")), invalid);
   } finally {
     globalThis.fetch = originalFetch;
+    assert.ok(resolve(directory).startsWith(`${resolve(tmpdir())}${sep}`));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a regional price outage cannot replace the feed, while churn and missing quotes stay honest", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "wsp-prices-"));
+  const destinationPath = join(directory, "top-games.json");
+  const logs: string[] = [];
+  const options = { destinationPath, log: (line: string) => logs.push(line), sleep: async () => {}, minimumFreshGames: 1 };
+  const original = globalThis.fetch;
+  let charts = [1, 2, 3, 4, 5, 6];
+  let offers = new Map<number, unknown>();
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    switch (url.hostname) {
+      case "steamcharts.com":
+        return new Response('<table id="top-games"><tbody>' + charts.map(id =>
+          `<tr><td>1</td><td class="game-name"><a href="/app/${id}">Game ${id}</a></td></tr>`,
+        ).join("") + "</tbody></table>");
+      case "steamdb.info":
+        return new Response('<table class="table-products"><tbody><tr><td><a href="/app/7/">Other</a></td></tr></tbody></table>');
+      case "www.twitchmetrics.net":
+        return new Response('<li class="list-group-item"><h5>Stream</h5><a href="/g/stream"></a></li>');
+      case "itch.io":
+        return new Response(itchHtml);
+      case "store.steampowered.com": {
+        const id = Number(url.searchParams.get("appids"));
+        const data = offers.get(id) ?? steam.usdPaid;
+        return Response.json({ [id]: { success: true, data } });
+      }
+      default: throw new Error("Unexpected provider");
+    }
+  };
+  try {
+    await run(options);
+    const before = await readFile(destinationPath);
+    // Valid basic metadata but no usable quotes on one list. A healthy peer
+    // and a new priced title must not hide the loss on returning app IDs.
+    offers = new Map(charts.map(id => [id, steam.unsupportedCurrency]));
+    charts.push(8);
+    await assert.rejects(run(options), /steamcharts.*price coverage.*0\/6/i);
+    assert.deepEqual(await readFile(destinationPath), before);
+    assert.ok(logs.some(line => line.includes("JPY")));
+
+    // One failure per two returning titles is still a systemic loss.
+    offers = new Map([1, 2, 3].map(id => [id, steam.missingPrice]));
+    await assert.rejects(run(options), /steamcharts.*price coverage.*3\/6/i);
+    assert.deepEqual(await readFile(destinationPath), before);
+
+    charts = [1, 2, 3, 8];
+    offers = new Map([[1, steam.missingPrice], [2, steam.free]]);
+    const updated = await run(options);
+    const games = updated.sources.steamcharts.games;
+    assert.equal(games[0].price, undefined);
+    assert.equal(games[0].isFree, undefined);
+    assert.equal(games[1].isFree, true);
+    assert.equal(games[1].price, undefined);
+    assert.deepEqual(games[2].price, { amount: 12.99, currency: "USD" });
+    assert.deepEqual(games[3].price, { amount: 12.99, currency: "USD" });
+  } finally {
+    globalThis.fetch = original;
     assert.ok(resolve(directory).startsWith(`${resolve(tmpdir())}${sep}`));
     await rm(directory, { recursive: true, force: true });
   }

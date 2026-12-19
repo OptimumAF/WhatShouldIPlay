@@ -12,7 +12,7 @@ import {
   sanitizeCachedSource,
 } from "./lib/feedMetadata.mjs";
 import { createFeedRequest, wait } from "./lib/feedRequest.mjs";
-import { MAX_FEED_BYTES, MAX_GAMES, MIN_FRESH_GAMES, validatePayload, validateSource } from "./lib/feedValidation.mjs";
+import { checkSteamPriceCoverage, MAX_FEED_BYTES, MAX_GAMES, MIN_FRESH_GAMES, validatePayload, validateSource } from "./lib/feedValidation.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,14 +44,24 @@ function parseCount(raw) {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-async function fetchSteamAppMetadata(appId, request) {
-  const data = await request(
-    `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=basic,genres,categories,release_date,price_overview,is_free`,
-  );
+// The shared catalog uses a USD budget and English category names. Without
+// an explicit storefront, runner location can change the returned currency.
+function steamStoreUrl(appId, filters) {
+  return `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english&filters=${filters}`;
+}
+
+async function fetchSteamAppMetadata(appId, request, log) {
+  const data = await request(steamStoreUrl(appId, "basic,genres,categories,release_date,price_overview,is_free"));
   const appData = data?.[appId]?.success ? data[appId]?.data : null;
   if (!appData) return null;
 
-  return mapSteamAppMetadata(appData, new Date().toISOString());
+  const metadata = mapSteamAppMetadata(appData, new Date().toISOString());
+  if (appData.price_overview && !metadata?.price) {
+    const currency = appData.price_overview.currency;
+    const code = typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : "unknown";
+    log(`Steam app ${appId}: rejected ${code} price. Check currency and formatted total.`);
+  }
+  return metadata;
 }
 
 async function buildAppMetadataMap(appIds, request, log) {
@@ -60,7 +70,7 @@ async function buildAppMetadataMap(appIds, request, log) {
 
   for (const appId of uniqueAppIds) {
     try {
-      const metadata = await fetchSteamAppMetadata(appId, request);
+      const metadata = await fetchSteamAppMetadata(appId, request, log);
       if (metadata) map.set(appId, metadata);
     } catch (error) {
       log(`Steam metadata unavailable for app ${appId}: ${error.message}`);
@@ -194,7 +204,7 @@ export function parseSteamDbPage(html) {
 }
 
 async function fetchSteamAppName(appId, request) {
-  const url = `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=basic`;
+  const url = steamStoreUrl(appId, "basic");
   try {
     const data = await request(url);
     if (data?.[appId]?.success && data?.[appId]?.data?.name) {
@@ -382,7 +392,10 @@ export async function run({
   const appIds = steamSources.filter((source) => source.status === "fresh").flatMap((source) => source.games.map((game) => game.appId));
   const metadataByAppId = await buildAppMetadataMap(appIds, requestStore, log);
   for (const source of steamSources) {
-    sources[source.id] = enrichSourceWithMetadata(source, metadataByAppId, previousSources[source.id]);
+    const previous = previousSources[source.id];
+    const enriched = enrichSourceWithMetadata(source, metadataByAppId, previous);
+    checkSteamPriceCoverage(enriched, previous, log);
+    sources[source.id] = enriched;
   }
   const payload = createVersionedPayload(new Date().toISOString(), sources);
   const contents = validatePayload(payload);

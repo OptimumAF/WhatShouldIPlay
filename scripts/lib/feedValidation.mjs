@@ -57,6 +57,25 @@ export function validateSource(candidate, id, minimumGames = 1) {
   return source;
 }
 
+// Compare the same app IDs within each fresh Steam list. Rankings change,
+// and an explicit move to free-to-play is not a missing quote.
+export function checkSteamPriceCoverage(source, previous, log) {
+  if (source.status !== "fresh") return;
+  const previouslyPriced = new Set(previous?.games
+    .filter(game => game.appId && game.price && game.isFree !== true)
+    .map(game => game.appId));
+  const returning = source.games.filter(game => previouslyPriced.has(game.appId) && game.isFree !== true);
+  const covered = returning.filter(game => game.price).length;
+  const priced = source.games.filter(game => game.price).length;
+  const summary = `${source.id} price coverage: ${covered}/${returning.length} returning priced apps, ` +
+    `${priced}/${source.games.length} total rows with a price`;
+  log(summary);
+  // Use the same 60% floor as source counts, with a tolerance for isolated gaps.
+  if (returning.length - covered >= 3 && covered < returning.length * 0.6) {
+    throw new Error(`${summary}. Check Steam storefront and currency responses. Previous feed preserved.`);
+  }
+}
+
 export function validatePayload(payload) {
   const parsed = topGamesPayloadSchema.parse(payload);
   if (!isTimestamp(parsed.generatedAt)) throw new Error("Invalid feed generation time");

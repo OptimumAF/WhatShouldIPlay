@@ -24,6 +24,12 @@ Scheduled refreshes and new PRs use `main`. The [December 19 refresh](https://gi
 
 [96b3b37](https://github.com/OptimumAF/WhatShouldIPlay/commit/96b3b37833827063eb4cbb6c0644c7228ae78d4c) bounds the screen-reader helpers' shutdown after web and Linux native tests (#92). The [web journey](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50421028500) matched 35 speech checkpoints and the [native Linux job](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50421028432/job/155571098843) completed the pick, announcement and restart. The live web and rehearsed desktop revisions above remain unchanged.
 
+## December 19, 2026 UTC · Steam prices on main
+
+[e25a48a](https://github.com/OptimumAF/WhatShouldIPlay/commit/e25a48a9e2cacfaa0d603663a87e438a33cad1ab) selects the US Steam storefront and checks price coverage before replacing the feed. The next [refresh](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50436297506/job/155621645210) produced [PR #95](https://github.com/OptimumAF/WhatShouldIPlay/pull/95), which merged at [1e72ac9](https://github.com/OptimumAF/WhatShouldIPlay/commit/1e72ac99d7d21f89c629dbf3f271298ade63b474) after all eight checks passed. The data file contains 24 USD observations across 16 apps. [PR #93](https://github.com/OptimumAF/WhatShouldIPlay/pull/93) was closed unmerged. The public site remains at db5b68c. Desktop package rehearsal evidence still applies to 7f30c42.
+
+The corrected feed retains the previous itch.io observation after HTTP 429 and reports the Steam API fallback for SteamDB. Verify the source ages before any future authorized publication. The review worktree is D:/Worktrees/wsip-feed-95-d86b942. Store comparisons, browser screenshots and the desktop reader check are in D:/Dev/_Temp/wsip-steam-93-20261219.
+
 ## Open evidence and next actions
 
 Use #49 for completed work across all phases. Five tickets still require external evidence or authorization.

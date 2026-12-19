@@ -4,7 +4,7 @@
 
 [Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The [handoff](HANDOFF.md), [candidate evidence](candidate-acceptance.md) and [verification log](verification-log.md) supersede the September state and next actions below. The original IDs and acceptance text stay available for traceability. A checkbox in the archived sections describes its dated checkpoint.
 
-The December review added #87 for category semantics, #88 for distinct draw and next-pick odds, and #89 for historical source labels. The product includes the local sharing, group and couch work described as future ideas in the earlier plan. The December tickets carry the current verification requirements. The [authorized web rollout](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50419775415) passed live verification. Live credentials, participant studies, physical controller checks and desktop distribution remain separate gates.
+The December review added #87 for category semantics, #88 for distinct draw and next-pick odds, and #89 for historical source labels. The product includes the local sharing, group and couch work described as future ideas in the earlier plan. The December tickets carry the current verification requirements. The [web rollout with corrected Steam prices](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50440128956) passed live verification. Live credentials, participant studies, physical controller checks and desktop distribution remain separate gates.
 
 ## September 2026 baseline
 

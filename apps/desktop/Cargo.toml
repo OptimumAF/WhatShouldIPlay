@@ -49,5 +49,5 @@ windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32
 
 [target.'cfg(windows)'.build-dependencies]
 ico = "0.4"
-resvg = { version = "0.45", default-features = false }
+resvg = { version = "0.51", default-features = false }
 winres = "0.1"

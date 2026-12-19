@@ -97,7 +97,7 @@ cargo build --locked --release
 
 New pull requests and scheduled refreshes use `main`. See the [release guide](docs/RELEASING.md) for manual review, publication and rollback.
 
-- `refresh-data.yml` checks for updates every six hours on the default branch. Changed data requires review. GitHub currently blocks automated PR creation, so the job reports failure and links the change for a maintainer to open manually.
+- `refresh-data.yml` checks for updates every six hours on the default branch. When data changes, GitHub Actions opens or updates a data-only PR. A maintainer checks the diff and authorizes any pending CI runs. Review and publication remain separate steps.
 - `deploy-pages.yml` runs manually on `main` for an authorized rollout and verifies the public document, worker and feed. Pushing to `main` alone leaves the site unchanged. The protected historical `master` branch retains its own deployment trigger.
 - `build-desktop.yml`: Windows/macOS/Linux checks and artifacts for `main` and `master`
 - `package-desktop.yml`: Manually dispatched, checksummed and attested desktop candidate packaging

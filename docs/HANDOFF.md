@@ -18,7 +18,7 @@ See the [verification log](verification-log.md) for individual results, [client 
 
 [Pages verification](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50419775415/job/155567199770) passed for #64. The [publication record](https://optimumaf.github.io/WhatShouldIPlay/publication.json) and all 12 artifact files matched the public site. The live upgrade retained both synthetic games from a September tab. Both upgraded and new sessions completed offline picks. Local screenshots, the prior site, the published archive and the comparisons are under D:/Dev/_Temp/wsip-pages-db5b68c-20261219.
 
-Scheduled refreshes and new PRs use `main`. If GitHub denies the refresh job permission to open a PR, follow its comparison link to submit the data change manually. Verify the exact commit, providers and checks. Publishing from `main` is a separate manual action. [PR #91](https://github.com/OptimumAF/WhatShouldIPlay/pull/91) was closed unmerged. A push to `master` still has a legacy deployment trigger.
+Scheduled refreshes and new PRs use `main`. The [December 19 refresh](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50427568756) opened [#93](https://github.com/OptimumAF/WhatShouldIPlay/pull/93) against 31d67e2. The PR contained only the feed. GitHub required a separate authorization to run CI. Check the exact head and review changes in provider coverage before merging. The detached verification worktree is D:/Worktrees/wsip-feed-93-c218d55. Local evidence is under D:/Dev/_Temp/wsip-refresh-50427568756. Publishing from `main` is a separate manual action. [PR #91](https://github.com/OptimumAF/WhatShouldIPlay/pull/91) was closed unmerged. A push to `master` still has a legacy deployment trigger.
 
 ## CI follow-up on main
 

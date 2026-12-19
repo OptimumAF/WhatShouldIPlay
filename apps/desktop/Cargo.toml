@@ -45,7 +45,7 @@ deb_depends = ["libwebkit2gtk-4.1-0", "libgtk-3-0t64 | libgtk-3-0", "libayatana-
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(windows)'.build-dependencies]
 ico = "0.4"

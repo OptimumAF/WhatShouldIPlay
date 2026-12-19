@@ -27,7 +27,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.48", features = ["time"] }
 unicode-normalization = "0.1"
-walkdir = { version = "2.5", optional = true }
+walkdir = { version = "3.0", optional = true }
 
 [dev-dependencies]
 tempfile = "3.27"

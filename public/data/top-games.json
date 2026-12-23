@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-22T23:01:19.925Z",
+  "generatedAt": "2026-12-23T05:55:45.216Z",
   "sources": {
     "steamcharts": {
       "id": "steamcharts",
       "label": "SteamCharts",
-      "fetchedAt": "2026-12-22T22:59:33.081Z",
-      "attemptedAt": "2026-12-22T22:59:32.843Z",
+      "fetchedAt": "2026-12-23T05:53:58.689Z",
+      "attemptedAt": "2026-12-23T05:53:58.470Z",
       "status": "fresh",
       "games": [
         {
           "name": "Counter-Strike 2",
           "rank": 1,
-          "score": 899812,
+          "score": 513838,
           "appId": 730,
           "providerId": "730",
           "url": "https://steamcharts.com/app/730",
@@ -59,13 +59,13 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/162664aa5da85f418105350c5d67ca565f6c3713/header.jpg?t=1793054556",
           "releaseDate": "2012-08-21",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:24.208Z",
+          "metadataObservedAt": "2026-12-23T05:54:49.621Z",
           "source": "steamcharts"
         },
         {
           "name": "Dota 2",
           "rank": 2,
-          "score": 541668,
+          "score": 336131,
           "appId": 570,
           "providerId": "570",
           "url": "https://steamcharts.com/app/570",
@@ -109,13 +109,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:25.787Z",
+          "metadataObservedAt": "2026-12-23T05:54:51.277Z",
           "source": "steamcharts"
         },
         {
           "name": "Path of Exile 2",
           "rank": 3,
-          "score": 481071,
+          "score": 286845,
           "appId": 2694490,
           "providerId": "2694490",
           "url": "https://steamcharts.com/app/2694490",
@@ -150,7 +150,7 @@
             "controller-full"
           ],
           "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2694490/4de5b38ea6defe96eb537cc99c001075aefd94a3/header.jpg?t=1797031047",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2694490/4de5b38ea6defe96eb537cc99c001075aefd94a3/header.jpg?t=1797984923",
           "releaseDate": "2026-12-11",
           "isFree": true,
           "lengthEstimate": {
@@ -158,13 +158,58 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:27.467Z",
+          "metadataObservedAt": "2026-12-23T05:54:52.905Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "PUBG: BATTLEGROUNDS",
+          "rank": 4,
+          "score": 211206,
+          "appId": 578080,
+          "providerId": "578080",
+          "url": "https://steamcharts.com/app/578080",
+          "tags": [
+            "Action",
+            "Adventure",
+            "Massively Multiplayer",
+            "Free To Play",
+            "Multi-player",
+            "PvP",
+            "Online PvP",
+            "Custom Volume Controls",
+            "Stereo Sound",
+            "Surround Sound",
+            "Partial Controller Support",
+            "Stats",
+            "Remote Play on Phone",
+            "Remote Play on Tablet",
+            "Family Sharing"
+          ],
+          "genres": [
+            "action",
+            "adventure"
+          ],
+          "playModes": [
+            "multiplayer",
+            "competitive-multiplayer"
+          ],
+          "features": [
+            "accessibility-custom-volume",
+            "audio-stereo",
+            "audio-surround",
+            "controller-partial"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/578080/841ea38bc58cabb70aef65365cf50bc2d79329d9/header.jpg?t=1796284799",
+          "releaseDate": "2017-12-21",
+          "isFree": true,
+          "metadataObservedAt": "2026-12-23T05:54:54.544Z",
           "source": "steamcharts"
         },
         {
           "name": "Bongo Cat",
-          "rank": 4,
-          "score": 181856,
+          "rank": 5,
+          "score": 179366,
           "appId": 3419430,
           "providerId": "3419430",
           "url": "https://steamcharts.com/app/3419430",
@@ -209,58 +254,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:29.073Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "PUBG: BATTLEGROUNDS",
-          "rank": 5,
-          "score": 160061,
-          "appId": 578080,
-          "providerId": "578080",
-          "url": "https://steamcharts.com/app/578080",
-          "tags": [
-            "Action",
-            "Adventure",
-            "Massively Multiplayer",
-            "Free To Play",
-            "Multi-player",
-            "PvP",
-            "Online PvP",
-            "Custom Volume Controls",
-            "Stereo Sound",
-            "Surround Sound",
-            "Partial Controller Support",
-            "Stats",
-            "Remote Play on Phone",
-            "Remote Play on Tablet",
-            "Family Sharing"
-          ],
-          "genres": [
-            "action",
-            "adventure"
-          ],
-          "playModes": [
-            "multiplayer",
-            "competitive-multiplayer"
-          ],
-          "features": [
-            "accessibility-custom-volume",
-            "audio-stereo",
-            "audio-surround",
-            "controller-partial"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/578080/841ea38bc58cabb70aef65365cf50bc2d79329d9/header.jpg?t=1796284799",
-          "releaseDate": "2017-12-21",
-          "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:30.706Z",
+          "metadataObservedAt": "2026-12-23T05:54:56.141Z",
           "source": "steamcharts"
         },
         {
           "name": "Team Fortress 2",
           "rank": 6,
-          "score": 122384,
+          "score": 108516,
           "appId": 440,
           "providerId": "440",
           "url": "https://steamcharts.com/app/440",
@@ -308,13 +308,486 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/440/header.jpg?t=1757348372",
           "releaseDate": "2007-10-10",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:32.291Z",
+          "metadataObservedAt": "2026-12-23T05:54:57.773Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Tom Clancy's Rainbow Six Siege",
+          "rank": 7,
+          "score": 76513,
+          "appId": 359550,
+          "providerId": "359550",
+          "url": "https://steamcharts.com/app/359550",
+          "tags": [
+            "Action",
+            "Free To Play",
+            "Single-player",
+            "Multi-player",
+            "PvP",
+            "Online PvP",
+            "Co-op",
+            "Online Co-op",
+            "Full controller support",
+            "Steam Trading Cards",
+            "In-App Purchases",
+            "DualShock Controller Support",
+            "DualSense Controller Support",
+            "Remote Play on Phone",
+            "Remote Play on Tablet"
+          ],
+          "genres": [
+            "action"
+          ],
+          "playModes": [
+            "single-player",
+            "multiplayer",
+            "competitive-multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "controller-full",
+            "in-app-purchases"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/359550/f9fa77ab29e5e5b1f034ef5ab74858cdfba05e00/header_alt_assets_30.jpg?t=1797341176",
+          "releaseDate": "2015-12-01",
+          "isFree": true,
+          "metadataObservedAt": "2026-12-23T05:54:59.387Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Slay the Spire 2",
+          "rank": 8,
+          "score": 73344,
+          "appId": 2868840,
+          "providerId": "2868840",
+          "url": "https://steamcharts.com/app/2868840",
+          "tags": [
+            "Indie",
+            "Strategy",
+            "Early Access",
+            "Single-player",
+            "Multi-player",
+            "Co-op",
+            "Online Co-op",
+            "Full controller support",
+            "Custom Volume Controls",
+            "Mouse Only Option",
+            "#category_playable_at_your_own_pace",
+            "Playable without Timed Input",
+            "DualSense Controller Support",
+            "Save Anytime",
+            "Steam Input API Support",
+            "Steam Cloud",
+            "Stats",
+            "Steam Leaderboards",
+            "Family Sharing"
+          ],
+          "genres": [
+            "indie",
+            "strategy"
+          ],
+          "playModes": [
+            "single-player",
+            "multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "controller-full",
+            "accessibility-custom-volume",
+            "accessibility-untimed-input",
+            "steam-cloud"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2868840/b0958d387dc366211e0f353443710cfcf9fdb020/header.jpg?t=1797608977",
+          "releaseDate": "2026-03-05",
+          "price": {
+            "amount": 19.99,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "lengthEstimate": {
+            "value": "long",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:01.035Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Marvel Rivals",
+          "rank": 9,
+          "score": 73176,
+          "appId": 2767030,
+          "providerId": "2767030",
+          "url": "https://steamcharts.com/app/2767030",
+          "tags": [
+            "Action",
+            "Adventure",
+            "Casual",
+            "Massively Multiplayer",
+            "Racing",
+            "RPG",
+            "Strategy",
+            "Free To Play",
+            "Multi-player",
+            "PvP",
+            "Online PvP",
+            "Co-op",
+            "Online Co-op",
+            "Cross-Platform Multiplayer",
+            "Steam Achievements",
+            "Full controller support",
+            "In-App Purchases",
+            "DualShock Controller Support",
+            "DualSense Controller Support",
+            "Family Sharing"
+          ],
+          "genres": [
+            "action",
+            "adventure",
+            "casual",
+            "racing",
+            "rpg",
+            "strategy"
+          ],
+          "playModes": [
+            "multiplayer",
+            "competitive-multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "achievements",
+            "controller-full",
+            "in-app-purchases"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2767030/f106388f368f46b5c6d70831968a5d7e79665efb/header_alt_assets_11.jpg?t=1796983207",
+          "releaseDate": "2024-12-05",
+          "isFree": true,
+          "lengthEstimate": {
+            "value": "long",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:02.868Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Wallpaper Engine",
+          "rank": 10,
+          "score": 71517,
+          "appId": 431960,
+          "providerId": "431960",
+          "url": "https://steamcharts.com/app/431960",
+          "tags": [
+            "Casual",
+            "Indie",
+            "Animation & Modeling",
+            "Design & Illustration",
+            "Photo Editing",
+            "Utilities",
+            "Steam Achievements",
+            "Steam Trading Cards",
+            "Steam Workshop",
+            "Includes level editor",
+            "HDR available"
+          ],
+          "genres": [
+            "casual",
+            "indie"
+          ],
+          "features": [
+            "achievements",
+            "workshop"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/431960/header.jpg?t=1796771493",
+          "releaseDate": "2018-11-16",
+          "price": {
+            "amount": 3.99,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "metadataObservedAt": "2026-12-23T05:55:04.551Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Apex Legends™",
+          "rank": 11,
+          "score": 66465,
+          "appId": 1172470,
+          "providerId": "1172470",
+          "url": "https://steamcharts.com/app/1172470",
+          "tags": [
+            "Action",
+            "Adventure",
+            "Free To Play",
+            "Multi-player",
+            "PvP",
+            "Online PvP",
+            "Co-op",
+            "Online Co-op",
+            "Steam Achievements",
+            "Full controller support",
+            "Steam Trading Cards",
+            "In-App Purchases",
+            "Chat Speech-to-text",
+            "Playable without Timed Input",
+            "DualShock Controller Support",
+            "DualSense Controller Support"
+          ],
+          "genres": [
+            "action",
+            "adventure"
+          ],
+          "playModes": [
+            "multiplayer",
+            "competitive-multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "achievements",
+            "controller-full",
+            "in-app-purchases",
+            "accessibility-untimed-input"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1172470/4219c147f1e094297c726d537518babba7f3ae2d/header.jpg?t=1794958367",
+          "releaseDate": "2020-11-04",
+          "isFree": true,
+          "metadataObservedAt": "2026-12-23T05:55:06.188Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Crab Game",
+          "rank": 12,
+          "score": 63198,
+          "appId": 1782210,
+          "providerId": "1782210",
+          "url": "https://steamcharts.com/app/1782210",
+          "tags": [
+            "Action",
+            "Casual",
+            "Free To Play",
+            "Indie",
+            "Racing",
+            "Multi-player",
+            "PvP",
+            "Online PvP",
+            "Co-op",
+            "Online Co-op",
+            "Family Sharing"
+          ],
+          "genres": [
+            "action",
+            "casual",
+            "indie",
+            "racing"
+          ],
+          "playModes": [
+            "multiplayer",
+            "competitive-multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1782210/header.jpg?t=1638221608",
+          "releaseDate": "2021-10-29",
+          "isFree": true,
+          "lengthEstimate": {
+            "value": "short",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:07.798Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Warframe",
+          "rank": 13,
+          "score": 61307,
+          "appId": 230410,
+          "providerId": "230410",
+          "url": "https://steamcharts.com/app/230410",
+          "tags": [
+            "Action",
+            "RPG",
+            "Free To Play",
+            "Single-player",
+            "Multi-player",
+            "Co-op",
+            "Online Co-op",
+            "Cross-Platform Multiplayer",
+            "Steam Achievements",
+            "Full controller support",
+            "Steam Trading Cards",
+            "Steam Workshop",
+            "In-App Purchases",
+            "Camera Comfort",
+            "Color Alternatives",
+            "Custom Volume Controls",
+            "Playable without Timed Input",
+            "DualShock Controller Support",
+            "DualSense Controller Support",
+            "Steam Input API Support",
+            "Stereo Sound",
+            "Surround Sound",
+            "Remote Play on Phone",
+            "Remote Play on Tablet",
+            "Remote Play on TV",
+            "HDR available"
+          ],
+          "genres": [
+            "action",
+            "rpg"
+          ],
+          "playModes": [
+            "single-player",
+            "multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "achievements",
+            "controller-full",
+            "workshop",
+            "in-app-purchases",
+            "accessibility-camera-comfort",
+            "accessibility-color-alternatives",
+            "accessibility-custom-volume",
+            "accessibility-untimed-input",
+            "audio-stereo",
+            "audio-surround"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/230410/5d14c0d5b8f09af3b7ee5f84aea51c1e0a357076/header.jpg?t=1796961151",
+          "releaseDate": "2013-03-25",
+          "isFree": true,
+          "lengthEstimate": {
+            "value": "long",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:09.445Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Call of Duty®",
+          "rank": 14,
+          "score": 60862,
+          "appId": 1938090,
+          "providerId": "1938090",
+          "url": "https://steamcharts.com/app/1938090",
+          "tags": [
+            "Action",
+            "Single-player",
+            "Multi-player",
+            "PvP",
+            "Online PvP",
+            "Co-op",
+            "Online Co-op",
+            "Cross-Platform Multiplayer",
+            "Steam Achievements",
+            "Full controller support",
+            "Captions available",
+            "In-App Purchases",
+            "Adjustable Text Size",
+            "Camera Comfort",
+            "Color Alternatives",
+            "Custom Volume Controls",
+            "Playable without Timed Input",
+            "DualShock Controller Support",
+            "DualSense Controller Support",
+            "Stereo Sound",
+            "Subtitle Options",
+            "Surround Sound",
+            "HDR available"
+          ],
+          "genres": [
+            "action"
+          ],
+          "playModes": [
+            "single-player",
+            "multiplayer",
+            "competitive-multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "achievements",
+            "controller-full",
+            "in-app-purchases",
+            "accessibility-adjustable-text",
+            "accessibility-camera-comfort",
+            "accessibility-color-alternatives",
+            "accessibility-custom-volume",
+            "accessibility-untimed-input",
+            "audio-stereo",
+            "audio-surround"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1938090/23af6cf41e2d09620caa07700a4cb3288dbcbaa8/header.jpg?t=1797617946",
+          "releaseDate": "2022-10-27",
+          "metadataObservedAt": "2026-12-23T05:55:11.220Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "TBH: Task Bar Hero",
+          "rank": 15,
+          "score": 58572,
+          "appId": 3678970,
+          "providerId": "3678970",
+          "url": "https://steamcharts.com/app/3678970",
+          "tags": [
+            "Casual",
+            "Indie",
+            "RPG",
+            "Free To Play",
+            "Single-player",
+            "Steam Achievements",
+            "Custom Volume Controls",
+            "Mouse Only Option",
+            "#category_playable_at_your_own_pace",
+            "Playable without Timed Input",
+            "Steam Cloud",
+            "Stats",
+            "Family Sharing"
+          ],
+          "genres": [
+            "casual",
+            "indie",
+            "rpg"
+          ],
+          "playModes": [
+            "single-player"
+          ],
+          "features": [
+            "achievements",
+            "accessibility-custom-volume",
+            "accessibility-untimed-input",
+            "steam-cloud"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3678970/b48de3f04a98b775ffddf46616cb864bbf6c0a3d/header_alt_assets_2.jpg?t=1797832032",
+          "releaseDate": "2026-05-27",
+          "isFree": true,
+          "lengthEstimate": {
+            "value": "long",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:12.825Z",
           "source": "steamcharts"
         },
         {
           "name": "Rust",
-          "rank": 7,
-          "score": 93247,
+          "rank": 16,
+          "score": 54949,
           "appId": 252490,
           "providerId": "252490",
           "url": "https://steamcharts.com/app/252490",
@@ -383,38 +856,46 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:33.869Z",
+          "metadataObservedAt": "2026-12-23T05:55:14.426Z",
           "source": "steamcharts"
         },
         {
-          "name": "Tom Clancy's Rainbow Six Siege",
-          "rank": 8,
-          "score": 90448,
-          "appId": 359550,
-          "providerId": "359550",
-          "url": "https://steamcharts.com/app/359550",
+          "name": "VRChat",
+          "rank": 17,
+          "score": 49912,
+          "appId": 438100,
+          "providerId": "438100",
+          "url": "https://steamcharts.com/app/438100",
           "tags": [
-            "Action",
+            "Adventure",
+            "Casual",
+            "Massively Multiplayer",
+            "Simulation",
+            "Sports",
             "Free To Play",
-            "Single-player",
+            "Early Access",
             "Multi-player",
+            "MMO",
             "PvP",
             "Online PvP",
             "Co-op",
             "Online Co-op",
+            "Cross-Platform Multiplayer",
             "Full controller support",
-            "Steam Trading Cards",
+            "Tracked Controller Support",
+            "VR Supported",
             "In-App Purchases",
             "DualShock Controller Support",
             "DualSense Controller Support",
-            "Remote Play on Phone",
-            "Remote Play on Tablet"
+            "Family Sharing"
           ],
           "genres": [
-            "action"
+            "adventure",
+            "casual",
+            "simulation",
+            "sports"
           ],
           "playModes": [
-            "single-player",
             "multiplayer",
             "competitive-multiplayer",
             "coop",
@@ -425,16 +906,81 @@
             "in-app-purchases"
           ],
           "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/359550/f9fa77ab29e5e5b1f034ef5ab74858cdfba05e00/header_alt_assets_30.jpg?t=1797341176",
-          "releaseDate": "2015-12-01",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/438100/header.jpg?t=1796663735",
+          "releaseDate": "2017-02-01",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:35.467Z",
+          "lengthEstimate": {
+            "value": "long",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:16.044Z",
+          "source": "steamcharts"
+        },
+        {
+          "name": "Stardew Valley",
+          "rank": 18,
+          "score": 49857,
+          "appId": 413150,
+          "providerId": "413150",
+          "url": "https://steamcharts.com/app/413150",
+          "tags": [
+            "Indie",
+            "RPG",
+            "Simulation",
+            "Single-player",
+            "Multi-player",
+            "Co-op",
+            "Online Co-op",
+            "LAN Co-op",
+            "Shared/Split Screen Co-op",
+            "Shared/Split Screen",
+            "Steam Achievements",
+            "Full controller support",
+            "Steam Trading Cards",
+            "Steam Cloud",
+            "Remote Play on Phone",
+            "Remote Play on Tablet",
+            "Remote Play Together",
+            "Family Sharing"
+          ],
+          "genres": [
+            "indie",
+            "rpg",
+            "simulation"
+          ],
+          "playModes": [
+            "single-player",
+            "multiplayer",
+            "coop",
+            "online-coop",
+            "local-coop"
+          ],
+          "features": [
+            "achievements",
+            "controller-full",
+            "steam-cloud"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/413150/header.jpg?t=1786554168",
+          "releaseDate": "2016-02-26",
+          "price": {
+            "amount": 8.99,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "lengthEstimate": {
+            "value": "long",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:17.693Z",
           "source": "steamcharts"
         },
         {
           "name": "War Thunder",
-          "rank": 9,
-          "score": 71251,
+          "rank": 19,
+          "score": 48325,
           "appId": 236390,
           "providerId": "236390",
           "url": "https://steamcharts.com/app/236390",
@@ -501,24 +1047,18 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:37.058Z",
+          "metadataObservedAt": "2026-12-23T05:55:19.289Z",
           "source": "steamcharts"
         },
         {
-          "name": "Marvel Rivals",
-          "rank": 10,
-          "score": 68856,
-          "appId": 2767030,
-          "providerId": "2767030",
-          "url": "https://steamcharts.com/app/2767030",
+          "name": "Overwatch®",
+          "rank": 20,
+          "score": 44895,
+          "appId": 2357570,
+          "providerId": "2357570",
+          "url": "https://steamcharts.com/app/2357570",
           "tags": [
             "Action",
-            "Adventure",
-            "Casual",
-            "Massively Multiplayer",
-            "Racing",
-            "RPG",
-            "Strategy",
             "Free To Play",
             "Multi-player",
             "PvP",
@@ -529,63 +1069,10 @@
             "Steam Achievements",
             "Full controller support",
             "In-App Purchases",
-            "DualShock Controller Support",
-            "DualSense Controller Support",
-            "Family Sharing"
-          ],
-          "genres": [
-            "action",
-            "adventure",
-            "casual",
-            "racing",
-            "rpg",
-            "strategy"
-          ],
-          "playModes": [
-            "multiplayer",
-            "competitive-multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "features": [
-            "achievements",
-            "controller-full",
-            "in-app-purchases"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2767030/f106388f368f46b5c6d70831968a5d7e79665efb/header_alt_assets_11.jpg?t=1796983207",
-          "releaseDate": "2024-12-05",
-          "isFree": true,
-          "lengthEstimate": {
-            "value": "long",
-            "method": "genreHeuristic",
-            "confidence": "low"
-          },
-          "metadataObservedAt": "2026-12-22T23:00:38.637Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "Call of Duty®",
-          "rank": 11,
-          "score": 68496,
-          "appId": 1938090,
-          "providerId": "1938090",
-          "url": "https://steamcharts.com/app/1938090",
-          "tags": [
-            "Action",
-            "Single-player",
-            "Multi-player",
-            "PvP",
-            "Online PvP",
-            "Co-op",
-            "Online Co-op",
-            "Cross-Platform Multiplayer",
-            "Steam Achievements",
-            "Full controller support",
-            "Captions available",
-            "In-App Purchases",
             "Adjustable Text Size",
             "Camera Comfort",
+            "Chat Speech-to-text",
+            "Chat Text-to-speech",
             "Color Alternatives",
             "Custom Volume Controls",
             "Playable without Timed Input",
@@ -593,14 +1080,12 @@
             "DualSense Controller Support",
             "Stereo Sound",
             "Subtitle Options",
-            "Surround Sound",
-            "HDR available"
+            "Surround Sound"
           ],
           "genres": [
             "action"
           ],
           "playModes": [
-            "single-player",
             "multiplayer",
             "competitive-multiplayer",
             "coop",
@@ -619,66 +1104,24 @@
             "audio-surround"
           ],
           "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1938090/23af6cf41e2d09620caa07700a4cb3288dbcbaa8/header.jpg?t=1797617946",
-          "releaseDate": "2022-10-27",
-          "metadataObservedAt": "2026-12-22T23:00:40.233Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "Crab Game",
-          "rank": 12,
-          "score": 68244,
-          "appId": 1782210,
-          "providerId": "1782210",
-          "url": "https://steamcharts.com/app/1782210",
-          "tags": [
-            "Action",
-            "Casual",
-            "Free To Play",
-            "Indie",
-            "Racing",
-            "Multi-player",
-            "PvP",
-            "Online PvP",
-            "Co-op",
-            "Online Co-op",
-            "Family Sharing"
-          ],
-          "genres": [
-            "action",
-            "casual",
-            "indie",
-            "racing"
-          ],
-          "playModes": [
-            "multiplayer",
-            "competitive-multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1782210/header.jpg?t=1638221608",
-          "releaseDate": "2021-10-29",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2357570/32426bd27ad8b76d17a19452ffb56f327a1b7fec/header_alt_assets_24.jpg?t=1797461827",
+          "releaseDate": "2023-08-10",
           "isFree": true,
-          "lengthEstimate": {
-            "value": "short",
-            "method": "genreHeuristic",
-            "confidence": "low"
-          },
-          "metadataObservedAt": "2026-12-22T23:00:41.828Z",
+          "metadataObservedAt": "2026-12-23T05:55:20.886Z",
           "source": "steamcharts"
         },
         {
-          "name": "Warframe",
-          "rank": 13,
-          "score": 60180,
-          "appId": 230410,
-          "providerId": "230410",
-          "url": "https://steamcharts.com/app/230410",
+          "name": "Palworld",
+          "rank": 21,
+          "score": 42295,
+          "appId": 1623730,
+          "providerId": "1623730",
+          "url": "https://steamcharts.com/app/1623730",
           "tags": [
             "Action",
+            "Adventure",
+            "Indie",
             "RPG",
-            "Free To Play",
             "Single-player",
             "Multi-player",
             "Co-op",
@@ -688,23 +1131,15 @@
             "Full controller support",
             "Steam Trading Cards",
             "Steam Workshop",
-            "In-App Purchases",
-            "Camera Comfort",
-            "Color Alternatives",
-            "Custom Volume Controls",
-            "Playable without Timed Input",
             "DualShock Controller Support",
             "DualSense Controller Support",
-            "Steam Input API Support",
-            "Stereo Sound",
-            "Surround Sound",
-            "Remote Play on Phone",
-            "Remote Play on Tablet",
-            "Remote Play on TV",
-            "HDR available"
+            "Steam Cloud",
+            "Family Sharing"
           ],
           "genres": [
             "action",
+            "adventure",
+            "indie",
             "rpg"
           ],
           "playModes": [
@@ -717,117 +1152,28 @@
             "achievements",
             "controller-full",
             "workshop",
-            "in-app-purchases",
-            "accessibility-camera-comfort",
-            "accessibility-color-alternatives",
-            "accessibility-custom-volume",
-            "accessibility-untimed-input",
-            "audio-stereo",
-            "audio-surround"
+            "steam-cloud"
           ],
           "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/230410/5d14c0d5b8f09af3b7ee5f84aea51c1e0a357076/header.jpg?t=1796961151",
-          "releaseDate": "2013-03-25",
-          "isFree": true,
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1623730/191f80e09e0374234a87a87a6a258f7f9a7c1eeb/header_alt_assets_4.jpg?t=1797307552",
+          "releaseDate": "2026-07-09",
+          "price": {
+            "amount": 20.99,
+            "currency": "USD"
+          },
+          "isFree": false,
           "lengthEstimate": {
             "value": "long",
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:43.415Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "Wallpaper Engine",
-          "rank": 14,
-          "score": 57456,
-          "appId": 431960,
-          "providerId": "431960",
-          "url": "https://steamcharts.com/app/431960",
-          "tags": [
-            "Casual",
-            "Indie",
-            "Animation & Modeling",
-            "Design & Illustration",
-            "Photo Editing",
-            "Utilities",
-            "Steam Achievements",
-            "Steam Trading Cards",
-            "Steam Workshop",
-            "Includes level editor",
-            "HDR available"
-          ],
-          "genres": [
-            "casual",
-            "indie"
-          ],
-          "features": [
-            "achievements",
-            "workshop"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/431960/header.jpg?t=1796771493",
-          "releaseDate": "2018-11-16",
-          "price": {
-            "amount": 3.99,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:44.996Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "Apex Legends™",
-          "rank": 15,
-          "score": 56902,
-          "appId": 1172470,
-          "providerId": "1172470",
-          "url": "https://steamcharts.com/app/1172470",
-          "tags": [
-            "Action",
-            "Adventure",
-            "Free To Play",
-            "Multi-player",
-            "PvP",
-            "Online PvP",
-            "Co-op",
-            "Online Co-op",
-            "Steam Achievements",
-            "Full controller support",
-            "Steam Trading Cards",
-            "In-App Purchases",
-            "Chat Speech-to-text",
-            "Playable without Timed Input",
-            "DualShock Controller Support",
-            "DualSense Controller Support"
-          ],
-          "genres": [
-            "action",
-            "adventure"
-          ],
-          "playModes": [
-            "multiplayer",
-            "competitive-multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "features": [
-            "achievements",
-            "controller-full",
-            "in-app-purchases",
-            "accessibility-untimed-input"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1172470/4219c147f1e094297c726d537518babba7f3ae2d/header.jpg?t=1794958367",
-          "releaseDate": "2020-11-04",
-          "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:46.576Z",
+          "metadataObservedAt": "2026-12-23T05:55:22.588Z",
           "source": "steamcharts"
         },
         {
           "name": "Dead by Daylight",
-          "rank": 16,
-          "score": 55725,
+          "rank": 22,
+          "score": 42030,
           "appId": 381210,
           "providerId": "381210",
           "url": "https://steamcharts.com/app/381210",
@@ -880,162 +1226,13 @@
             "currency": "USD"
           },
           "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:48.167Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "TBH: Task Bar Hero",
-          "rank": 17,
-          "score": 53796,
-          "appId": 3678970,
-          "providerId": "3678970",
-          "url": "https://steamcharts.com/app/3678970",
-          "tags": [
-            "Casual",
-            "Indie",
-            "RPG",
-            "Free To Play",
-            "Single-player",
-            "Steam Achievements",
-            "Custom Volume Controls",
-            "Mouse Only Option",
-            "#category_playable_at_your_own_pace",
-            "Playable without Timed Input",
-            "Steam Cloud",
-            "Stats",
-            "Family Sharing"
-          ],
-          "genres": [
-            "casual",
-            "indie",
-            "rpg"
-          ],
-          "playModes": [
-            "single-player"
-          ],
-          "features": [
-            "achievements",
-            "accessibility-custom-volume",
-            "accessibility-untimed-input",
-            "steam-cloud"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3678970/b48de3f04a98b775ffddf46616cb864bbf6c0a3d/header_alt_assets_2.jpg?t=1797832032",
-          "releaseDate": "2026-05-27",
-          "isFree": true,
-          "lengthEstimate": {
-            "value": "long",
-            "method": "genreHeuristic",
-            "confidence": "low"
-          },
-          "metadataObservedAt": "2026-12-22T23:00:49.740Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "Slay the Spire 2",
-          "rank": 18,
-          "score": 53725,
-          "appId": 2868840,
-          "providerId": "2868840",
-          "url": "https://steamcharts.com/app/2868840",
-          "tags": [
-            "Indie",
-            "Strategy",
-            "Early Access",
-            "Single-player",
-            "Multi-player",
-            "Co-op",
-            "Online Co-op",
-            "Full controller support",
-            "Custom Volume Controls",
-            "Mouse Only Option",
-            "#category_playable_at_your_own_pace",
-            "Playable without Timed Input",
-            "DualSense Controller Support",
-            "Save Anytime",
-            "Steam Input API Support",
-            "Steam Cloud",
-            "Stats",
-            "Steam Leaderboards",
-            "Family Sharing"
-          ],
-          "genres": [
-            "indie",
-            "strategy"
-          ],
-          "playModes": [
-            "single-player",
-            "multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "features": [
-            "controller-full",
-            "accessibility-custom-volume",
-            "accessibility-untimed-input",
-            "steam-cloud"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2868840/b0958d387dc366211e0f353443710cfcf9fdb020/header.jpg?t=1797608977",
-          "releaseDate": "2026-03-05",
-          "price": {
-            "amount": 19.99,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "lengthEstimate": {
-            "value": "long",
-            "method": "genreHeuristic",
-            "confidence": "low"
-          },
-          "metadataObservedAt": "2026-12-22T23:00:51.309Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "Geometry Dash",
-          "rank": 19,
-          "score": 51918,
-          "appId": 322170,
-          "providerId": "322170",
-          "url": "https://steamcharts.com/app/322170",
-          "tags": [
-            "Action",
-            "Indie",
-            "Single-player",
-            "Steam Achievements",
-            "Steam Trading Cards",
-            "Partial Controller Support",
-            "Includes level editor",
-            "Remote Play on Phone",
-            "Remote Play on Tablet",
-            "Family Sharing"
-          ],
-          "genres": [
-            "action",
-            "indie"
-          ],
-          "playModes": [
-            "single-player"
-          ],
-          "features": [
-            "achievements",
-            "controller-partial"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/322170/header.jpg?t=1775300400",
-          "releaseDate": "2014-12-22",
-          "price": {
-            "amount": 2.49,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:52.879Z",
+          "metadataObservedAt": "2026-12-23T05:55:24.220Z",
           "source": "steamcharts"
         },
         {
           "name": "Cyberpunk 2077",
-          "rank": 20,
-          "score": 51680,
+          "rank": 23,
+          "score": 38966,
           "appId": 1091500,
           "providerId": "1091500",
           "url": "https://steamcharts.com/app/1091500",
@@ -1092,79 +1289,20 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:54.469Z",
+          "metadataObservedAt": "2026-12-23T05:55:25.819Z",
           "source": "steamcharts"
         },
         {
-          "name": "Overwatch®",
-          "rank": 21,
-          "score": 51059,
-          "appId": 2357570,
-          "providerId": "2357570",
-          "url": "https://steamcharts.com/app/2357570",
-          "tags": [
-            "Action",
-            "Free To Play",
-            "Multi-player",
-            "PvP",
-            "Online PvP",
-            "Co-op",
-            "Online Co-op",
-            "Cross-Platform Multiplayer",
-            "Steam Achievements",
-            "Full controller support",
-            "In-App Purchases",
-            "Adjustable Text Size",
-            "Camera Comfort",
-            "Chat Speech-to-text",
-            "Chat Text-to-speech",
-            "Color Alternatives",
-            "Custom Volume Controls",
-            "Playable without Timed Input",
-            "DualShock Controller Support",
-            "DualSense Controller Support",
-            "Stereo Sound",
-            "Subtitle Options",
-            "Surround Sound"
-          ],
-          "genres": [
-            "action"
-          ],
-          "playModes": [
-            "multiplayer",
-            "competitive-multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "features": [
-            "achievements",
-            "controller-full",
-            "in-app-purchases",
-            "accessibility-adjustable-text",
-            "accessibility-camera-comfort",
-            "accessibility-color-alternatives",
-            "accessibility-custom-volume",
-            "accessibility-untimed-input",
-            "audio-stereo",
-            "audio-surround"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2357570/32426bd27ad8b76d17a19452ffb56f327a1b7fec/header_alt_assets_24.jpg?t=1797461827",
-          "releaseDate": "2023-08-10",
-          "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:56.048Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "Red Dead Redemption 2",
-          "rank": 22,
-          "score": 46521,
-          "appId": 1174180,
-          "providerId": "1174180",
-          "url": "https://steamcharts.com/app/1174180",
+          "name": "Grand Theft Auto V Enhanced",
+          "rank": 24,
+          "score": 38929,
+          "appId": 3240220,
+          "providerId": "3240220",
+          "url": "https://steamcharts.com/app/3240220",
           "tags": [
             "Action",
             "Adventure",
+            "Racing",
             "Single-player",
             "Multi-player",
             "PvP",
@@ -1173,13 +1311,15 @@
             "Online Co-op",
             "Steam Achievements",
             "In-App Purchases",
+            "DualSense Controller Support",
             "Partial Controller Support",
             "Remote Play on Phone",
             "Remote Play on Tablet"
           ],
           "genres": [
             "action",
-            "adventure"
+            "adventure",
+            "racing"
           ],
           "playModes": [
             "single-player",
@@ -1194,156 +1334,81 @@
             "controller-partial"
           ],
           "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/header.jpg?t=1759502961",
-          "releaseDate": "2019-12-05",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3240220/header.jpg?t=1781187782",
+          "releaseDate": "2025-03-04",
           "price": {
             "amount": 14.99,
             "currency": "USD"
           },
           "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:57.621Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "Crosshair X",
-          "rank": 23,
-          "score": 45477,
-          "appId": 1366800,
-          "providerId": "1366800",
-          "url": "https://steamcharts.com/app/1366800",
-          "tags": [
-            "Action",
-            "Adventure",
-            "Indie",
-            "Software Training",
-            "Utilities",
-            "Captions available",
-            "Steam Workshop",
-            "DualShock Controller Support",
-            "DualSense Controller Support",
-            "Partial Controller Support",
-            "Steam Cloud"
-          ],
-          "genres": [
-            "action",
-            "adventure",
-            "indie"
-          ],
-          "features": [
-            "workshop",
-            "controller-partial",
-            "steam-cloud"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1366800/f6bb77affd6c1eaa557ad3513909a12f79624674/header.jpg?t=1796511671",
-          "releaseDate": "2020-08-17",
-          "price": {
-            "amount": 4.99,
-            "currency": "USD"
+          "lengthEstimate": {
+            "value": "short",
+            "method": "genreHeuristic",
+            "confidence": "low"
           },
-          "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:59.202Z",
+          "metadataObservedAt": "2026-12-23T05:55:27.431Z",
           "source": "steamcharts"
         },
         {
-          "name": "Grand Theft Auto V Legacy",
-          "rank": 24,
-          "score": 45034,
-          "appId": 271590,
-          "providerId": "271590",
-          "url": "https://steamcharts.com/app/271590",
+          "name": "HELLDIVERS™ 2",
+          "rank": 25,
+          "score": 36727,
+          "appId": 553850,
+          "providerId": "553850",
+          "url": "https://steamcharts.com/app/553850",
           "tags": [
             "Action",
-            "Adventure",
-            "Single-player",
             "Multi-player",
-            "PvP",
-            "Online PvP",
             "Co-op",
             "Online Co-op",
             "Steam Achievements",
-            "Full controller support",
-            "Remote Play on Phone",
-            "Remote Play on Tablet",
-            "Remote Play on TV"
+            "In-App Purchases",
+            "Adjustable Text Size",
+            "Camera Comfort",
+            "Chat Speech-to-text",
+            "Chat Text-to-speech",
+            "Color Alternatives",
+            "Custom Volume Controls",
+            "Adjustable Difficulty",
+            "Narrated Game Menus",
+            "Playable without Timed Input",
+            "DualShock Controller Support",
+            "DualSense Controller Support",
+            "Stereo Sound",
+            "Subtitle Options",
+            "Surround Sound",
+            "Partial Controller Support",
+            "Family Sharing"
           ],
           "genres": [
-            "action",
-            "adventure"
+            "action"
           ],
           "playModes": [
-            "single-player",
             "multiplayer",
-            "competitive-multiplayer",
             "coop",
             "online-coop"
           ],
           "features": [
             "achievements",
-            "controller-full"
+            "in-app-purchases",
+            "accessibility-adjustable-text",
+            "accessibility-camera-comfort",
+            "accessibility-color-alternatives",
+            "accessibility-custom-volume",
+            "accessibility-untimed-input",
+            "audio-stereo",
+            "audio-surround",
+            "controller-partial"
           ],
           "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/271590/header.jpg?t=1765387725",
-          "releaseDate": "2015-04-13",
-          "metadataObservedAt": "2026-12-22T23:01:00.822Z",
-          "source": "steamcharts"
-        },
-        {
-          "name": "VRChat",
-          "rank": 25,
-          "score": 44777,
-          "appId": 438100,
-          "providerId": "438100",
-          "url": "https://steamcharts.com/app/438100",
-          "tags": [
-            "Adventure",
-            "Casual",
-            "Massively Multiplayer",
-            "Simulation",
-            "Sports",
-            "Free To Play",
-            "Early Access",
-            "Multi-player",
-            "MMO",
-            "PvP",
-            "Online PvP",
-            "Co-op",
-            "Online Co-op",
-            "Cross-Platform Multiplayer",
-            "Full controller support",
-            "Tracked Controller Support",
-            "VR Supported",
-            "In-App Purchases",
-            "DualShock Controller Support",
-            "DualSense Controller Support",
-            "Family Sharing"
-          ],
-          "genres": [
-            "adventure",
-            "casual",
-            "simulation",
-            "sports"
-          ],
-          "playModes": [
-            "multiplayer",
-            "competitive-multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "features": [
-            "controller-full",
-            "in-app-purchases"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/438100/header.jpg?t=1796663735",
-          "releaseDate": "2017-02-01",
-          "isFree": true,
-          "lengthEstimate": {
-            "value": "long",
-            "method": "genreHeuristic",
-            "confidence": "low"
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/553850/99c6a0ff44e7460b1c501ea6feefc34129c91a44/header.jpg?t=1796723888",
+          "releaseDate": "2024-02-08",
+          "price": {
+            "amount": 29.99,
+            "currency": "USD"
           },
-          "metadataObservedAt": "2026-12-22T23:01:02.404Z",
+          "isFree": false,
+          "metadataObservedAt": "2026-12-23T05:55:29.023Z",
           "source": "steamcharts"
         }
       ]
@@ -1351,15 +1416,15 @@
     "steamdb": {
       "id": "steamdb",
       "label": "SteamDB",
-      "fetchedAt": "2026-12-22T23:00:21.870Z",
-      "attemptedAt": "2026-12-22T22:59:33.082Z",
+      "fetchedAt": "2026-12-23T05:54:47.388Z",
+      "attemptedAt": "2026-12-23T05:53:58.689Z",
       "status": "fresh",
       "note": "SteamDB blocked scraping; used Steam charts API fallback. (Request failed (403) for https://steamdb.info/charts/)",
       "games": [
         {
           "name": "Counter-Strike 2",
           "rank": 1,
-          "score": 1182415,
+          "score": 1211235,
           "appId": 730,
           "providerId": "730",
           "url": "https://steamdb.info/app/730/",
@@ -1406,13 +1471,13 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/162664aa5da85f418105350c5d67ca565f6c3713/header.jpg?t=1793054556",
           "releaseDate": "2012-08-21",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:24.208Z",
+          "metadataObservedAt": "2026-12-23T05:54:49.621Z",
           "source": "steamdb"
         },
         {
           "name": "Dota 2",
           "rank": 2,
-          "score": 774961,
+          "score": 766594,
           "appId": 570,
           "providerId": "570",
           "url": "https://steamdb.info/app/570/",
@@ -1456,13 +1521,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:25.787Z",
+          "metadataObservedAt": "2026-12-23T05:54:51.277Z",
           "source": "steamdb"
         },
         {
           "name": "PUBG: BATTLEGROUNDS",
           "rank": 3,
-          "score": 810945,
+          "score": 817795,
           "appId": 578080,
           "providerId": "578080",
           "url": "https://steamdb.info/app/578080/",
@@ -1501,13 +1566,13 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/578080/841ea38bc58cabb70aef65365cf50bc2d79329d9/header.jpg?t=1796284799",
           "releaseDate": "2017-12-21",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:30.706Z",
+          "metadataObservedAt": "2026-12-23T05:54:54.544Z",
           "source": "steamdb"
         },
         {
           "name": "Wallpaper Engine",
           "rank": 4,
-          "score": 111997,
+          "score": 113204,
           "appId": 431960,
           "providerId": "431960",
           "url": "https://steamdb.info/app/431960/",
@@ -1540,13 +1605,13 @@
             "currency": "USD"
           },
           "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:44.996Z",
+          "metadataObservedAt": "2026-12-23T05:55:04.551Z",
           "source": "steamdb"
         },
         {
           "name": "Path of Exile 2",
           "rank": 5,
-          "score": 519730,
+          "score": 500435,
           "appId": 2694490,
           "providerId": "2694490",
           "url": "https://steamdb.info/app/2694490/",
@@ -1581,7 +1646,7 @@
             "controller-full"
           ],
           "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2694490/4de5b38ea6defe96eb537cc99c001075aefd94a3/header.jpg?t=1797031047",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2694490/4de5b38ea6defe96eb537cc99c001075aefd94a3/header.jpg?t=1797984923",
           "releaseDate": "2026-12-11",
           "isFree": true,
           "lengthEstimate": {
@@ -1589,13 +1654,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:27.467Z",
+          "metadataObservedAt": "2026-12-23T05:54:52.905Z",
           "source": "steamdb"
         },
         {
           "name": "ROB RUN",
           "rank": 6,
-          "score": 407123,
+          "score": 396526,
           "appId": 4262460,
           "providerId": "4262460",
           "url": "https://steamdb.info/app/4262460/",
@@ -1640,13 +1705,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:01:04.063Z",
+          "metadataObservedAt": "2026-12-23T05:55:30.612Z",
           "source": "steamdb"
         },
         {
           "name": "Deadlock",
           "rank": 7,
-          "score": 189358,
+          "score": 196637,
           "appId": 1422450,
           "providerId": "1422450",
           "url": "https://steamdb.info/app/1422450/",
@@ -1662,13 +1727,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1422450/aa249c5e8cc8f90941bd1dbdc311773cd1afe065/header.jpg?t=1790716179",
-          "metadataObservedAt": "2026-12-22T23:01:05.640Z",
+          "metadataObservedAt": "2026-12-23T05:55:32.204Z",
           "source": "steamdb"
         },
         {
           "name": "Apex Legends™",
           "rank": 8,
-          "score": 194982,
+          "score": 197101,
           "appId": 1172470,
           "providerId": "1172470",
           "url": "https://steamdb.info/app/1172470/",
@@ -1710,13 +1775,13 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1172470/4219c147f1e094297c726d537518babba7f3ae2d/header.jpg?t=1794958367",
           "releaseDate": "2020-11-04",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:46.576Z",
+          "metadataObservedAt": "2026-12-23T05:55:06.188Z",
           "source": "steamdb"
         },
         {
           "name": "Slay the Spire 2",
           "rank": 9,
-          "score": 116212,
+          "score": 118332,
           "appId": 2868840,
           "providerId": "2868840",
           "url": "https://steamdb.info/app/2868840/",
@@ -1770,13 +1835,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:51.309Z",
+          "metadataObservedAt": "2026-12-23T05:55:01.035Z",
           "source": "steamdb"
         },
         {
           "name": "War Thunder",
           "rank": 10,
-          "score": 101448,
+          "score": 109404,
           "appId": 236390,
           "providerId": "236390",
           "url": "https://steamdb.info/app/236390/",
@@ -1843,13 +1908,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:37.058Z",
+          "metadataObservedAt": "2026-12-23T05:55:19.289Z",
           "source": "steamdb"
         },
         {
           "name": "Tom Clancy's Rainbow Six Siege",
           "rank": 11,
-          "score": 87120,
+          "score": 90528,
           "appId": 359550,
           "providerId": "359550",
           "url": "https://steamdb.info/app/359550/",
@@ -1888,13 +1953,13 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/359550/f9fa77ab29e5e5b1f034ef5ab74858cdfba05e00/header_alt_assets_30.jpg?t=1797341176",
           "releaseDate": "2015-12-01",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:35.467Z",
+          "metadataObservedAt": "2026-12-23T05:54:59.387Z",
           "source": "steamdb"
         },
         {
           "name": "Marvel Rivals",
           "rank": 12,
-          "score": 76471,
+          "score": 77640,
           "appId": 2767030,
           "providerId": "2767030",
           "url": "https://steamdb.info/app/2767030/",
@@ -1948,13 +2013,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:38.637Z",
+          "metadataObservedAt": "2026-12-23T05:55:02.868Z",
           "source": "steamdb"
         },
         {
           "name": "Call of Duty®",
           "rank": 13,
-          "score": 77887,
+          "score": 71669,
           "appId": 1938090,
           "providerId": "1938090",
           "url": "https://steamdb.info/app/1938090/",
@@ -2008,13 +2073,173 @@
           "contentType": "game",
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1938090/23af6cf41e2d09620caa07700a4cb3288dbcbaa8/header.jpg?t=1797617946",
           "releaseDate": "2022-10-27",
-          "metadataObservedAt": "2026-12-22T23:00:40.233Z",
+          "metadataObservedAt": "2026-12-23T05:55:11.220Z",
+          "source": "steamdb"
+        },
+        {
+          "name": "Geometry Dash",
+          "rank": 14,
+          "score": 56600,
+          "appId": 322170,
+          "providerId": "322170",
+          "url": "https://steamdb.info/app/322170/",
+          "tags": [
+            "Action",
+            "Indie",
+            "Single-player",
+            "Steam Achievements",
+            "Steam Trading Cards",
+            "Partial Controller Support",
+            "Includes level editor",
+            "Remote Play on Phone",
+            "Remote Play on Tablet",
+            "Family Sharing"
+          ],
+          "genres": [
+            "action",
+            "indie"
+          ],
+          "playModes": [
+            "single-player"
+          ],
+          "features": [
+            "achievements",
+            "controller-partial"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/322170/header.jpg?t=1775300400",
+          "releaseDate": "2014-12-22",
+          "price": {
+            "amount": 2.49,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "metadataObservedAt": "2026-12-23T05:55:33.806Z",
+          "source": "steamdb"
+        },
+        {
+          "name": "Dead by Daylight",
+          "rank": 15,
+          "score": 59124,
+          "appId": 381210,
+          "providerId": "381210",
+          "url": "https://steamdb.info/app/381210/",
+          "tags": [
+            "Action",
+            "Multi-player",
+            "PvP",
+            "Online PvP",
+            "Co-op",
+            "Online Co-op",
+            "Cross-Platform Multiplayer",
+            "Steam Achievements",
+            "Full controller support",
+            "Steam Trading Cards",
+            "Color Alternatives",
+            "Custom Volume Controls",
+            "Steam Input API Support",
+            "Stereo Sound",
+            "Subtitle Options",
+            "Surround Sound",
+            "Steam Cloud",
+            "Remote Play on Phone",
+            "Remote Play on Tablet",
+            "Remote Play on TV",
+            "Family Sharing"
+          ],
+          "genres": [
+            "action"
+          ],
+          "playModes": [
+            "multiplayer",
+            "competitive-multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "achievements",
+            "controller-full",
+            "accessibility-color-alternatives",
+            "accessibility-custom-volume",
+            "audio-stereo",
+            "audio-surround",
+            "steam-cloud"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/381210/header.jpg?t=1797955144",
+          "releaseDate": "2016-06-14",
+          "price": {
+            "amount": 7.99,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "metadataObservedAt": "2026-12-23T05:55:24.220Z",
+          "source": "steamdb"
+        },
+        {
+          "name": "Stardew Valley",
+          "rank": 16,
+          "score": 105533,
+          "appId": 413150,
+          "providerId": "413150",
+          "url": "https://steamdb.info/app/413150/",
+          "tags": [
+            "Indie",
+            "RPG",
+            "Simulation",
+            "Single-player",
+            "Multi-player",
+            "Co-op",
+            "Online Co-op",
+            "LAN Co-op",
+            "Shared/Split Screen Co-op",
+            "Shared/Split Screen",
+            "Steam Achievements",
+            "Full controller support",
+            "Steam Trading Cards",
+            "Steam Cloud",
+            "Remote Play on Phone",
+            "Remote Play on Tablet",
+            "Remote Play Together",
+            "Family Sharing"
+          ],
+          "genres": [
+            "indie",
+            "rpg",
+            "simulation"
+          ],
+          "playModes": [
+            "single-player",
+            "multiplayer",
+            "coop",
+            "online-coop",
+            "local-coop"
+          ],
+          "features": [
+            "achievements",
+            "controller-full",
+            "steam-cloud"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/413150/header.jpg?t=1786554168",
+          "releaseDate": "2016-02-26",
+          "price": {
+            "amount": 8.99,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "lengthEstimate": {
+            "value": "long",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:17.693Z",
           "source": "steamdb"
         },
         {
           "name": "Warframe",
-          "rank": 14,
-          "score": 87386,
+          "rank": 17,
+          "score": 82432,
           "appId": 230410,
           "providerId": "230410",
           "url": "https://steamdb.info/app/230410/",
@@ -2077,173 +2302,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:43.415Z",
-          "source": "steamdb"
-        },
-        {
-          "name": "Stardew Valley",
-          "rank": 15,
-          "score": 104914,
-          "appId": 413150,
-          "providerId": "413150",
-          "url": "https://steamdb.info/app/413150/",
-          "tags": [
-            "Indie",
-            "RPG",
-            "Simulation",
-            "Single-player",
-            "Multi-player",
-            "Co-op",
-            "Online Co-op",
-            "LAN Co-op",
-            "Shared/Split Screen Co-op",
-            "Shared/Split Screen",
-            "Steam Achievements",
-            "Full controller support",
-            "Steam Trading Cards",
-            "Steam Cloud",
-            "Remote Play on Phone",
-            "Remote Play on Tablet",
-            "Remote Play Together",
-            "Family Sharing"
-          ],
-          "genres": [
-            "indie",
-            "rpg",
-            "simulation"
-          ],
-          "playModes": [
-            "single-player",
-            "multiplayer",
-            "coop",
-            "online-coop",
-            "local-coop"
-          ],
-          "features": [
-            "achievements",
-            "controller-full",
-            "steam-cloud"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/413150/header.jpg?t=1786554168",
-          "releaseDate": "2016-02-26",
-          "price": {
-            "amount": 8.99,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "lengthEstimate": {
-            "value": "long",
-            "method": "genreHeuristic",
-            "confidence": "low"
-          },
-          "metadataObservedAt": "2026-12-22T23:01:07.217Z",
-          "source": "steamdb"
-        },
-        {
-          "name": "Geometry Dash",
-          "rank": 16,
-          "score": 56937,
-          "appId": 322170,
-          "providerId": "322170",
-          "url": "https://steamdb.info/app/322170/",
-          "tags": [
-            "Action",
-            "Indie",
-            "Single-player",
-            "Steam Achievements",
-            "Steam Trading Cards",
-            "Partial Controller Support",
-            "Includes level editor",
-            "Remote Play on Phone",
-            "Remote Play on Tablet",
-            "Family Sharing"
-          ],
-          "genres": [
-            "action",
-            "indie"
-          ],
-          "playModes": [
-            "single-player"
-          ],
-          "features": [
-            "achievements",
-            "controller-partial"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/322170/header.jpg?t=1775300400",
-          "releaseDate": "2014-12-22",
-          "price": {
-            "amount": 2.49,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:52.879Z",
-          "source": "steamdb"
-        },
-        {
-          "name": "Dead by Daylight",
-          "rank": 17,
-          "score": 48410,
-          "appId": 381210,
-          "providerId": "381210",
-          "url": "https://steamdb.info/app/381210/",
-          "tags": [
-            "Action",
-            "Multi-player",
-            "PvP",
-            "Online PvP",
-            "Co-op",
-            "Online Co-op",
-            "Cross-Platform Multiplayer",
-            "Steam Achievements",
-            "Full controller support",
-            "Steam Trading Cards",
-            "Color Alternatives",
-            "Custom Volume Controls",
-            "Steam Input API Support",
-            "Stereo Sound",
-            "Subtitle Options",
-            "Surround Sound",
-            "Steam Cloud",
-            "Remote Play on Phone",
-            "Remote Play on Tablet",
-            "Remote Play on TV",
-            "Family Sharing"
-          ],
-          "genres": [
-            "action"
-          ],
-          "playModes": [
-            "multiplayer",
-            "competitive-multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "features": [
-            "achievements",
-            "controller-full",
-            "accessibility-color-alternatives",
-            "accessibility-custom-volume",
-            "audio-stereo",
-            "audio-surround",
-            "steam-cloud"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/381210/header.jpg?t=1797955144",
-          "releaseDate": "2016-06-14",
-          "price": {
-            "amount": 7.99,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:48.167Z",
+          "metadataObservedAt": "2026-12-23T05:55:09.445Z",
           "source": "steamdb"
         },
         {
           "name": "Rust",
           "rank": 18,
-          "score": 121058,
+          "score": 114430,
           "appId": 252490,
           "providerId": "252490",
           "url": "https://steamdb.info/app/252490/",
@@ -2312,70 +2377,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:33.869Z",
-          "source": "steamdb"
-        },
-        {
-          "name": "Grand Theft Auto V Enhanced",
-          "rank": 19,
-          "score": 89467,
-          "appId": 3240220,
-          "providerId": "3240220",
-          "url": "https://steamdb.info/app/3240220/",
-          "tags": [
-            "Action",
-            "Adventure",
-            "Racing",
-            "Single-player",
-            "Multi-player",
-            "PvP",
-            "Online PvP",
-            "Co-op",
-            "Online Co-op",
-            "Steam Achievements",
-            "In-App Purchases",
-            "DualSense Controller Support",
-            "Partial Controller Support",
-            "Remote Play on Phone",
-            "Remote Play on Tablet"
-          ],
-          "genres": [
-            "action",
-            "adventure",
-            "racing"
-          ],
-          "playModes": [
-            "single-player",
-            "multiplayer",
-            "competitive-multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "features": [
-            "achievements",
-            "in-app-purchases",
-            "controller-partial"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3240220/header.jpg?t=1781187782",
-          "releaseDate": "2025-03-04",
-          "price": {
-            "amount": 14.99,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "lengthEstimate": {
-            "value": "short",
-            "method": "genreHeuristic",
-            "confidence": "low"
-          },
-          "metadataObservedAt": "2026-12-22T23:01:08.830Z",
+          "metadataObservedAt": "2026-12-23T05:55:14.426Z",
           "source": "steamdb"
         },
         {
           "name": "Overwatch®",
-          "rank": 20,
-          "score": 48651,
+          "rank": 19,
+          "score": 51102,
           "appId": 2357570,
           "providerId": "2357570",
           "url": "https://steamdb.info/app/2357570/",
@@ -2429,13 +2437,13 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2357570/32426bd27ad8b76d17a19452ffb56f327a1b7fec/header_alt_assets_24.jpg?t=1797461827",
           "releaseDate": "2023-08-10",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:56.048Z",
+          "metadataObservedAt": "2026-12-23T05:55:20.886Z",
           "source": "steamdb"
         },
         {
           "name": "Terraria",
-          "rank": 21,
-          "score": 45866,
+          "rank": 20,
+          "score": 48004,
           "appId": 105600,
           "providerId": "105600",
           "url": "https://steamdb.info/app/105600/",
@@ -2492,13 +2500,132 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:01:10.423Z",
+          "metadataObservedAt": "2026-12-23T05:55:35.475Z",
+          "source": "steamdb"
+        },
+        {
+          "name": "Grand Theft Auto V Enhanced",
+          "rank": 21,
+          "score": 87308,
+          "appId": 3240220,
+          "providerId": "3240220",
+          "url": "https://steamdb.info/app/3240220/",
+          "tags": [
+            "Action",
+            "Adventure",
+            "Racing",
+            "Single-player",
+            "Multi-player",
+            "PvP",
+            "Online PvP",
+            "Co-op",
+            "Online Co-op",
+            "Steam Achievements",
+            "In-App Purchases",
+            "DualSense Controller Support",
+            "Partial Controller Support",
+            "Remote Play on Phone",
+            "Remote Play on Tablet"
+          ],
+          "genres": [
+            "action",
+            "adventure",
+            "racing"
+          ],
+          "playModes": [
+            "single-player",
+            "multiplayer",
+            "competitive-multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "achievements",
+            "in-app-purchases",
+            "controller-partial"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3240220/header.jpg?t=1781187782",
+          "releaseDate": "2025-03-04",
+          "price": {
+            "amount": 14.99,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "lengthEstimate": {
+            "value": "short",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:27.431Z",
+          "source": "steamdb"
+        },
+        {
+          "name": "HELLDIVERS™ 2",
+          "rank": 22,
+          "score": 41352,
+          "appId": 553850,
+          "providerId": "553850",
+          "url": "https://steamdb.info/app/553850/",
+          "tags": [
+            "Action",
+            "Multi-player",
+            "Co-op",
+            "Online Co-op",
+            "Steam Achievements",
+            "In-App Purchases",
+            "Adjustable Text Size",
+            "Camera Comfort",
+            "Chat Speech-to-text",
+            "Chat Text-to-speech",
+            "Color Alternatives",
+            "Custom Volume Controls",
+            "Adjustable Difficulty",
+            "Narrated Game Menus",
+            "Playable without Timed Input",
+            "DualShock Controller Support",
+            "DualSense Controller Support",
+            "Stereo Sound",
+            "Subtitle Options",
+            "Surround Sound",
+            "Partial Controller Support",
+            "Family Sharing"
+          ],
+          "genres": [
+            "action"
+          ],
+          "playModes": [
+            "multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "achievements",
+            "in-app-purchases",
+            "accessibility-adjustable-text",
+            "accessibility-camera-comfort",
+            "accessibility-color-alternatives",
+            "accessibility-custom-volume",
+            "accessibility-untimed-input",
+            "audio-stereo",
+            "audio-surround",
+            "controller-partial"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/553850/99c6a0ff44e7460b1c501ea6feefc34129c91a44/header.jpg?t=1796723888",
+          "releaseDate": "2024-02-08",
+          "price": {
+            "amount": 29.99,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "metadataObservedAt": "2026-12-23T05:55:29.023Z",
           "source": "steamdb"
         },
         {
           "name": "Left 4 Dead 2",
-          "rank": 22,
-          "score": 51985,
+          "rank": 23,
+          "score": 51574,
           "appId": 550,
           "providerId": "550",
           "url": "https://steamdb.info/app/550/",
@@ -2567,75 +2694,13 @@
             "currency": "USD"
           },
           "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:01:12.007Z",
-          "source": "steamdb"
-        },
-        {
-          "name": "HELLDIVERS™ 2",
-          "rank": 23,
-          "score": 43003,
-          "appId": 553850,
-          "providerId": "553850",
-          "url": "https://steamdb.info/app/553850/",
-          "tags": [
-            "Action",
-            "Multi-player",
-            "Co-op",
-            "Online Co-op",
-            "Steam Achievements",
-            "In-App Purchases",
-            "Adjustable Text Size",
-            "Camera Comfort",
-            "Chat Speech-to-text",
-            "Chat Text-to-speech",
-            "Color Alternatives",
-            "Custom Volume Controls",
-            "Adjustable Difficulty",
-            "Narrated Game Menus",
-            "Playable without Timed Input",
-            "DualShock Controller Support",
-            "DualSense Controller Support",
-            "Stereo Sound",
-            "Subtitle Options",
-            "Surround Sound",
-            "Partial Controller Support",
-            "Family Sharing"
-          ],
-          "genres": [
-            "action"
-          ],
-          "playModes": [
-            "multiplayer",
-            "coop",
-            "online-coop"
-          ],
-          "features": [
-            "achievements",
-            "in-app-purchases",
-            "accessibility-adjustable-text",
-            "accessibility-camera-comfort",
-            "accessibility-color-alternatives",
-            "accessibility-custom-volume",
-            "accessibility-untimed-input",
-            "audio-stereo",
-            "audio-surround",
-            "controller-partial"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/553850/99c6a0ff44e7460b1c501ea6feefc34129c91a44/header.jpg?t=1796723888",
-          "releaseDate": "2024-02-08",
-          "price": {
-            "amount": 29.99,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:01:13.588Z",
+          "metadataObservedAt": "2026-12-23T05:55:37.089Z",
           "source": "steamdb"
         },
         {
           "name": "Limbus Company",
           "rank": 24,
-          "score": 43810,
+          "score": 42750,
           "appId": 1973530,
           "providerId": "1973530",
           "url": "https://steamdb.info/app/1973530/",
@@ -2655,13 +2720,13 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1973530/header.jpg?t=1797596506",
           "releaseDate": "2023-02-26",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:01:15.158Z",
+          "metadataObservedAt": "2026-12-23T05:55:38.757Z",
           "source": "steamdb"
         },
         {
           "name": "Red Dead Redemption 2",
           "rank": 25,
-          "score": 59663,
+          "score": 60042,
           "appId": 1174180,
           "providerId": "1174180",
           "url": "https://steamdb.info/app/1174180/",
@@ -2704,13 +2769,13 @@
             "currency": "USD"
           },
           "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:57.621Z",
+          "metadataObservedAt": "2026-12-23T05:55:40.358Z",
           "source": "steamdb"
         },
         {
           "name": "Cyberpunk 2077",
           "rank": 26,
-          "score": 58308,
+          "score": 58127,
           "appId": 1091500,
           "providerId": "1091500",
           "url": "https://steamdb.info/app/1091500/",
@@ -2767,56 +2832,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:54.469Z",
-          "source": "steamdb"
-        },
-        {
-          "name": "The Binding of Isaac: Rebirth",
-          "rank": 27,
-          "score": 36782,
-          "appId": 250900,
-          "providerId": "250900",
-          "url": "https://steamdb.info/app/250900/",
-          "tags": [
-            "Action",
-            "Single-player",
-            "Multi-player",
-            "Shared/Split Screen",
-            "Steam Achievements",
-            "Full controller support",
-            "Steam Trading Cards",
-            "Steam Cloud",
-            "Remote Play on TV",
-            "Remote Play Together",
-            "Family Sharing"
-          ],
-          "genres": [
-            "action"
-          ],
-          "playModes": [
-            "single-player",
-            "multiplayer"
-          ],
-          "features": [
-            "achievements",
-            "controller-full",
-            "steam-cloud"
-          ],
-          "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/250900/header.jpg?t=1731977365",
-          "releaseDate": "2014-11-04",
-          "price": {
-            "amount": 4.94,
-            "currency": "USD"
-          },
-          "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:01:16.749Z",
+          "metadataObservedAt": "2026-12-23T05:55:25.819Z",
           "source": "steamdb"
         },
         {
           "name": "Team Fortress 2",
-          "rank": 28,
-          "score": 120220,
+          "rank": 27,
+          "score": 126483,
           "appId": 440,
           "providerId": "440",
           "url": "https://steamdb.info/app/440/",
@@ -2864,67 +2886,56 @@
           "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/440/header.jpg?t=1757348372",
           "releaseDate": "2007-10-10",
           "isFree": true,
-          "metadataObservedAt": "2026-12-22T23:00:32.291Z",
+          "metadataObservedAt": "2026-12-23T05:54:57.773Z",
           "source": "steamdb"
         },
         {
-          "name": "Hollow Knight: Silksong",
-          "rank": 29,
-          "score": 45336,
-          "appId": 1030300,
-          "providerId": "1030300",
-          "url": "https://steamdb.info/app/1030300/",
+          "name": "The Binding of Isaac: Rebirth",
+          "rank": 28,
+          "score": 37626,
+          "appId": 250900,
+          "providerId": "250900",
+          "url": "https://steamdb.info/app/250900/",
           "tags": [
             "Action",
-            "Adventure",
-            "Indie",
             "Single-player",
+            "Multi-player",
+            "Shared/Split Screen",
             "Steam Achievements",
             "Full controller support",
             "Steam Trading Cards",
-            "Camera Comfort",
-            "Gamepad Recommended",
-            "Keyboard Only Option",
-            "Playable without Timed Input",
-            "DualShock Controller Support",
-            "DualSense Controller Support",
-            "Save Anytime",
-            "Stereo Sound",
             "Steam Cloud",
             "Remote Play on TV",
+            "Remote Play Together",
             "Family Sharing"
           ],
           "genres": [
-            "action",
-            "adventure",
-            "indie"
+            "action"
           ],
           "playModes": [
-            "single-player"
+            "single-player",
+            "multiplayer"
           ],
           "features": [
             "achievements",
             "controller-full",
-            "accessibility-camera-comfort",
-            "accessibility-untimed-input",
-            "audio-stereo",
             "steam-cloud"
           ],
           "contentType": "game",
-          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1030300/825cc71ed73a41c2c172be2ed8c4d970838a4720/header.jpg?t=1797001238",
-          "releaseDate": "2025-09-04",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/250900/header.jpg?t=1731977365",
+          "releaseDate": "2014-11-04",
           "price": {
-            "amount": 14.99,
+            "amount": 4.94,
             "currency": "USD"
           },
           "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:01:18.347Z",
+          "metadataObservedAt": "2026-12-23T05:55:41.976Z",
           "source": "steamdb"
         },
         {
           "name": "EA SPORTS FC™ 27",
-          "rank": 30,
-          "score": 64185,
+          "rank": 29,
+          "score": 62337,
           "appId": 4080220,
           "providerId": "4080220",
           "url": "https://steamdb.info/app/4080220/",
@@ -2988,7 +2999,78 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:01:19.924Z",
+          "metadataObservedAt": "2026-12-23T05:55:43.616Z",
+          "source": "steamdb"
+        },
+        {
+          "name": "Euro Truck Simulator 2",
+          "rank": 30,
+          "score": 46321,
+          "appId": 227300,
+          "providerId": "227300",
+          "url": "https://steamdb.info/app/227300/",
+          "tags": [
+            "Indie",
+            "Simulation",
+            "Single-player",
+            "Multi-player",
+            "Co-op",
+            "Online Co-op",
+            "Steam Achievements",
+            "Steam Trading Cards",
+            "Steam Workshop",
+            "Camera Comfort",
+            "Custom Volume Controls",
+            "Adjustable Difficulty",
+            "Keyboard Only Option",
+            "Playable without Timed Input",
+            "Save Anytime",
+            "Steam Input API Support",
+            "Stereo Sound",
+            "Surround Sound",
+            "Partial Controller Support",
+            "Steam Cloud",
+            "Includes level editor",
+            "Remote Play on Phone",
+            "Remote Play on Tablet",
+            "Remote Play Together",
+            "Family Sharing"
+          ],
+          "genres": [
+            "indie",
+            "simulation"
+          ],
+          "playModes": [
+            "single-player",
+            "multiplayer",
+            "coop",
+            "online-coop"
+          ],
+          "features": [
+            "achievements",
+            "workshop",
+            "accessibility-camera-comfort",
+            "accessibility-custom-volume",
+            "accessibility-untimed-input",
+            "audio-stereo",
+            "audio-surround",
+            "controller-partial",
+            "steam-cloud"
+          ],
+          "contentType": "game",
+          "artworkUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/227300/9a81dc3126c56637297b654f9dcac057cfd79b77/header.jpg?t=1797325380",
+          "releaseDate": "2012-10-12",
+          "price": {
+            "amount": 4.99,
+            "currency": "USD"
+          },
+          "isFree": false,
+          "lengthEstimate": {
+            "value": "long",
+            "method": "genreHeuristic",
+            "confidence": "low"
+          },
+          "metadataObservedAt": "2026-12-23T05:55:45.216Z",
           "source": "steamdb"
         }
       ]
@@ -2996,8 +3078,8 @@
     "twitchmetrics": {
       "id": "twitchmetrics",
       "label": "TwitchMetrics",
-      "fetchedAt": "2026-12-22T23:00:22.436Z",
-      "attemptedAt": "2026-12-22T23:00:21.871Z",
+      "fetchedAt": "2026-12-23T05:54:47.822Z",
+      "attemptedAt": "2026-12-23T05:54:47.388Z",
       "status": "fresh",
       "games": [
         {
@@ -3215,14 +3297,14 @@
     "itchio": {
       "id": "itchio",
       "label": "itch.io",
-      "fetchedAt": "2026-12-22T23:00:22.536Z",
-      "attemptedAt": "2026-12-22T23:00:22.436Z",
+      "fetchedAt": "2026-12-23T05:54:47.962Z",
+      "attemptedAt": "2026-12-23T05:54:47.822Z",
       "status": "fresh",
       "games": [
         {
           "name": "The Freak Circus",
           "rank": 1,
-          "score": 12157,
+          "score": 12158,
           "url": "https://garula.itch.io/the-freak-circus",
           "platforms": [
             "windows",
@@ -3237,7 +3319,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzIxNjQxODI1LnBuZw==/315x250%23c/LC5bpl.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3258,7 +3340,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzcwMTIxNDMucG5n/315x250%23c/BalGQb.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3274,13 +3356,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzI3NjQ4NjUucG5n/315x250%23c/DZfV4W.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "A Date with Death",
           "rank": 4,
-          "score": 6318,
+          "score": 6320,
           "url": "https://twoandahalfstudios.itch.io/a-date-with-death",
           "platforms": [
             "windows",
@@ -3295,7 +3377,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzEzMjI3MDAyLnBuZw==/315x250%23c/kVaU3H.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3314,13 +3396,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzkyODQ0MDYucG5n/315x250%23c/GYujop.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Don't eat the cashier!",
           "rank": 6,
-          "score": 5460,
+          "score": 5462,
           "url": "https://detcc.itch.io/dont-eat-the-cashier",
           "platforms": [
             "windows",
@@ -3335,7 +3417,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzIzMzk5OTE0LnBuZw==/315x250%23c/xwM6QL.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3355,7 +3437,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzc2OTc0OTEucG5n/315x250%23c/b%2FgqIz.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3379,13 +3461,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Our Life: Now & Forever",
           "rank": 9,
-          "score": 3817,
+          "score": 3819,
           "url": "https://gbpatch.itch.io/our-life-nf",
           "platforms": [
             "windows",
@@ -3400,13 +3482,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzMwODQ4MzcxLnBuZw==/315x250%23c/07XN3c.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "14 Days With You [DEMO]",
           "rank": 10,
-          "score": 6376,
+          "score": 6378,
           "url": "https://cutiesai.itch.io/14dayswithyou",
           "platforms": [
             "windows",
@@ -3421,13 +3503,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzIxNDc2NzkxLmdpZg==/315x250%23c/pe7%2Bih.gif",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Serenitrove",
           "rank": 11,
-          "score": 4065,
+          "score": 4066,
           "url": "https://alfredncy.itch.io/serenitrove",
           "platforms": [
             "windows",
@@ -3442,13 +3524,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzI1MDU0ODE5LnBuZw==/315x250%23c/oNTRwi.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Doki Doki Literature Club!",
           "rank": 12,
-          "score": 6794,
+          "score": 6795,
           "url": "https://teamsalvato.itch.io/ddlc",
           "platforms": [
             "windows",
@@ -3463,13 +3545,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1hZ2UvMTA2NTk5LzU4NjAxMi5naWY=/315x250%23c/ZFe38m.gif",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "A Short Hike",
           "rank": 13,
-          "score": 4418,
+          "score": 4419,
           "url": "https://adamgryu.itch.io/a-short-hike",
           "platforms": [
             "windows",
@@ -3489,7 +3571,7 @@
             "currency": "USD"
           },
           "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3499,13 +3581,13 @@
           "url": "https://ncase.itch.io/wbwwb",
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1hZ2UvOTIxMTUvNDU0MDMxLnBuZw==/315x250%23c/cxthdQ.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Killer Chat! Original Edition",
           "rank": 15,
-          "score": 5580,
+          "score": 5583,
           "url": "https://rosesrot.itch.io/killer-chat",
           "platforms": [
             "windows",
@@ -3520,7 +3602,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzE4MDAyMzYzLnBuZw==/315x250%23c/ASJcG4.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3541,13 +3623,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1hZ2UvMTQzODk5LzgzMTY0OC5wbmc=/315x250%23c/Q6ST2A.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Friday Night Funkin'",
           "rank": 17,
-          "score": 12558,
+          "score": 12559,
           "url": "https://ninja-muffin24.itch.io/funkin",
           "platforms": [
             "windows",
@@ -3562,13 +3644,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzQ1MjMxODcuZ2lm/315x250%23c/wGMbNL.gif",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Mushroom Oasis",
           "rank": 18,
-          "score": 4024,
+          "score": 4026,
           "url": "https://deerspherestudios.itch.io/mushroom-oasis",
           "platforms": [
             "windows",
@@ -3583,7 +3665,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzExNTkxMzIxLmdpZg==/315x250%23c/COe4jn.gif",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3599,13 +3681,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzE4MTkwMTMuZ2lm/315x250%23c/72uprd.gif",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Six Cats Under",
           "rank": 20,
-          "score": 7773,
+          "score": 7776,
           "url": "https://teambeanloop.itch.io/six-cats-under",
           "platforms": [
             "windows",
@@ -3620,13 +3702,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzM0NjMwNjMucG5n/315x250%23c/obcSPz.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "TOUCHSTARVED: A Dark Romance Visual Novel",
           "rank": 21,
-          "score": 3722,
+          "score": 3723,
           "url": "https://redspringstudio.itch.io/touchstarved",
           "platforms": [
             "windows",
@@ -3640,7 +3722,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzExNTk1Nzk5LmpwZw==/315x250%23c/M3tL3R.jpg",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3656,7 +3738,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzE5MjQ0NDc5LnBuZw==/315x250%23c/wtflM3.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3677,13 +3759,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzIxMzIyOTk2LnBuZw==/315x250%23c/CVV4Oa.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Sort the Court!",
           "rank": 24,
-          "score": 11231,
+          "score": 11232,
           "url": "https://graebor.itch.io/sort-the-court",
           "platforms": [
             "windows",
@@ -3702,13 +3784,13 @@
             "method": "genreHeuristic",
             "confidence": "low"
           },
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "To Eat a God",
           "rank": 25,
-          "score": 2742,
+          "score": 2744,
           "url": "https://soffis-mbm.itch.io/to-eat-a-god",
           "platforms": [
             "windows",
@@ -3723,7 +3805,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzMxMzQ4OTk0LnBuZw==/315x250%23c/ufWF19.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3744,7 +3826,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzMwOTcyMjIucG5n/315x250%23c/a0NL9j.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3770,7 +3852,7 @@
             "currency": "USD"
           },
           "isFree": false,
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3791,7 +3873,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzE4Mjc4NzgyLnBuZw==/315x250%23c/nkA1x6.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
@@ -3807,13 +3889,13 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzcwMDM2MDQucG5n/315x250%23c/abTUVx.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         },
         {
           "name": "Online Obsession",
           "rank": 30,
-          "score": 4014,
+          "score": 4015,
           "url": "https://sourmiiiilk.itch.io/online-obsession",
           "platforms": [
             "windows",
@@ -3828,7 +3910,7 @@
           ],
           "contentType": "game",
           "artworkUrl": "https://img.itch.zone/aW1nLzE5NjgyMjc4LnBuZw==/315x250%23c/mdp6SI.png",
-          "metadataObservedAt": "2026-12-22T23:00:22.536Z",
+          "metadataObservedAt": "2026-12-23T05:54:47.962Z",
           "source": "itchio"
         }
       ]

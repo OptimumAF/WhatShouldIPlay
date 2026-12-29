@@ -44,7 +44,11 @@ function fixture() {
     addEventListener: (event, listener) => listeners.set(event, listener),
     removeEventListener: event => listeners.delete(event),
   };
-  const window = {};
+  const windowEvents = new Map();
+  const window = {
+    addEventListener: (event, listener) => windowEvents.set(event, listener),
+    removeEventListener: event => windowEvents.delete(event),
+  };
   const navigator = { getGamepads: () => pads };
   const context = {
     window, document, navigator,
@@ -80,13 +84,13 @@ function fixture() {
     get picks() { return picks; },
     get exits() { return exits; },
     get pendingFrames() { return frames.size; },
-    get listening() { return listeners.has('keydown'); },
-    blur() { focused = false; },
+    get listening() { return listeners.size + windowEvents.size > 0; },
+    blur() { focused = false; windowEvents.get('blur')?.(); },
     focus() { focused = true; },
-    hide() { visible = false; },
-    show() { visible = true; },
+    hide() { visible = false; listeners.get('visibilitychange')?.(); },
+    show() { visible = true; listeners.get('visibilitychange')?.(); },
     disable() { disabled = true; },
-    disconnect() { pads = []; },
+    disconnect() { pads = []; windowEvents.get('gamepaddisconnected')?.(); },
     cleanup() { window.__wsipCouchCleanup(); },
   };
 }
@@ -188,3 +192,22 @@ test('Back cancels a launch before dismissing a receipt or exiting', () => {
   assert.equal(view.exits, 0);
   assert.equal(view.document.activeElement, view.picker);
 });
+
+for (const interruption of ['blur', 'hide', 'disconnect']) {
+  test(`a held confirm after ${interruption} between frames needs a fresh press`, () => {
+    const view = fixture();
+    view.gamepad([]); view.tick();
+    // A suspended WebView may never poll while inactive. Reconnect the same ID.
+    view[interruption]();
+    view.gamepad([0]);
+    if (interruption === 'hide') view.show();
+    if (interruption === 'blur') view.focus();
+    view.tick(); view.tick();
+    assert.equal(view.picks, 0);
+    view.gamepad([]); view.tick();
+    view.gamepad([0]); view.tick(); view.tick();
+    assert.equal(view.picks, 1);
+    view.cleanup();
+    assert.equal(view.listening, false);
+  });
+}

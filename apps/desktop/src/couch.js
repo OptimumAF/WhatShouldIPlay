@@ -95,6 +95,15 @@ window.__wsipCouchCleanup?.();
   let frame;
   let previous = null;
   let padKey = null;
+  // The WebView can suspend animation frames for the entire interruption.
+  // Discard the old edge state even if the same controller returns before poll().
+  function resetPad() {
+    previous = null;
+    padKey = null;
+  }
+  window.addEventListener('blur', resetPad);
+  window.addEventListener('gamepaddisconnected', resetPad);
+  document.addEventListener('visibilitychange', resetPad);
   function setControllerStatus(kind) {
     const status = document.querySelector('[data-couch-controller]');
     if (status) {
@@ -113,12 +122,10 @@ window.__wsipCouchCleanup?.();
     }
     if (unavailable) {
       setControllerStatus('unavailable');
-      previous = null;
-      padKey = null;
+      resetPad();
     } else if (!pad) {
       setControllerStatus('disconnected');
-      previous = null;
-      padKey = null;
+      resetPad();
     } else {
       setControllerStatus('connected');
       const key = pad.index + ':' + pad.id;
@@ -153,6 +160,9 @@ window.__wsipCouchCleanup?.();
   frame = requestAnimationFrame(poll);
   window.__wsipCouchCleanup = () => {
     document.removeEventListener('keydown', keyboard, true);
+    window.removeEventListener('blur', resetPad);
+    window.removeEventListener('gamepaddisconnected', resetPad);
+    document.removeEventListener('visibilitychange', resetPad);
     cancelAnimationFrame(initialFrame);
     cancelAnimationFrame(frame);
     delete window.__wsipCouchCleanup;

@@ -28,6 +28,41 @@ test("private, missing, explicit empty, malformed and unknown-version file cases
   assert.equal(classifySteamImportFailure(undefined), "network");
 });
 
+const invalidFile = (error: unknown) => error instanceof SteamFileImportError && error.code === "invalid";
+
+test("a malformed owned-games list cannot become a replacement preview, even with a zero count", () => {
+  for (const games of [null, false, {}, "", [null], [[]]]) {
+    assert.throws(() => parseSteamFile(JSON.stringify({ response: { game_count: 0, games } }), "owned.json"), invalidFile);
+  }
+  for (const game_count of [-1, 0.5, "0", null]) {
+    assert.throws(() => parseSteamFile(JSON.stringify({ response: { game_count } }), "owned.json"), invalidFile);
+  }
+  for (const response of [{ game_count: 0 }, { game_count: 0, games: [] }, { games: [] }]) {
+    assert.equal(parseSteamFile(JSON.stringify({ response }), "owned.json").explicitEmpty, true);
+  }
+});
+
+test("Steam CSV requires decimal columns and all file types reject invalid playtime or nonportable names", () => {
+  const owned = (name: string, playtime_forever: number) =>
+    JSON.stringify({ response: { games: [{ appid: 7, name, playtime_forever }] } });
+  const backup = (name: string, score: number) =>
+    JSON.stringify({ version: 2, steamImport: { steamImportGames: [{ appId: 7, name, score }] } });
+  for (const value of ["1e2", "0x10", "1.5", "-1", "9007199254740993"]) {
+    assert.throws(() => parseSteamFile(`appid,name\n${value},First`, "games.csv"), invalidFile);
+    assert.throws(() => parseSteamFile(`appid,name,playtimeMinutes\n7,First,${value}`, "games.csv"), invalidFile);
+  }
+  for (const value of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => parseSteamFile(owned("First", value), "owned.json"), invalidFile);
+    assert.throws(() => parseSteamFile(backup("First", value), "backup.json"), invalidFile);
+  }
+  for (const name of ["Storage D:\\private", "First\u0000game", "遊".repeat(342)]) {
+    assert.throws(() => parseSteamFile(owned(name, 0), "owned.json"), invalidFile);
+    assert.throws(() => parseSteamFile(`appid,name\n7,${name}`, "games.csv"), invalidFile);
+  }
+  const valid = parseSteamFile("appid,name,playtimeMinutes\n 7 ,First, 0 \n4294967295,Last,", "games.csv");
+  assert.deepEqual(valid.games.map(game => [game.appId, game.score]), [[7, 0], [0xffffffff, undefined]]);
+});
+
 test("CSV and portable exports merge idempotently with previewed removal and preserve established observations", () => {
   const existing = parseSteamFile("appid,name,playtimeMinutes\n1,One,10\n2,Two,20", "owned.csv").games;
   existing[0].platforms = ["windows"];

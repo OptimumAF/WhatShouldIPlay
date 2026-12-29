@@ -11,10 +11,14 @@ export class SteamFileImportError extends Error {
 export const classifySteamImportFailure = (status?: number): SteamImportFailure =>
   status === 401 || status === 403 ? "authentication" : status === 429 ? "rateLimit" : status === 404 ? "missingGames" : status === undefined || status >= 500 ? "network" : "invalid";
 
+// The workspace uses the portable contract when saving accepted observations.
+const portableGame = portableSteamImportSchema.shape.steamImportGames.unwrap().element;
+const wholeNumber = z.number().int().nonnegative();
+const minutes = wholeNumber.optional();
 const rowSchema = z.object({
   appid: z.number().int().positive().max(0xffffffff),
-  name: z.string().trim().min(1).max(500),
-  playtime_forever: z.number().finite().nonnegative().optional(),
+  name: z.string().trim().max(500).pipe(portableGame.shape.name),
+  playtime_forever: minutes,
 });
 
 export interface ParsedSteamImport {
@@ -25,7 +29,6 @@ export interface ParsedSteamImport {
 }
 
 const gameFromRow = (row: z.infer<typeof rowSchema>): GameEntry => {
-  if (/(?:^|:)(?:[a-z]:[\\/]|\\\\|file:\/\/|\/)/i.test(row.name)) throw new SteamFileImportError("invalid");
   return {
     name: row.name,
     source: "steamImport",
@@ -38,8 +41,9 @@ const gameFromRow = (row: z.infer<typeof rowSchema>): GameEntry => {
 const deduplicate = (rows: GameEntry[]) => {
   const byId = new Map<number, GameEntry>();
   for (const game of rows) {
-    if (!Number.isInteger(game.appId) || (game.appId ?? 0) <= 0 || (game.appId ?? 0) > 0xffffffff) throw new SteamFileImportError("invalid");
-    const id = game.appId!;
+    const id = game.appId;
+    if (id === undefined || !Number.isInteger(id) || id <= 0 || id > 0xffffffff || !minutes.safeParse(game.score).success)
+      throw new SteamFileImportError("invalid");
     const existing = byId.get(id);
     if (!existing || (game.score ?? -1) > (existing.score ?? -1)) byId.set(id, game);
   }
@@ -47,11 +51,17 @@ const deduplicate = (rows: GameEntry[]) => {
 };
 
 const readOwnedRows = (rows: unknown[]): GameEntry[] => rows.map((row) => {
-  if (row && typeof row === "object" && !Object.hasOwn(row, "name")) throw new SteamFileImportError("missingNames");
+  if (row && typeof row === "object" && !Array.isArray(row) && !Object.hasOwn(row, "name")) throw new SteamFileImportError("missingNames");
   const parsed = rowSchema.safeParse(row);
   if (!parsed.success) throw new SteamFileImportError("invalid");
   return gameFromRow(parsed.data);
 });
+
+const decimal = (field: string) => {
+  const value = field.trim();
+  if (!/^\d+$/.test(value)) throw new SteamFileImportError("invalid");
+  return Number(value);
+};
 
 const readCsv = (text: string): ParsedSteamImport => {
   let rows: string[][];
@@ -63,11 +73,11 @@ const readCsv = (text: string): ParsedSteamImport => {
   const playtimeIndex = columns.findIndex((value) => ["playtime_forever", "playtimeminutes", "playtime_minutes"].includes(value));
   if (appIdIndex < 0 || nameIndex < 0) throw new SteamFileImportError("invalid");
   const data = rows.filter((row) => row.some((value) => value.trim())).map((row) => {
-    if (row.length !== columns.length || !row[appIdIndex].trim()) throw new SteamFileImportError("invalid");
+    if (row.length !== columns.length) throw new SteamFileImportError("invalid");
     return {
-      appid: Number(row[appIdIndex]),
+      appid: decimal(row[appIdIndex]),
       name: row[nameIndex],
-      playtime_forever: playtimeIndex >= 0 && row[playtimeIndex].trim() ? Number(row[playtimeIndex]) : undefined,
+      playtime_forever: playtimeIndex >= 0 && row[playtimeIndex].trim() ? decimal(row[playtimeIndex]) : undefined,
     };
   });
   return { ...deduplicate(readOwnedRows(data)), explicitEmpty: data.length === 0, format: "csv" };
@@ -94,11 +104,13 @@ export const parseSteamFile = (text: string, filename: string): ParsedSteamImpor
   }
   if (!object.response || typeof object.response !== "object" || Array.isArray(object.response)) throw new SteamFileImportError("missingGames");
   const response = object.response as Record<string, unknown>;
-  if (!Array.isArray(response.games)) {
+  if (response.game_count !== undefined && !wholeNumber.safeParse(response.game_count).success)
+    throw new SteamFileImportError("invalid");
+  if (!Object.hasOwn(response, "games")) {
     if (response.game_count === 0) return { games: [], duplicateRows: 0, explicitEmpty: true, format: "ownedGames" };
     throw new SteamFileImportError("privateOrHidden");
   }
-  if (response.game_count !== undefined && (!Number.isInteger(response.game_count) || response.game_count !== response.games.length))
+  if (!Array.isArray(response.games) || (response.game_count !== undefined && response.game_count !== response.games.length))
     throw new SteamFileImportError("invalid");
   const games = readOwnedRows(response.games);
   return { ...deduplicate(games), explicitEmpty: games.length === 0, format: "ownedGames" };

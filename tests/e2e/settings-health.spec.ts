@@ -24,6 +24,7 @@ test("a recent publication can carry stale observations and retry preserves the 
   await expect(page.locator(".source-card").filter({hasText:"itch.io"})).toContainText("Unavailable");
   await page.getByRole("button", {name:"Retry latest feed"}).click();
   await expect.poll(() => loads).toBeGreaterThan(1);
+  await expect(page.locator(".feed-check [role=status]")).toHaveText("No newer feed loaded.");
   await page.getByRole("tab", {name:"Sources"}).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", {name:"Rules"})).toBeFocused();
@@ -74,9 +75,43 @@ test("retry retains a missing or older source without hiding other provider upda
   feed.sources.itchio.games = [];
   feed.sources.steamdb.fetchedAt = feed.generatedAt;
   await page.getByRole("button", {name:"Retry latest feed"}).click();
+  await expect(page.locator(".feed-check [role=status]")).toHaveText("New feed loaded.");
   await expect(card("SteamDB")).toContainText("Fresh");
   await expect(card("SteamCharts")).toContainText("Cached");
   await expect(card("SteamCharts")).toContainText("2026");
   await expect(card("itch.io")).toContainText("Cached");
   await expect(card("itch.io")).not.toContainText("Unavailable");
+});
+
+test("source check explains throttling, handles a slow check once and recovers offline", async ({page, context}) => {
+  const feed = JSON.parse(readFileSync(new URL("../fixtures/top-games-identity.json", import.meta.url), "utf8"));
+  Object.assign(feed.sources.itchio, {
+    status: "cached", attemptedAt: new Date().toISOString(),
+    note: "Using cached data from yesterday because refresh failed: Request failed (429) for https://itch.io/games/top-rated",
+  });
+  let loads = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/data/top-games.json", async route => {
+    if (++loads > 1) await pending;
+    await route.fulfill({ json: feed });
+  });
+  await page.addInitScript(() => localStorage.setItem("pickagame.onboarding.v1", "true"));
+  await page.goto("/#settings");
+  await expect(page.getByText(/itch.io limited requests/)).toBeVisible();
+  const button = page.locator(".feed-check button");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveText("Checking…");
+  await page.keyboard.press("Enter");
+  release();
+  await expect(button).toBeEnabled();
+  await expect(page.locator(".feed-check [role=status]")).toHaveText("No newer feed loaded.");
+  expect(loads).toBe(2);
+  await context.setOffline(true);
+  await expect(button).toBeDisabled();
+  await expect(page.locator(".feed-check")).toContainText("Reconnect");
+  await context.setOffline(false);
+  await expect(button).toBeEnabled();
 });

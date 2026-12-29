@@ -334,7 +334,11 @@ export async function run({
     itchio: {
       label: "itch.io",
       load: async () => {
-        const html = await fetchText("https://itch.io/games/top-rated");
+        // One cooldown instead of retrying a throttled listing after 1.5s.
+        // Longer Retry-After values defer the listing to a future refresh.
+        const html = await fetchText("https://itch.io/games/top-rated", {
+          cooldownMs: 60_000, maxWaitMs: 120_000,
+        });
         const fetchedAt = new Date().toISOString();
         return { games: parseItchioTopRated(html, fetchedAt), fetchedAt };
       },

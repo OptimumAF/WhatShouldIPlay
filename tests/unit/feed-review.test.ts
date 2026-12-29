@@ -46,18 +46,18 @@ function setup() {
   const head = () => transport("ls-remote", "origin", "refs/heads/" + branch).split(/\s/)[0];
   const summary: string[] = [];
   const review = (gh: (...args:string[]) => string) => reviewFeed({
-    base:"main", repository:"example/test", revision, cwd, gh, transport:localRefs ? transport : undefined, summary:(message:string) => summary.push(message),
+    sleep: async () => {}, base:"main", repository:"example/test", revision, cwd, gh, transport:localRefs ? transport : undefined, summary:(message:string) => summary.push(message),
   });
   const open = (sha: string) => JSON.stringify([{ headRefOid:sha, isCrossRepository:false, url:"https://github.com/example/test/pull/1" }]);
   return { change, run, transport, review, open, summary, head, revision, cwd, branch };
 }
 
-test("unchanged refresh has no review side effects and a refused PR exposes only a comparison", () => {
+test("unchanged refresh has no review side effects and a refused PR exposes only a comparison", async () => {
   const { change, review, head, summary, transport, run, revision } = setup();
-  review(() => assert.fail("unexpected GitHub request"));
+  await review(() => assert.fail("unexpected GitHub request"));
   assert.equal(head(), "");
   change(1);
-  assert.throws(() => review((_, command) => {
+  await assert.rejects(() => review((_, command) => {
     if (command === "create") throw Error("PR creation denied");
     return "[]";
   }), /creation denied/);
@@ -67,34 +67,50 @@ test("unchanged refresh has no review side effects and a refused PR exposes only
   assert.ok(!summary.join("").includes("awaiting review"));
 });
 
-test("review follows the exact commit, retains prior updates and rejects a stale PR head", () => {
+test("review follows the exact commit, retains prior updates and rejects a stale PR head", async () => {
   const { change, review, head, run, open, summary, revision } = setup();
   change(1);
   let created = false;
-  review((_, command) => {
+  await review((_, command) => {
     if (command === "create") { created = true; return ""; }
     return created ? open(head()) : "[]";
   });
   assert.match(summary.at(-1)!, /pull\/1/);
   const first = head();
   change(2);
-  assert.throws(() => review(() => open(first)), /exact refreshed commit/);
+  await assert.rejects(() => review(() => open(first)), /exact refreshed commit/);
   const second = head();
   assert.equal(run("rev-parse", second + "^"), first);
   assert.equal(run("diff", "--name-only", revision, second), "public/data/top-games.json");
-  review(() => open(head()));
+  await review(() => open(head()));
   assert.equal(head(), second);
   assert.match(summary.at(-1)!, /pull\/1/);
 });
 
-test("review refuses unrelated staged changes or a human edit on its review branch", () => {
+test("review waits for GitHub to report the pushed head without creating a duplicate", async () => {
+  const { change, review, head, open, summary } = setup();
+  change(1);
+  await review(() => open(head()));
+  const old = head();
+  change(2);
+  let reads = 0;
+  await review((_, command) => {
+    assert.equal(command, "list");
+    return open(++reads <= 2 ? old : head());
+  });
+  assert.notEqual(head(), old);
+  assert.equal(reads, 3);
+  assert.match(summary.at(-1)!, /awaiting review/);
+});
+
+test("review refuses unrelated staged changes or a human edit on its review branch", async () => {
   const { change, review, head, run, open, cwd, branch, transport } = setup();
   change(1);
-  review(() => open(head()));
+  await review(() => open(head()));
   const first = head();
   writeFileSync(join(cwd, "other.txt"), "leave this alone");
   run("add", "other.txt");
-  assert.throws(() => review(() => open(head())), /unrelated staged/);
+  await assert.rejects(() => review(() => open(head())), /unrelated staged/);
   run("restore", "--staged", "other.txt");
   change(2);
   run("add", "public/data/top-games.json");
@@ -102,6 +118,6 @@ test("review refuses unrelated staged changes or a human edit on its review bran
     "commit-tree", run("write-tree"), "-p", first, "-m", "manual change");
   transport("push", "origin", human + ":refs/heads/" + branch);
   change(3);
-  assert.throws(() => review(() => open(head())), /other work/);
+  await assert.rejects(() => review(() => open(head())), /other work/);
   assert.equal(head(), human);
 });

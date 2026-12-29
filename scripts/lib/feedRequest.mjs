@@ -41,7 +41,7 @@ async function readText(response) {
 }
 
 export function createFeedRequest({ sleep = wait, timeoutMs = 10_000 } = {}) {
-  async function request(url, accept) {
+  async function request(url, accept, rateLimit) {
     for (let attempt = 0; attempt < 2; attempt++) {
       let response;
       try {
@@ -58,9 +58,10 @@ export function createFeedRequest({ sleep = wait, timeoutMs = 10_000 } = {}) {
         continue;
       }
 
-      const delay = retryDelay(response.headers.get("retry-after"));
+      const policy = response.status === 429 ? rateLimit : undefined;
+      const delay = Math.max(policy?.cooldownMs ?? 0, retryDelay(response.headers.get("retry-after")));
       await response.body?.cancel().catch(() => {});
-      if (attempt === 1 || !TRANSIENT_STATUS.has(response.status) || delay > MAX_RETRY_DELAY_MS) {
+      if (attempt === 1 || !TRANSIENT_STATUS.has(response.status) || delay > (policy?.maxWaitMs ?? MAX_RETRY_DELAY_MS)) {
         const error = new Error(`Request failed (${response.status}) for ${url}`);
         error.status = response.status;
         throw error;
@@ -70,7 +71,7 @@ export function createFeedRequest({ sleep = wait, timeoutMs = 10_000 } = {}) {
   }
 
   return {
-    text: (url) => request(url, "text/html,application/json;q=0.9,*/*;q=0.8"),
+    text: (url, rateLimit) => request(url, "text/html,application/json;q=0.9,*/*;q=0.8", rateLimit),
     json: async (url) => JSON.parse(await request(url, "application/json;q=1,*/*;q=0.6")),
   };
 }

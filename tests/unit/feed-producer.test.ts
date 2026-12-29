@@ -171,6 +171,45 @@ test("producer writes a version-1 feed from offline provider responses", async (
     assert.equal(emitted.sources.steamcharts.status, "fresh");
     assert.ok(Date.parse(emitted.sources.steamcharts.attemptedAt!) <= Date.parse(emitted.sources.steamcharts.fetchedAt));
 
+    const listing = globalThis.fetch;
+    const waits: number[] = [];
+    let calls = 0;
+    globalThis.fetch = async (input) => {
+      if (String(input) === "https://itch.io/games/top-rated" && ++calls === 1) {
+        return new Response("", { status: 429, headers: { "retry-after": "75" } });
+      }
+      return listing(input);
+    };
+    const retried = await run({ ...options, sleep: async (ms: number) => { waits.push(ms); } });
+    assert.equal(calls, 2);
+    assert.ok(waits.includes(75_000));
+    assert.equal(retried.sources.itchio.status, "fresh");
+    const saved = JSON.parse(await readFile(destinationPath, "utf8")).sources.itchio;
+    calls = 0;
+    waits.length = 0;
+    globalThis.fetch = async input => {
+      if (new URL(String(input)).hostname !== "itch.io") return listing(input);
+      calls++;
+      return new Response("", { status: 429 });
+    };
+    const throttled = await run({ ...options, sleep: async (ms: number) => { waits.push(ms); } });
+    assert.equal(calls, 2);
+    assert.ok(waits.includes(60_000));
+    assert.equal(throttled.sources.itchio.status, "cached");
+    calls = 0;
+    globalThis.fetch = async input => {
+      if (new URL(String(input)).hostname !== "itch.io") return listing(input);
+      calls++;
+      return new Response("", { status: 429, headers: { "retry-after": "600" } });
+    };
+    const limited = await run(options);
+    assert.equal(calls, 1);
+    assert.equal(limited.sources.itchio.status, "cached");
+    assert.match(limited.sources.itchio.note, /429/);
+    assert.equal(limited.sources.itchio.fetchedAt, retried.sources.itchio.fetchedAt);
+    assert.deepEqual(limited.sources.itchio.games, saved.games);
+    await writeFile(destinationPath, JSON.stringify(emitted));
+
     const firstFile = await readFile(destinationPath, "utf8");
     globalThis.fetch = async () => new Response("Unavailable", { status: 503 });
     await assert.rejects(run(options), /All providers failed/);

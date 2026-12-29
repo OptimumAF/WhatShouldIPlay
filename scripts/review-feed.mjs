@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const feed = "public/data/top-games.json";
@@ -8,7 +9,7 @@ const title = "chore(data): refresh top game feeds";
 
 // Use one review branch per base commit. Keep successive refreshes on that
 // base linear, without checking out or executing code from the review branch.
-export function reviewFeed({ base, revision, repository, cwd, gh, summary, transport }) {
+export async function reviewFeed({ base, revision, repository, cwd, gh, summary, transport, sleep = wait }) {
   if (!["master", "main"].includes(base) || !/^[0-9a-f]{40}$/.test(revision)
       || !/^[\w.-]+\/[\w.-]+$/.test(repository)) throw Error("Invalid refresh target.");
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -53,6 +54,13 @@ export function reviewFeed({ base, revision, repository, cwd, gh, summary, trans
       "--title", title, "--body", "Review provider observation times, fallbacks and the data-only diff before integration.");
     pr = find();
   }
+  // The PR index can still report the previous head just after a push.
+  // Only repeat the read. Never push again or open a second review.
+  for (const delay of [1000, 2000, 4000, 8000, 15000]) {
+    if (pr?.headRefOid === commit) break;
+    await sleep(delay);
+    pr = find();
+  }
   if (!pr?.url?.startsWith(root + "/pull/") || pr.headRefOid !== commit) {
     throw Error("No open review matches the exact refreshed commit. Inspect the comparison link.");
   }
@@ -60,7 +68,7 @@ export function reviewFeed({ base, revision, repository, cwd, gh, summary, trans
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  reviewFeed({
+  await reviewFeed({
     base: process.env.GITHUB_REF_NAME, revision: process.env.GITHUB_SHA,
     repository: process.env.GITHUB_REPOSITORY, cwd: process.cwd(),
     gh: (...args) => execFileSync("gh", args, { encoding: "utf8" }),

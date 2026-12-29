@@ -811,7 +811,7 @@ export const useAppController = () => {
         },
       } satisfies CatalogPanelProps,
       themeMode, setThemeMode, topGames, fetchingTrends: topGamesQuery.isFetching, trendsFailed: topGamesQuery.isError,
-      retryTrends: () => void topGamesQuery.refetch(),
+      retryTrends: () => topGamesQuery.refetch({ cancelRefetch: false }),
       openSettings: () => handleHeaderTabChange("settings"),
       steamImportGames,
       applySteamImport: (games: typeof steamImportGames) => {

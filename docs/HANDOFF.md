@@ -4,7 +4,7 @@
 
 ## Ownership and worktrees
 
-- The coordinator owns reviews, integration, GitHub changes and validation in D:/Dev/Repositories/WhatShouldIPlay. No worker is active. Only the coordinator pushes main.
+- The coordinator owns reviews, integration, GitHub changes and validation in C:/Dev/Repositories/WhatShouldIPlay. No worker is active. Only the coordinator pushes main.
 - The three Sol workers handed off their latest work in D:/Worktrees/wsip-installed-linux (feed, Linux package rehearsal), D:/Worktrees/wsip-installed-mac (desktop, macOS package rehearsal) and D:/Worktrees/wsip-web-edits (selection, catalog transactions and localization). Earlier worktrees and test evidence remain available. Use `git worktree list` for their exact revisions.
 - The coordinator kept the v3 fixture producer isolated on codex/legacy-fixture in D:/Worktrees/wsip-legacy-fixture and the v0.2.4 comparison build at 824ad3e in D:/Worktrees/wsip-previous-v024. Preserve the test helper, generated lockfile and historical builds. The earlier 0.3.0 downloads are in D:/Dev/_Temp/wsip-hosted-50396717429. The latest rehearsal downloads use D:/Dev/_Temp/wsip-hosted-50401370522.
 
@@ -31,6 +31,12 @@ Scheduled refreshes and new PRs use `main`. The [December 19 refresh](https://gi
 The corrected feed retains the previous itch.io observation after HTTP 429 and reports the Steam API fallback for SteamDB. Verify the source ages before any future authorized publication. The review worktree is D:/Worktrees/wsip-feed-95-d86b942. Store comparisons, browser screenshots and the desktop reader check are in D:/Dev/_Temp/wsip-steam-93-20261219.
 
 The [manual Pages deployment](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/50440128956) published the corrected feed at 03:54 UTC. All 12 files and the site root matched the archive. Chromium displayed 24 prices matching the US store, preserved both test games through activation from db5b68c and repeated the price checks after an offline restart. The archive, screenshots and price comparisons are in D:/Dev/_Temp/wsip-live-48f252a-20261219.
+
+## December 29, 2026 UTC · Feed and source controls
+
+[PR #117](https://github.com/OptimumAF/WhatShouldIPlay/pull/117) merged at [b5994e6](https://github.com/OptimumAF/WhatShouldIPlay/commit/b5994e6687767f6cf89c7ddadd37902b74947fe6). The feed has 115 fresh observations, including 30 from itch.io. The source controls on both clients now report progress and recovery. See the [verification log](verification-log.md) for the parser change and price checks. The web UI review used [e2d50cf](https://github.com/OptimumAF/WhatShouldIPlay/commit/e2d50cfbe1ffd72ada33e593f07d75da248d9969). The public site continues to serve 48f252a pending a separate manual deployment. No desktop release was published.
+
+The coordinator used D:/Worktrees/wsip-feed-parser for the parser and web UI and D:/Worktrees/wsip-proof-117 for the Windows build at the exact PR head. The Sol desktop worker completed the handoff from D:/Worktrees/wsip-native-sources. Verification files are under D:/Dev/_Temp/wsip-itch-20261229 and D:/Dev/_Temp/wsip-sources-6c11b9f. The local install check stopped after npm replaced the primary junction. The coordinator preserved the generated tree on D:, restored the original link and checked 12,352 file names and sizes. Keep main-deps.log, generated-inventory.txt and restored-links-and-publication.log alongside the retained files. Run clean npm installs in a physical D: worktree. Installing over the primary checkout’s node_modules junction can detach it.
 
 ## Open evidence and next actions
 

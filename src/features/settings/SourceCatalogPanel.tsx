@@ -40,6 +40,7 @@ export function SourceCatalogPanel({ sourceCards, onToggleSource }: SourceCatalo
   const online = useSyncExternalStore(subscribeToConnection, () => navigator.onLine);
   const [result, setResult] = useState<"new" | "same" | null>(null);
   const check = async () => {
+    if (!online || fetchingTrends) return;
     setResult(null);
     const response = await retryTrends();
     if (response.isSuccess) setResult(response.data.generatedAt === topGames?.generatedAt ? "same" : "new");
@@ -79,7 +80,8 @@ export function SourceCatalogPanel({ sourceCards, onToggleSource }: SourceCatalo
       </h2>
       <p className="muted">{t("settingsSection.sources.description")}</p>
       <div className="feed-check">
-        <button type="button" disabled={!online || fetchingTrends} onClick={check}>
+        {/* A native disabled button loses keyboard focus during a transient request. */}
+        <button type="button" disabled={!online} aria-disabled={fetchingTrends || undefined} onClick={check}>
           <RefreshCw className="ui-icon" aria-hidden="true" />
           {fetchingTrends ? l("Checking…", "Consultando…") : l("Retry latest feed", "Volver a consultar datos")}
         </button>

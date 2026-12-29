@@ -2085,6 +2085,12 @@ a { color: var(--brand); text-underline-offset: 3px; }
 .layout .winner-rich { border-inline-start: 4px solid var(--brand); box-shadow: var(--shadow); }
 .layout input[aria-invalid="true"], .layout textarea[aria-invalid="true"], .layout select[aria-invalid="true"] { border: 2px solid var(--danger); }
 .layout .source-chip { border-radius: var(--radius-sm); border-color: var(--border); }
+.layout .feed-check button[aria-disabled="true"] {
+  cursor: progress;
+  box-shadow: none;
+  transform: none;
+}
+.layout .feed-check button[aria-disabled="true"],
 .layout button:disabled, .layout input:disabled:not([type=checkbox],[type=radio],[type=range]), .layout select:disabled, .layout textarea:disabled {
   background: var(--disabled-surface);
   color: var(--disabled-ink);

@@ -104,14 +104,40 @@ test("source check explains throttling, handles a slow check once and recovers o
   await page.keyboard.press("Enter");
   await expect(button).toBeDisabled();
   await expect(button).toHaveText("Checking…");
+  await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
   release();
   await expect(button).toBeEnabled();
   await expect(page.locator(".feed-check [role=status]")).toHaveText("No newer feed loaded.");
+  await expect(button).toBeFocused();
   expect(loads).toBe(2);
   await context.setOffline(true);
   await expect(button).toBeDisabled();
   await expect(page.locator(".feed-check")).toContainText("Reconnect");
   await context.setOffline(false);
   await expect(button).toBeEnabled();
+});
+
+test("a completed retry leaves focus where the user moved it", async ({page}) => {
+  const feed = JSON.parse(readFileSync(new URL("../fixtures/top-games-identity.json", import.meta.url), "utf8"));
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let loads = 0;
+  await page.route("**/data/top-games.json", async route => {
+    if (++loads > 1) await pending;
+    await route.fulfill({ json: feed });
+  });
+  await page.addInitScript(() => localStorage.setItem("pickagame.onboarding.v1", "true"));
+  await page.goto("/#settings");
+  const retry = page.getByRole("button", { name: "Retry latest feed" });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".feed-check button")).toHaveText("Checking…");
+  await page.keyboard.press("Tab");
+  const source = page.locator(".source-card input").first();
+  await expect(source).toBeFocused();
+  release();
+  await expect(page.locator(".feed-check [role=status]")).toHaveText("No newer feed loaded.");
+  await expect(source).toBeFocused();
 });

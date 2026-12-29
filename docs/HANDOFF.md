@@ -40,6 +40,8 @@ The coordinator used D:/Worktrees/wsip-feed-parser for the parser and web UI and
 
 All project workflows now require manual dispatch. Run refresh, checks, review and deployment separately as described in the [release guide](RELEASING.md). No schedule renews stale observations. The nine active workflows include a read-only dependency report. Keep the seven retired workflow IDs disabled across refs.
 
+[Keyboard follow-up #118](https://github.com/OptimumAF/WhatShouldIPlay/issues/118) is included on main for the next authorized rollout. The published 6a9941d still drops Firefox keyboard focus during feed retry. Tab returns to the button. Leave the current deployment in place.
+
 ## Open evidence and next actions
 
 Use #49 for completed work across all phases. Five tickets still require external evidence or authorization.

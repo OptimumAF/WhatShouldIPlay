@@ -2,7 +2,7 @@ import { open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import * as cheerio from "cheerio";
+import { JSDOM } from "jsdom";
 import { dedupeFeedGames } from "./lib/feedIdentity.mjs";
 import {
   createVersionedPayload,
@@ -104,15 +104,15 @@ function enrichSourceWithMetadata(source, metadataByAppId, previous) {
 }
 
 export function parseSteamCharts(html) {
-  const $ = cheerio.load(html);
+  const document = JSDOM.fragment(html);
   const games = [];
 
-  $("#top-games tbody tr").each((index, row) => {
+  document.querySelectorAll("#top-games tbody tr").forEach((row, index) => {
     if (games.length >= TOP_N) return;
-    const name = normalizeName($(row).find("td.game-name a").text());
-    const rankText = normalizeName($(row).find("td").first().text()).replace(".", "");
-    const currentPlayersText = $(row).find("td.num").first().text();
-    const urlPath = $(row).find("td.game-name a").attr("href");
+    const name = normalizeName(row.querySelector("td.game-name a")?.textContent);
+    const rankText = normalizeName(row.querySelector("td")?.textContent).replace(".", "");
+    const currentPlayersText = row.querySelector("td.num")?.textContent;
+    const urlPath = row.querySelector("td.game-name a")?.getAttribute("href");
     const appId = urlPath?.match(/\/app\/(\d+)(?:\/|$)/)?.[1];
     const parsedAppId = appId && Number.isSafeInteger(Number(appId)) && Number(appId) > 0
       ? Number(appId)
@@ -134,14 +134,14 @@ export function parseSteamCharts(html) {
 }
 
 export function parseTwitchMetrics(html) {
-  const $ = cheerio.load(html);
+  const document = JSDOM.fragment(html);
   const games = [];
 
-  $("li.list-group-item").each((index, element) => {
+  document.querySelectorAll("li.list-group-item").forEach((element, index) => {
     if (games.length >= TOP_N) return;
-    const name = normalizeName($(element).find("h5").first().text());
-    const scoreText = $(element).find("samp").first().text();
-    const href = $(element).find("a[href^='/g/']").first().attr("href");
+    const name = normalizeName(element.querySelector("h5")?.textContent);
+    const scoreText = element.querySelector("samp")?.textContent;
+    const href = element.querySelector("a[href^='/g/']")?.getAttribute("href");
     if (!name || !href || nonGameTwitchEntries.has(name)) return;
 
     games.push({
@@ -161,7 +161,7 @@ export function parseSteamDbPage(html) {
     throw new Error("SteamDB blocked request with Cloudflare challenge");
   }
 
-  const $ = cheerio.load(html);
+  const document = JSDOM.fragment(html);
   const games = [];
   const selectors = [
     "table.table-products tbody tr",
@@ -170,12 +170,12 @@ export function parseSteamDbPage(html) {
   ];
 
   for (const selector of selectors) {
-    $(selector).each((index, row) => {
+    document.querySelectorAll(selector).forEach((row, index) => {
       if (games.length >= TOP_N) return;
-      const candidate = normalizeName($(row).find("a[href*='/app/']").first().text());
+      const candidate = normalizeName(row.querySelector("a[href*='/app/']")?.textContent);
       if (!candidate) return;
-      const href = $(row).find("a[href*='/app/']").first().attr("href") ?? "";
-      const scoreText = $(row).find("td").eq(3).text();
+      const href = row.querySelector("a[href*='/app/']")?.getAttribute("href") ?? "";
+      const scoreText = row.querySelectorAll("td")[3]?.textContent;
       const appId = href.match(/\/app\/(\d+)(?:\/|$)/)?.[1];
       const parsedAppId = appId && Number.isSafeInteger(Number(appId)) && Number(appId) > 0
         ? Number(appId)

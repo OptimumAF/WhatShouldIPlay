@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { JSDOM } from "jsdom";
 import { dedupeFeedGames } from "./feedIdentity.mjs";
 import taxonomy from "../../shared/categories.json" with { type: "json" };
 
@@ -161,22 +161,22 @@ function itchioPrice(priceText) {
 }
 
 export function parseItchioTopRated(html, observedAt) {
-  const $ = cheerio.load(html);
+  const document = JSDOM.fragment(html);
   const games = [];
-  $(".game_cell").each((index, element) => {
+  document.querySelectorAll(".game_cell").forEach((element, index) => {
     if (games.length >= TOP_N) return;
-    const name = normalizeName($(element).find(".game_title a.title").first().text());
+    const name = normalizeName(element.querySelector(".game_title a.title")?.textContent);
     if (!name) return;
-    const href = $(element).find(".game_title a.title").first().attr("href");
-    const genre = normalizeName($(element).find(".game_genre").first().text());
-    const priceText = $(element).find(".price_value").first().text();
-    const ratingCountText = normalizeName($(element).find(".rating_count").first().text()).replace(/[(),]/g, "");
+    const href = element.querySelector(".game_title a.title")?.getAttribute("href");
+    const genre = normalizeName(element.querySelector(".game_genre")?.textContent);
+    const priceText = element.querySelector(".price_value")?.textContent ?? "";
+    const ratingCountText = normalizeName(element.querySelector(".rating_count")?.textContent).replace(/[(),]/g, "");
     const platforms = [];
-    if ($(element).find(".game_platform .icon-windows8").length > 0) platforms.push("windows");
-    if ($(element).find(".game_platform .icon-apple").length > 0) platforms.push("mac");
-    if ($(element).find(".game_platform .icon-tux").length > 0) platforms.push("linux");
+    if (element.querySelector(".game_platform .icon-windows8")) platforms.push("windows");
+    if (element.querySelector(".game_platform .icon-apple")) platforms.push("mac");
+    if (element.querySelector(".game_platform .icon-tux")) platforms.push("linux");
     const tags = genre ? [genre] : undefined;
-    const artwork = $(element).find(".game_thumb img, img.game_thumb, img[data-lazy_src], img[data-src]").first();
+    const artwork = element.querySelector(".game_thumb img, img.game_thumb, img[data-lazy_src], img[data-src]");
     games.push({
       name,
       source: "itchio",
@@ -187,7 +187,7 @@ export function parseItchioTopRated(html, observedAt) {
       tags,
       genres: normalizeCategories(tags ?? [], genreAliases),
       contentType: "game",
-      artworkUrl: providerArtwork(artwork.attr("data-lazy_src") ?? artwork.attr("data-src") ?? artwork.attr("src"), "itchio"),
+      artworkUrl: providerArtwork(artwork?.getAttribute("data-lazy_src") ?? artwork?.getAttribute("data-src") ?? artwork?.getAttribute("src"), "itchio"),
       ...itchioPrice(priceText),
       lengthEstimate: inferLengthEstimate(tags),
       metadataObservedAt: observedAt,

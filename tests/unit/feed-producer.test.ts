@@ -70,6 +70,16 @@ test("provider genres, play modes, features, and content classification remain d
   assert.equal(mapSteamAppMetadata({ type: "unrecognized" }, observedAt).contentType, "unknown");
 });
 
+test("itch.io fragments preserve decoded game names and ignore incomplete and inert listings", () => {
+  const row = '<div class="game_cell"><div class="game_title"><a class="title" href="https://sample.itch.io/forest">Hill &amp; <b>Forest</b></a></div></div>';
+  const html = '<div class="game_cell"></div><template>' + row.replace("Hill", "Hidden") + '</template>' + row;
+  const games = parseItchioTopRated(html, observedAt);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].name, "Hill & Forest");
+  assert.equal(games[0].url, "https://sample.itch.io/forest");
+  assert.equal(games[0].price, undefined);
+});
+
 test("itch.io listing distinguishes observed minimum, free, donation, and missing price", () => {
   const games = parseItchioTopRated(itchHtml, observedAt);
   assert.equal(games.length, 5);

@@ -40,7 +40,7 @@ The browser supports local Steam files. Desktop can also scan approved roots and
 
 ### Prerequisites
 
-- Node.js 22.23.3 (see `.nvmrc`; Vite 7 requires at least Node 22.12 on this line)
+- Node.js 22.23.3 (see `.nvmrc`; the feed parser requires at least Node 22.22.2 on this line)
 - npm 10.9.9 (bundled with the pinned Node release)
 - Rust 1.93.1 and [native build requirements](apps/desktop/README.md) for the desktop app
 

@@ -44,3 +44,7 @@ The remaining installed chain is Cheerio 1.2.0 → cheerio-select 2.1.0 → css-
 - The native build job needs artifact and OIDC/attestation permissions for its non-PR provenance path. Signing credentials are confined to the optional signing step. Signed/tagged release workflows retain their explicit publication scope; review them under #82, including optional unsigned artifact handling, trusted tag selection, and signing-secret lifetime.
 - Lighthouse reports are stored on the runner filesystem. Public report upload is unnecessary for the CI gate.
 - Pages and release workflow action changes require an authorized staged rehearsal. This review does not certify a release or deployment.
+
+## December 29, 2026 · Feed parser (#115)
+
+The December 19 lockfile failed the high-severity audit during refresh review. The compatible automatic fix left the Cheerio chain in place. The producer now uses inert jsdom fragments, fixed selectors and the existing response size limits. It never enables external resources or scripts. jsdom 31.3 requires Node 22.22.2 or later on the pinned 22 line. A clean install with Node 22.23.3 and npm 10.9.9 reported zero advisories. Run the producer fixtures and an actual feed review when updating this parser.

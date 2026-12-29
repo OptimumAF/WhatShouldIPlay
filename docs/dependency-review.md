@@ -39,7 +39,7 @@ The remaining installed chain is Cheerio 1.2.0 → cheerio-select 2.1.0 → css-
 
 ## Workflow and artifact review
 
-- Pin the existing action major tags to the GitHub tag commit objects verified at review time. Dependabot can continue proposing action updates. One-off tools are versioned, including browser-driver-manager 2.0.1 and cargo-bundle 0.12.0. The Node runtime and npm version are pinned and the Rust toolchain is 1.93.1. Package install remains locked; verify the packaging tool in the release rehearsal.
+- Pin the existing action major tags to the GitHub tag commit objects verified at review time. Since December 29, use the manually dispatched **Check dependency updates** report to compare pins against the latest releases. One-off tools are versioned, including browser-driver-manager 2.0.1 and cargo-bundle 0.12.0. The Node runtime and npm version are pinned and the Rust toolchain is 1.93.1. Package install remains locked; verify the packaging tool in the release rehearsal.
 - Keep PR checks read-only for source content. Restrict refresh writes to the existing review branch and data PR. Its token retains only content and PR write permissions needed for that operation. Never bypass branch protection or alter app/repository settings to make it pass.
 - The native build job needs artifact and OIDC/attestation permissions for its non-PR provenance path. Signing credentials are confined to the optional signing step. Signed/tagged release workflows retain their explicit publication scope; review them under #82, including optional unsigned artifact handling, trusted tag selection, and signing-secret lifetime.
 - Lighthouse reports are stored on the runner filesystem. Public report upload is unnecessary for the CI gate.

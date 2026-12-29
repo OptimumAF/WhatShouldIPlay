@@ -1,0 +1,13 @@
+# Keep this historical path disabled in Actions across all refs.
+name: Retired build-desktop
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  retired:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "::error::Use manual-build-desktop.yml on main instead." && exit 1

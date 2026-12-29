@@ -30,7 +30,7 @@ Unsigned, low-prevalence desktop binaries can be flagged by heuristic/ML scanner
 Project mitigations:
 
 - Desktop scan defaults to known game library locations only.
-- Optional code-signing support exists in CI (`build-desktop.yml`) when certificate secrets are configured.
+- Optional code-signing support exists in candidate packaging (`manual-package-desktop.yml`) when certificate secrets are configured.
 - CI publishes `SHA256SUMS.txt` with desktop artifacts.
 
 If a release is flagged:

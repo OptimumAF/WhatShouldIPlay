@@ -48,7 +48,7 @@ jobs:
           $repo = gh api "repos/$env:GITHUB_REPOSITORY" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $env:GITHUB_REF -ne "refs/heads/$($repo.default_branch)") { throw "Dispatch publication from the protected default branch." }
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN_ID" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or ($run.path -split '@')[0] -ne '.github/workflows/package-desktop.yml' -or $run.event -ne 'workflow_dispatch' -or $run.conclusion -ne 'success') {
+          if ($LASTEXITCODE -ne 0 -or ($run.path -split '@')[0] -ne '.github/workflows/manual-package-desktop.yml' -or $run.event -ne 'workflow_dispatch' -or $run.conclusion -ne 'success') {
             throw "Run must be a successful manually dispatched package candidate."
           }
           "commit=$($run.head_sha)" >> $env:GITHUB_OUTPUT
@@ -102,7 +102,7 @@ jobs:
           Add-Content -LiteralPath release-notes.md -Value "`n## Candidate packages`n"
           foreach ($entry in $verified) {
             foreach ($asset in @($entry.package, $entry.checksum, $entry.manifest)) {
-              gh attestation verify $asset --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/package-desktop.yml" --deny-self-hosted-runners
+              gh attestation verify $asset --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/manual-package-desktop.yml" --deny-self-hosted-runners
               if ($LASTEXITCODE -ne 0) { throw "Candidate attestation verification failed: $asset" }
               $assets += $asset
             }

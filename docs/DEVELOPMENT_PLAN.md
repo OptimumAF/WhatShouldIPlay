@@ -311,7 +311,7 @@ Default release scope includes M00–M10, with M11 as the release process. Any s
 
 - [ ] **M04.06 — Align desktop feed and fallback behavior.** Prefer the shared validated feed and preserve supported metadata. Isolate fallback fetches so one provider failure does not discard other successful results. Avoid maintaining duplicate scraper logic without a clear requirement. **Done when:** desktop reports per-source status, works from cached data where appropriate, and matches the source-coverage claims in the parity matrix.
 
-- [ ] **M04.07 — Verify refresh-to-publication end to end.** Follow scheduled refresh → validated change → PR/checks → authorized merge/publication → Pages output → client refresh. Do not label PR creation or deployment failure as success. Preserve branch protections; any automation policy change requires approval. **Done when:** a controlled update reaches the served dataset with an observable revision, and a failed stage reports failure while last-good data remains available.
+- [ ] **M04.07 — Verify refresh-to-publication end to end.** Follow manual refresh → validated change → PR/checks → authorized merge/publication → Pages output → client refresh. Do not label PR creation or deployment failure as success. Preserve branch protections; any automation policy change requires approval. **Done when:** a controlled update reaches the served dataset with an observable revision, and a failed stage reports failure while last-good data remains available.
 
 **Exit gate:** data remains usable during provider failures, metadata limitations are honest, and publication—not merely scheduling—is verifiable.
 
@@ -532,9 +532,9 @@ Repository observations refer to commit `3278b2a2ad100790a33368bafe93c1e97bc5e1d
 | S13 | `scripts/fetch-top-games.mjs` — relevant parsing, metadata, and fallback portions |
 | S14 | `public/sw.js` |
 | S15 | `tests/e2e/critical-flows.spec.ts`; repository tree also contains `tests/e2e/storage-migration.spec.ts` |
-| S16 | `.github/workflows/web-ci.yml` |
+| S16 | `.github/workflows/manual-web-ci.yml` |
 | S17 | `.github/workflows/refresh-data.yml` |
-| S18 | `.github/workflows/package-desktop.yml`; repository tree also contains separate desktop release workflows |
+| S18 | `.github/workflows/manual-package-desktop.yml`; repository tree also contains separate desktop release workflows |
 | S19 | `apps/desktop/Cargo.toml` and the recursive repository tree |
 | S20 | GitHub repository/branch metadata for the baseline SHA and default branch |
 

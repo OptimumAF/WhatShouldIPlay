@@ -201,7 +201,7 @@ jobs:
           $entry = ./scripts/verify-desktop-candidate.ps1 -CandidateDirectory candidate -ExpectedVersion $version -ExpectedCommit $env:GITHUB_SHA -LocalPlatform $env:PLATFORM
           if ($entry.architecture -cne $env:RUNNER_ARCH.ToLowerInvariant()) { throw 'Candidate architecture differs from runner.' }
           foreach ($asset in @($entry.package, $entry.checksum, $entry.manifest)) {
-            gh attestation verify $asset --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/package-desktop.yml" --deny-self-hosted-runners
+            gh attestation verify $asset --repo $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/manual-package-desktop.yml" --deny-self-hosted-runners
             if ($LASTEXITCODE) { throw "Provenance verification failed for $asset" }
           }
 

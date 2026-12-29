@@ -1,0 +1,46 @@
+name: Check dependency updates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+
+      - name: List outdated npm dependencies
+        run: |
+          # Exit 1 also covers registry errors. Accept it only for an actual report.
+          status=0
+          npm outdated --package-lock-only --json > "$RUNNER_TEMP/outdated.json" || status=$?
+          jq . "$RUNNER_TEMP/outdated.json"
+          if [ "$status" -ne 0 ]; then
+            test "$status" -eq 1
+            jq -e 'length > 0 and all(.[]; has("latest"))' "$RUNNER_TEMP/outdated.json"
+          fi
+
+      - name: Preview compatible Cargo updates
+        run: cargo update --dry-run --manifest-path apps/desktop/Cargo.toml
+
+      - name: Compare pinned Actions with latest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git grep -hE '^[[:space:]-]+uses:' -- .github/workflows |
+            sed -nE 's/.*uses: ([^ @]+)@([0-9a-f]{40}).*/\1 \2/p' | sort -u |
+            while read -r action pin; do
+              tag=$(gh api "repos/$action/releases/latest" --jq .tag_name)
+              sha=$(gh api "repos/$action/commits/$tag" --jq .sha)
+              echo "$action pinned $pin, latest $tag ($sha)"
+            done

@@ -4,11 +4,11 @@
 
 ## Web
 
-The default branch `main` runs **Refresh Top Game Data** at minute 12 every six hours UTC. It opens or updates a PR for changed data. The default workflow token remains read-only. The refresh job explicitly requests content and pull request write access. GitHub bundles [PR creation and approval](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#preventing-github-actions-from-creating-or-approving-pull-requests) in one repository setting. The job uses it to request review. Approval, merge and publication remain separate decisions.
+The default branch `main` is the target for manual **Refresh Top Game Data** runs. Start each refresh from Actions. It opens or updates a PR for changed data. The default workflow token remains read-only. The refresh job explicitly requests content and pull request write access. GitHub bundles [PR creation and approval](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#preventing-github-actions-from-creating-or-approving-pull-requests) in one repository setting. The job uses it to request review. Approval, merge and publication remain separate decisions.
 
-The integration workflow appends a data-only commit to a review branch named for the base and its revision. After pushing, it allows up to 30 seconds of backoff for the PR index to show the exact commit. Only the read is retried. It rejects a moved base, unexpected changes and a PR pointing at different bytes. It never rebases, force-pushes or deletes a review branch. If automatic PR creation is denied, the job fails. Use the comparison in its summary to open the data-only PR manually, subject to the same review and checks. Verify the current branch head still matches the recorded commit. Keep the protected historical branch `master` separate. A push there can still deploy its legacy workflow and fetch a different dataset.
+The integration workflow appends a data-only commit to a review branch named for the base and its revision. After pushing, it allows up to 30 seconds of backoff for the PR index to show the exact commit. Only the read is retried. It rejects a moved base, unexpected changes and a PR pointing at different bytes. It never rebases, force-pushes or deletes a review branch. If automatic PR creation is denied, the job fails. Use the comparison in its summary to open the data-only PR manually, subject to the same review and checks. Verify the current branch head still matches the recorded commit. Keep the protected historical branch `master` separate. Its historical push and tag workflows are disabled in GitHub. Keep those workflow IDs disabled, including the retired EXE publisher.
 
-For a [PR opened or updated by the workflow token](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs), GitHub can hold CI for a maintainer. Confirm the target is `main`, the head matches the job summary, and the only change is `public/data/top-games.json`. Select **Approve workflows to run** when prompted. Recheck the head after any refresh. Before merging, verify Web CI, visual and performance checks and the desktop build matrix. Review source counts, observation times, fallback notes and changes in price coverage.
+Confirm the target is `main`, the head matches the job summary and the only change is `public/data/top-games.json`. Manually dispatch Web CI, Visual and Performance Quality and Build Desktop App against that reviewed branch. Verify each successful run used the exact PR SHA before merging. Repeat for a changed head. Run Orca on main after integration. Review source counts, observation times, fallback notes and changes in price coverage.
 
 An itch.io HTTP 429 allows one retry after at least 60 seconds. A Retry-After longer than 120 seconds defers further requests until a future run. On continued failure, the producer retains the previous valid listing and observation time. The web retry button checks the published file. It cannot launch a provider refresh.
 
@@ -24,7 +24,7 @@ For a rehearsal, serve the production build on loopback and run `node scripts/ve
 
 ## Desktop candidate
 
-Build Desktop App runs locked tests and produces CI executables and checksums on integration branches. These are CI artifacts. The authoritative distributable route is the manually dispatched **Package Desktop Installers** workflow (`package-desktop.yml`).
+Build Desktop App runs locked tests and produces CI executables and checksums when dispatched. Only main builds receive provenance attestations. These are CI artifacts. The authoritative distributable route is the manually dispatched **Package Desktop Installers** workflow (`manual-package-desktop.yml`).
 
 1. Update the desktop Cargo version and lockfile as needed. Add a versioned heading such as `## [0.3.0]` with actual release notes to `CHANGELOG.md`.
 2. Dispatch the package workflow at the exact intended commit. Leave Windows signing off for an unsigned rehearsal. Turn it on only when signing is authorized and the Windows certificate secrets are configured.
@@ -49,7 +49,7 @@ For a local, unpublished Windows portable rehearsal, build the locked release an
 Verify the attestation of each package, checksum and JSON manifest against the packaging workflow:
 
 ```bash
-gh attestation verify <artifact-path> --repo OptimumAF/WhatShouldIPlay --signer-workflow OptimumAF/WhatShouldIPlay/.github/workflows/package-desktop.yml
+gh attestation verify <artifact-path> --repo OptimumAF/WhatShouldIPlay --signer-workflow OptimumAF/WhatShouldIPlay/.github/workflows/manual-package-desktop.yml
 ```
 
 ## Candidate platform rehearsal

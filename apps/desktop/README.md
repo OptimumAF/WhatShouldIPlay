@@ -55,7 +55,7 @@ cargo build --release --locked
 
 ## Native Packaging (CI)
 
-Manually dispatch `.github/workflows/package-desktop.yml` to prepare candidate packages:
+Manually dispatch `.github/workflows/manual-package-desktop.yml` to prepare candidate packages:
 
 - Windows portable `.exe`
 - Linux `.deb`

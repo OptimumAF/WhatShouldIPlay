@@ -1,8 +1,8 @@
 # WhatShouldIPlay
 
-[![Deploy Web App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/deploy-pages.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/deploy-pages.yml)
-[![Build Desktop App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/build-desktop.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/build-desktop.yml)
-[![Web CI](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/web-ci.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/web-ci.yml)
+[![Deploy Web App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/manual-deploy-pages.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/manual-deploy-pages.yml)
+[![Build Desktop App](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/manual-build-desktop.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/manual-build-desktop.yml)
+[![Web CI](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/manual-web-ci.yml/badge.svg?branch=main)](https://github.com/OptimumAF/WhatShouldIPlay/actions/workflows/manual-web-ci.yml)
 
 Choose a game for the evening you have. Paste a few titles, select **Use my list**, then **Pick my game**. You can also import a file or try a temporary sample shelf. No account or API key is needed.
 
@@ -93,18 +93,15 @@ cargo build --locked --release
 
 `npm run fetch:data` and `npm run build:all` access live providers and rewrite the dataset. Use `npm run build` for a deterministic build from the committed `public/data/top-games.json`.
 
-## Automation
+## Manual workflows
 
-New pull requests and scheduled refreshes use `main`. See the [release guide](docs/RELEASING.md) for manual review, publication and rollback.
+Open **Actions**, choose a workflow and select **Run workflow**. Use the default branch `main` for refreshes and publication. Pushes, PRs, tags and schedules do not start jobs. See the [release guide](docs/RELEASING.md) for review, verification and rollback.
 
-- `refresh-data.yml` checks for updates every six hours on the default branch. When data changes, GitHub Actions opens or updates a data-only PR. A maintainer checks the diff and authorizes any pending CI runs. Review and publication remain separate steps.
-- `deploy-pages.yml` runs manually on `main` for an authorized rollout and verifies the public document, worker and feed. Pushing to `main` alone leaves the site unchanged. The protected historical `master` branch retains its own deployment trigger.
-- `build-desktop.yml`: Windows/macOS/Linux checks and artifacts for `main` and `master`
-- `package-desktop.yml`: Manually dispatched, checksummed and attested desktop candidate packaging
-- `release-desktop-signed.yml`: Explicit publication of a reviewed candidate at its exact version tag, with signed Windows verification
-- `web-ci.yml`: Browser checks, Axe and Lighthouse on push/PR
-- `screen-reader.yml` verifies actual Orca speech on Chromium for main. The Linux build exercises native keyboard and screen-reader interaction.
-- `quality-ci.yml` runs the [visual and performance suite](docs/visual-quality.md) on both branches
+- **Refresh Top Game Data** opens or updates a data-only PR if the feed changes. Observations become stale after 24 hours without a new publication.
+- **Web CI**, **Visual and Performance Quality** and **Build Desktop App** check a selected revision. **Orca screen reader** runs on main.
+- **Deploy Web App** publishes the reviewed feed and app together and verifies the live site. Merging a feed PR alone leaves Pages unchanged.
+- **Check dependency updates** reports npm, Cargo and Actions versions on request. Weekly Dependabot PRs are off.
+- **Package Desktop Installers** creates checksummed, attested candidates. **Publish Reviewed Desktop Candidate** requires separate authorization and an exact version tag.
 
 ## Data Source Caveats
 

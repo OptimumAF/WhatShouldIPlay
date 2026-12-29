@@ -79,6 +79,8 @@ pub(crate) fn render_settings_sidebar(
     suggested_manual_weight_label: String,
     suggested_scanned_weight_label: String,
 ) -> Element {
+    let source_state = status();
+    let loading_sources = source_state == "loading";
     rsx! {
         aside { class: "sidebar",
             if !library_task {
@@ -405,15 +407,19 @@ pub(crate) fn render_settings_sidebar(
                     h2 { "{tr(lang, \"Online Sources\", \"Fuentes en línea\")}" }
                     div { class: "button-row",
                         button {
+                            disabled: loading_sources,
                             onclick: move |_| {
+                                let mut status = status;
+                                if status.peek().as_str() == "loading" {
+                                    return;
+                                }
+                                status.set("loading".into());
                                 let mut steamcharts_games = steamcharts_games;
                                 let mut steamdb_games = steamdb_games;
                                 let mut twitch_games = twitch_games;
                                 let mut itchio_games = itchio_games;
-                                let mut status = status;
                                 let mut source_health=source_health;
                                 spawn(async move {
-                                    status.set("loading".into());
                                     match fetch_online_sources().await {
                                         Ok(data) => {
                                             use crate::provenance::SourceId;
@@ -425,17 +431,18 @@ pub(crate) fn render_settings_sidebar(
                                             if replace(SourceId::Twitchmetrics){twitch_games.set(data.twitchmetrics);}
                                             if replace(SourceId::Itchio){itchio_games.set(data.itchio);}
                                             let merged=crate::source_health::merged_health(&old,incoming);
-                                            let bundled=merged.iter().any(|item|item.status==crate::source_health::HealthStatus::Bundled);
-                                            let retained=merged.iter().any(|item|item.status==crate::source_health::HealthStatus::Retained);
+                                            status.set(crate::source_health::load_status(&merged).into());
                                             source_health.set(merged);
-                                            status.set(if retained{"retained"}else if bundled{"bundled"}else{"loaded"}.into());
                                         }
                                         Err(_) => status.set("failed".into()),
                                     }
                                 });
                             },
-                            {tr(lang, "Load Online Sources", "Cargar fuentes en línea")}
+                            {crate::source_health::load_label(lang, &source_state)}
                         }
+                    }
+                    div { class: "button-row", role: "group",
+                        "aria-label": tr(lang, "Include in the pool", "Incluir en el grupo"),
                         button {
                             class: "ghost",
                             "aria-pressed":if include_steamcharts(){"true"}else{"false"},
@@ -467,7 +474,7 @@ pub(crate) fn render_settings_sidebar(
                             {format!("{}: {}", tr(lang, "Steam Import", "Importación de Steam"), on_off_label(lang, include_steam_import()))}
                         }
                     }
-                    {crate::source_health::render_health(lang,&source_health())}
+                    {crate::source_health::render_health(lang, &source_health(), loading_sources)}
                 }
 
                 {crate::steam_import::render_import(lang,steam_controls,steam_import_games,steam_api_key,steam_id,steam_import_status)}

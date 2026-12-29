@@ -154,6 +154,13 @@ pub(crate) fn provider_note(lang: UiLang, note: &str) -> &'static str {
     } else if note.starts_with("SteamDB blocked") {
         tr(lang,"SteamDB was unavailable. The Steam charts API supplied these observations.","SteamDB no estaba disponible. La API de listas de Steam proporcionó estas observaciones.")
     } else if note.starts_with("Using cached data from") {
+        if note.contains("because refresh failed: Request failed (429) for ") {
+            return tr(
+                lang,
+                "The source limited requests. These games are from the last successful update.",
+                "La fuente limitó las solicitudes. Estos juegos son de la última actualización correcta.",
+            );
+        }
         tr(
             lang,
             "The latest refresh failed. The previous valid observation is available.",
@@ -184,14 +191,19 @@ pub(crate) fn source_status(lang: UiLang, state: &str) -> &'static str {
         ),
         "bundled" => tr(
             lang,
-            "Used the bundled snapshot for missing, invalid or older sources.",
-            "Se usó la instantánea incluida para fuentes ausentes, no válidas o anteriores.",
+            "Used the bundled snapshot where online data was unavailable or older.",
+            "Se usó la instantánea incluida cuando faltaban datos en línea válidos o eran anteriores.",
+        ),
+        "cached" => tr(
+            lang,
+            "Some sources supplied cached games. Check the dates in Settings.",
+            "Algunas fuentes usaron juegos en caché. Consulta las fechas en Ajustes.",
         ),
         "loaded" => tr(lang, "Loaded online sources.", "Fuentes en línea cargadas."),
         "failed" => tr(
             lang,
-            "Online load failed. Try again in Settings.",
-            "Falló la carga en línea. Vuelve a intentar en Ajustes.",
+            "Online load failed. Check your connection and retry in Settings.",
+            "Falló la carga en línea. Comprueba la conexión y vuelve a intentarlo en Ajustes.",
         ),
         _ => tr(lang, "Idle", "En espera"),
     }
@@ -398,6 +410,13 @@ mod tests {
 
     #[test]
     fn provider_diagnostics_do_not_echo_raw_request_details() {
+        let limited = "Using cached data from 2026-12-18T22:03:57.043Z because refresh failed: Request failed (429) for https://itch.io/games/top-rated";
+        assert!(provider_note(UiLang::En, limited).contains("limited requests"));
+        assert!(provider_note(UiLang::Es, limited).contains("limitó las solicitudes"));
+        assert!(!provider_note(UiLang::Es, limited).contains("https://"));
+        assert!(
+            !provider_note(UiLang::En, &limited.replace("429", "503")).contains("limited requests")
+        );
         let note="SteamDB blocked scraping; used Steam charts API fallback. (Request failed (403) for https://example.test/private)";
         assert_eq!(provider_note(UiLang::Es,note),"SteamDB no estaba disponible. La API de listas de Steam proporcionó estas observaciones.");
         assert!(!provider_note(UiLang::En, note).contains("https://"));

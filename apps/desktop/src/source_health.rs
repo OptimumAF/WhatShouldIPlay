@@ -97,25 +97,55 @@ pub(crate) fn merged_health(old: &[SourceHealth], new: &[SourceHealth]) -> Vec<S
     })
     .collect()
 }
-pub(crate) fn render_health(lang: UiLang, health: &[SourceHealth]) -> Element {
+
+pub(crate) fn load_status(health: &[SourceHealth]) -> &'static str {
+    let has = |status| health.iter().any(|item| item.status == status);
+    if has(HealthStatus::Retained) {
+        "retained"
+    } else if has(HealthStatus::Bundled) {
+        "bundled"
+    } else if has(HealthStatus::Cached) {
+        "cached"
+    } else {
+        "loaded"
+    }
+}
+
+pub(crate) fn load_label(lang: UiLang, state: &str) -> &'static str {
+    match state {
+        "idle" => tr(lang, "Load Online Sources", "Cargar fuentes en línea"),
+        "loading" => tr(lang, "Loading sources…", "Cargando fuentes…"),
+        "failed" | "bundled" => tr(lang, "Retry online load", "Reintentar carga en línea"),
+        _ => tr(lang, "Refresh sources", "Actualizar fuentes"),
+    }
+}
+
+pub(crate) fn render_health(lang: UiLang, health: &[SourceHealth], loading: bool) -> Element {
     rsx! {
-        div {class:"source-health-grid",
+        div {class:"source-health-grid", "aria-busy":if loading{"true"}else{"false"},
             for id in [SourceId::Steamcharts,SourceId::Steamdb,SourceId::Twitchmetrics,SourceId::Itchio]{
                 {
                     let record=health.iter().find(|item|item.id==id);
                     let label=match record.map(|value|value.status){
                         Some(HealthStatus::Fresh)=>tr(lang,"Reported fresh","Actualizado según fuente"),
-                        Some(HealthStatus::Cached)=>tr(lang,"Last-known-good cache","Última caché válida"),
+                        Some(HealthStatus::Cached)=>tr(lang,"Cached games","Juegos en caché"),
                         Some(HealthStatus::Legacy)=>tr(lang,"Freshness unknown","Actualización desconocida"),
                         Some(HealthStatus::Bundled)=>tr(lang,"Bundled snapshot","Instantánea incluida"),
                         Some(HealthStatus::Direct)=>tr(lang,"Direct fallback","Fuente alternativa directa"),
-                        Some(HealthStatus::Retained)=>tr(lang,"Previous session data retained","Datos previos de sesión conservados"),
+                        Some(HealthStatus::Retained)=>tr(lang,"Kept earlier games","Se conservaron los juegos anteriores"),
+                        None if loading=>tr(lang,"Loading…","Cargando…"),
                         None=>tr(lang,"Not loaded","No cargado")
                     };
                     rsx!{
                         article {class:"source-health-card",key:"{id.as_str()}",
                             strong{"{id.display_label()}"}
-                            p {class:"muted","{label} · {crate::localization::count(lang,record.map_or(0,|value|value.count))}"}
+                            p {class:"muted",
+                                "{label}"
+                                if let Some(record)=record {
+                                    " · "
+                                    {crate::localization::count_label(lang, record.count, "game", "games", "juego", "juegos")}
+                                }
+                            }
                             if let Some(record)=record{
                                 if let Some(value)=&record.fetched_at{small {{format!("{} {} · {}",tr(lang,"Observed","Observado"),crate::localization::timestamp(lang,value),crate::localization::freshness(lang,value))}}}
                                 if let Some(value)=&record.attempted_at{small {{format!("{} {}",tr(lang,"Attempted","Intentado"),crate::localization::timestamp(lang,value))}}}
@@ -126,5 +156,34 @@ pub(crate) fn render_health(lang: UiLang, health: &[SourceHealth]) -> Element {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_partial_refresh_reports_the_fallback_and_offers_the_right_action() {
+        let mut items = [
+            SourceHealth::direct(SourceId::Steamcharts, 1, None),
+            SourceHealth::direct(SourceId::Itchio, 1, None),
+        ];
+        assert_eq!(load_status(&items), "loaded");
+        items[1].status = HealthStatus::Cached;
+        assert_eq!(load_status(&items), "cached");
+        assert_eq!(
+            load_label(UiLang::En, load_status(&items)),
+            "Refresh sources"
+        );
+        items[0].status = HealthStatus::Bundled;
+        assert_eq!(load_status(&items), "bundled");
+        assert_eq!(
+            load_label(UiLang::Es, load_status(&items)),
+            "Reintentar carga en línea"
+        );
+        items[1].status = HealthStatus::Retained;
+        assert_eq!(load_status(&items), "retained");
+        assert_eq!(load_label(UiLang::En, "failed"), "Retry online load");
     }
 }

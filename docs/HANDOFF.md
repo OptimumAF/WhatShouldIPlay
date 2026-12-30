@@ -1,6 +1,6 @@
 # Game Room integration
 
-[Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The [live web app](https://optimumaf.github.io/WhatShouldIPlay/) was deployed from [93e24e6](https://github.com/OptimumAF/WhatShouldIPlay/commit/93e24e6c6752200ad37c45ae2ef3b44860c1d981) on [main](https://github.com/OptimumAF/WhatShouldIPlay/commits/main), now the default branch. The desktop package rehearsal remains at [7f30c42](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f30c42). To include subsequent evidence updates, run `git fetch origin main` and `git rev-parse origin/main`. The protected historical branch `master` remains at b4f8203. No desktop release was published.
+[Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The [live web app](https://optimumaf.github.io/WhatShouldIPlay/) was deployed from [40fde20](https://github.com/OptimumAF/WhatShouldIPlay/commit/40fde2067bc8d6b1d180800aa1e07b27d47f7523) on [main](https://github.com/OptimumAF/WhatShouldIPlay/commits/main), now the default branch. The desktop package rehearsal remains at [7f30c42](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f30c42). To include subsequent evidence updates, run `git fetch origin main` and `git rev-parse origin/main`. The protected historical branch `master` remains at b4f8203. No desktop release was published.
 
 ## Ownership and worktrees
 
@@ -52,7 +52,11 @@ Windows results are under D:/Worktrees/wsip-final-integrated/test-results/native
 
 ## December 30, 2026 UTC · Manual Pages deployment
 
-[93e24e6](https://github.com/OptimumAF/WhatShouldIPlay/commit/93e24e6c6752200ad37c45ae2ef3b44860c1d981) is live. [Pages verification](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/52647385725/job/162924329136), US price comparisons, Firefox keyboard retry and the Chromium update from 6a9941d through offline restart and reconnect passed. See the [verification log](verification-log.md) and D:/Dev/_Temp/wsip-pages-93e24e6-20261230. The deployment reused the reviewed feed. Future checks, refreshes and deployments remain manual. The earlier desktop rehearsal and outstanding acceptance requirements are unchanged.
+[93e24e6](https://github.com/OptimumAF/WhatShouldIPlay/commit/93e24e6c6752200ad37c45ae2ef3b44860c1d981) was the previous deployment. [Pages verification](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/52647385725/job/162924329136), US price comparisons, Firefox keyboard retry and the Chromium update from 6a9941d through offline restart and reconnect passed. See the [verification log](verification-log.md) and D:/Dev/_Temp/wsip-pages-93e24e6-20261230. The deployment reused the reviewed feed. Future checks, refreshes and deployments remain manual. The earlier desktop rehearsal and outstanding acceptance requirements are unchanged.
+
+## December 30, 2026 UTC · Valve rankings and Steam prices
+
+[PR #120](https://github.com/OptimumAF/WhatShouldIPlay/pull/120) merged at [40fde20](https://github.com/OptimumAF/WhatShouldIPlay/commit/40fde2067bc8d6b1d180800aa1e07b27d47f7523) after all eight checks passed. [Pages verification](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/52653599431/job/162945133182) passed. The public feed has 115 fresh entries, including 30 from Valve in the SteamDB slot. All six Actions runs for this update were started by hand. Keep refreshes on main. The coordinator retained the feed, price comparisons, Pages artifact and browser evidence under D:/Dev/_Temp/wsip-valve-20261230. See the [verification log](verification-log.md). Desktop distribution remains on hold.
 
 ## Open evidence and next actions
 
@@ -62,6 +66,6 @@ Use #49 for completed work across all phases. Six tickets still require external
 - **#73** Authorize a disposable unlisted Gist write and use a temporary Gist-scoped token locally. Exercise concurrent changes and disconnect. Remote history remains after disconnect.
 - **#83 and #85** The solo and automated runs found and resolved #88 and #89. The five-person unaided measure and the two-person pass-and-play observation still require consenting participants or anonymized results. Use the same group for both. No outside contact was made.
 - **#86** Confirm an actual controller at seated distance, including repeat, disconnect, exit and a separately approved safe open or game launch. Windows evidence uses simulated Gamepad API input.
-- **#119** [70205ba](https://github.com/OptimumAF/WhatShouldIPlay/commit/70205bab2ea6cf0b059d6b71ea10966187bed2ae) removes automatic requests to SteamDB and supports a [manual authorized snapshot](DEVELOPMENT.md#steamdb-rankings). A genuine observation with redistribution rights is outstanding. The coordinator tested locally against live providers and saved the candidate, Store results and logs under D:/Dev/_Temp/wsip-steamdb-20261230. The committed feed and Pages deployment are unchanged.
+- **#119** [70205ba](https://github.com/OptimumAF/WhatShouldIPlay/commit/70205bab2ea6cf0b059d6b71ea10966187bed2ae) removes automatic requests to SteamDB and supports a [manual authorized snapshot](DEVELOPMENT.md#steamdb-rankings). A genuine observation with redistribution rights is outstanding. The coordinator tested locally against live providers and saved the candidate, Store results and logs under D:/Dev/_Temp/wsip-steamdb-20261230. The subsequent Pages deployment uses Valve's fallback. No request has been sent to SteamDB.
 
 Keep desktop distribution on hold. Follow [release and rollback](RELEASING.md) for future authorized rollouts.

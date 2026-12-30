@@ -37,7 +37,7 @@ The last published tag was Windows only. Its older in-memory manual list cannot 
 
 ## Unaided acceptance session
 
-No outside participants have been tested. A solo agent walkthrough and scripted journeys exercised the tasks. A solo Chrome pass took 10.481 seconds to reach a result and exposed ambiguous odds, fixed in #88. Scripted walkthrough times include automation and animation differences. Neither contributes a participant score. No release-readiness threshold has been passed on that basis.
+Use the [individual prompts, group exercise and anonymous response form](usability-session.md) with the [synthetic Steam file](session-steam.csv). No outside participants have been tested. A solo agent walkthrough and scripted journeys exercised the tasks. A solo Chrome pass took 10.481 seconds to reach a result and exposed ambiguous odds, fixed in #88. Scripted walkthrough times include automation and animation differences. Neither contributes a participant score. No release-readiness threshold has been passed on that basis.
 
 Use a new disposable profile for each approved participant. Record the build, client, input method, viewport, language and anonymous row ID. Use fictional titles and a synthetic Steam file. Never collect credentials, personal libraries or account identifiers. No recording, telemetry or outreach is necessary. Give one task at a time without naming the control or demonstrating it.
 

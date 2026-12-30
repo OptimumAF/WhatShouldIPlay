@@ -56,11 +56,12 @@ Windows results are under D:/Worktrees/wsip-final-integrated/test-results/native
 
 ## Open evidence and next actions
 
-Use #49 for completed work across all phases. Five tickets still require external evidence or authorization.
+Use #49 for completed work across all phases. Six tickets still require external evidence or authorization.
 
 - **#69** Use a consenting visible Steam library with a session API key and SteamID64 entered locally on desktop. Keep the key out of logs, fixtures, chat and issues.
 - **#73** Authorize a disposable unlisted Gist write and use a temporary Gist-scoped token locally. Exercise concurrent changes and disconnect. Remote history remains after disconnect.
 - **#83 and #85** The solo and automated runs found and resolved #88 and #89. The five-person unaided measure and the two-person pass-and-play observation still require consenting participants or anonymized results. Use the same group for both. No outside contact was made.
 - **#86** Confirm an actual controller at seated distance, including repeat, disconnect, exit and a separately approved safe open or game launch. Windows evidence uses simulated Gamepad API input.
+- **#119** [70205ba](https://github.com/OptimumAF/WhatShouldIPlay/commit/70205bab2ea6cf0b059d6b71ea10966187bed2ae) removes automatic requests to SteamDB and supports a [manual authorized snapshot](DEVELOPMENT.md#steamdb-rankings). A genuine observation with redistribution rights is outstanding. The coordinator tested locally against live providers and saved the candidate, Store results and logs under D:/Dev/_Temp/wsip-steamdb-20261230. The committed feed and Pages deployment are unchanged.
 
 Keep desktop distribution on hold. Follow [release and rollback](RELEASING.md) for future authorized rollouts.

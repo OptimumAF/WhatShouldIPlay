@@ -86,44 +86,62 @@ mod tests {
     use super::*;
     #[test]
     fn versioned_portraits_are_scoped_to_one_app_and_one_hash_level() {
-        let temp = tempfile::tempdir().unwrap();
-        let app = temp.path().join("appcache/librarycache/17");
+        let fixture = tempfile::tempdir().unwrap();
+        let temp = fixture.path().canonicalize().unwrap();
+        let app = temp.join("appcache/librarycache/17");
         let bytes = [0xff, 0xd8, 0xff, 1, 0xff, 0xd9];
         let version = app.join("ab".repeat(20));
         for dir in [app.join("z".repeat(40)), version.join("aa".repeat(20))] {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("library_capsule.jpg"), bytes).unwrap();
         }
-        assert!(cached_cover(temp.path(), 17).is_none());
+        assert!(cached_cover(&temp, 17).is_none());
         std::fs::write(version.join("library_capsule.jpg"), bytes).unwrap();
-        let image = cached_cover(temp.path(), 17).unwrap();
+        let image = cached_cover(&temp, 17).unwrap();
         assert!(image.ends_with(&STANDARD.encode(bytes)));
-        assert!(cached_cover(temp.path(), 18).is_none());
+        assert!(cached_cover(&temp, 18).is_none());
         std::fs::rename(
             version.join("library_capsule.jpg"),
             version.join("library_600x900.jpg"),
         )
         .unwrap();
-        assert_eq!(cached_cover(temp.path(), 17), Some(image));
+        assert_eq!(cached_cover(&temp, 17), Some(image));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_version_is_not_an_art_source() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().canonicalize().unwrap();
+        let app = root.join("appcache/librarycache/17");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(
+            root.join("library_capsule.jpg"),
+            [0xff, 0xd8, 0xff, 0xff, 0xd9],
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&root, app.join("f".repeat(40))).unwrap();
+        assert!(cached_cover(&root, 17).is_none());
     }
 
     #[test]
     fn local_cover_is_bounded_and_never_interprets_markup() {
-        let temp = tempfile::tempdir().unwrap();
-        let cache = temp.path().join("appcache/librarycache/42");
+        let fixture = tempfile::tempdir().unwrap();
+        let temp = fixture.path().canonicalize().unwrap();
+        let cache = temp.join("appcache/librarycache/42");
         std::fs::create_dir_all(&cache).unwrap();
         let path = cache.join("library_600x900.jpg");
         std::fs::write(&path, "<svg/>").unwrap();
-        assert!(cached_cover(temp.path(), 42).is_none());
+        assert!(cached_cover(&temp, 42).is_none());
         std::fs::write(&path, [0xff, 0xd8, 0xff, 0xff, 0xd9]).unwrap();
-        assert!(cached_cover(temp.path(), 42)
+        assert!(cached_cover(&temp, 42)
             .unwrap()
             .starts_with("data:image/jpeg;base64,"));
-        assert!(cached_cover(temp.path(), 43).is_none());
+        assert!(cached_cover(&temp, 43).is_none());
         std::fs::File::create(&path)
             .unwrap()
             .set_len(1024 * 1024)
             .unwrap();
-        assert!(cached_cover(temp.path(), 42).is_none());
+        assert!(cached_cover(&temp, 42).is_none());
     }
 }

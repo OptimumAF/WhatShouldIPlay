@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { HelpTip } from "../../components/HelpTip";
 import { useRoom } from "../RoomContext";
 import type { CloudSyncSnapshot } from "../../lib/appSchemas";
-import { backupSummary, MAX_BACKUP_BYTES, serializePortableSnapshot } from "../../lib/portableSnapshot";
+import { CloudSyncError, prepareSyncUpload } from "../../lib/cloudSyncClient";
+import { backupSummary } from "../../lib/portableSnapshot";
 import { formatList, formatNumber } from "../../lib/appUtils";
 
 interface CloudProfileOption {
@@ -109,17 +110,12 @@ export function CloudSyncPanel({
       return;
     }
     try {
-      const snapshot = serializePortableSnapshot(workspace.buildSnapshot());
-      const body = JSON.stringify(snapshot, null, 2);
-      const bytes = new TextEncoder().encode(body).length;
-      if (bytes > MAX_BACKUP_BYTES) {
-        setPreviewError(t("messages.cloudSnapshotTooLarge"));
-        return;
-      }
+      const preview = prepareSyncUpload(workspace.buildSnapshot());
       setShowExactPayload(false);
-      setUploadReview({ action, snapshot, body, bytes });
-    } catch {
-      setPreviewError(t("messages.cloudSnapshotInvalid"));
+      setUploadReview({ action, ...preview });
+    } catch (error) {
+      setUploadReview(null);
+      setPreviewError(error instanceof CloudSyncError ? t("messages.cloudSnapshotTooLarge") : t("messages.cloudSnapshotInvalid"));
     }
   };
   const uploadReviewed = () => {

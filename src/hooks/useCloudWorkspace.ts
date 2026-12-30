@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { type CloudSyncSnapshot, type Collection, type JournalEvent } from "../lib/appSchemas";
 import type {
   AccountProfilePreset,
@@ -156,7 +156,6 @@ export const useCloudWorkspace = ({
   sanitizeAccountProfiles,
 }: UseCloudWorkspaceInput) => {
   const [pendingRemoteRevision, setPendingRemoteRevision] = useState("");
-  useEffect(() => { setPendingRemoteRevision(""); }, [gistId]);
   const applyCloudRestorePointsUpdater = useCallback(
     (updater: (current: CloudRestorePoint[]) => CloudRestorePoint[]) => {
       setCloudRestorePoints(updater);
@@ -309,7 +308,13 @@ export const useCloudWorkspace = ({
     currentSettingsSnapshot,
     applyStoredSettings,
     pushCloudRestorePoint,
-    acceptRemoteRevision: () => { if (pendingRemoteRevision) setCloudSyncReferenceAt(pendingRemoteRevision); },
+    // Creating a Gist can deliver a new ID and a conflict in one render.
+    // Accept only the revision bound to the Gist currently under review.
+    acceptRemoteRevision: () => {
+      if (pendingRemoteRevision.startsWith(`gist:${encodeURIComponent(gistId.trim())}:`)) {
+        setCloudSyncReferenceAt(pendingRemoteRevision);
+      }
+    },
     mergeCloudSnapshot: (snapshot) => ({ ...mergePortableBackups(buildCloudSnapshot(), snapshot), exportedAt: snapshot.exportedAt }),
     applyCloudSnapshot,
   });

@@ -234,6 +234,10 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
     } catch (error) {
       if (!connectionMatches(originalId, token)) return;
       if (createdGistId) {
+        // An earlier conflict belongs to the previous Gist, even if the new
+        // Gist's verification read failed before we could open a new review.
+        setPendingCloudConflictSnapshot(null);
+        setPendingRemoteRevision?.("");
         setGistId(createdGistId);
         setCloudSyncReferenceAt(unverifiedReviewReference(createdGistId));
         setCloudSyncStatus(t("messages.cloudCreatedUnverified", { id: createdGistId }));
@@ -258,6 +262,7 @@ export const useCloudSyncTransport = <TSnapshot extends BaseSnapshot>({
     setCloudSyncStatus,
     setGistId,
     setPendingCloudConflictSnapshot,
+    setPendingRemoteRevision,
     setReview,
     t,
   ]);

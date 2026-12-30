@@ -51,26 +51,41 @@ const headers = (token: string) => ({
 });
 
 const expectedFile = "whatshouldiplay-sync.json";
-const snapshotBody = (snapshot: unknown) => {
-  const content = JSON.stringify(serializePortableSnapshot(snapshot), null, 2);
-  if (new TextEncoder().encode(content).length > MAX_BACKUP_BYTES) throw new CloudSyncError("Sync snapshot exceeds the 10 MB limit.", "cloudSnapshotTooLarge");
-  return { files: { [expectedFile]: { content } } };
-};
+// GitHub returns only the first megabyte of each Gist file inline. Keep
+// every upload readable by the same exact-file path used for verification.
+export const MAX_GIST_FILE_BYTES = 1_000_000;
+export function prepareSyncUpload(candidate: unknown) {
+  const snapshot = serializePortableSnapshot(candidate);
+  const body = JSON.stringify(snapshot, null, 2);
+  const bytes = new TextEncoder().encode(body).byteLength;
+  if (bytes > MAX_GIST_FILE_BYTES) {
+    throw new CloudSyncError("Sync snapshot exceeds the 1 MB Gist limit.", "cloudSnapshotTooLarge");
+  }
+  return { snapshot, body, bytes };
+}
 
-export const updateSyncGist = async (params: {
+const snapshotBody = (snapshot: unknown) => ({
+  files: { [expectedFile]: { content: prepareSyncUpload(snapshot).body } },
+});
+
+interface UpdateSyncParams {
   gistId: string;
   token: string;
-  snapshot: unknown;
   expectedEtag?: string;
-}) => {
+}
+
+export const updateSyncGist = async (params: UpdateSyncParams & { snapshot: unknown }) =>
+  patchSyncFile(params, JSON.stringify(snapshotBody(params.snapshot)));
+
+async function patchSyncFile(params: UpdateSyncParams, body: string) {
   const response = await request(`https://api.github.com/gists/${encodeURIComponent(params.gistId)}`, {
     method: "PATCH",
     headers: { ...headers(params.token), ...(params.expectedEtag ? { "If-Match": params.expectedEtag } : {}) },
-    body: JSON.stringify(snapshotBody(params.snapshot)),
+    body,
   });
   if (!response.ok) throw statusError("Cloud sync upload failed", "cloudUploadHttpError", response.status);
   return response;
-};
+}
 
 export const createSyncGist = async (params: { token: string; snapshot: unknown }) => {
   const body = JSON.stringify({ description: "WhatShouldIPlay cloud sync", public: false, ...snapshotBody(params.snapshot) });
@@ -141,9 +156,11 @@ async function decodeRemoteSnapshot(response: Response, params: ReadSyncParams):
   const file = json.files?.[expectedFile];
   if (!file) throw new CloudSyncError(params.noFileError, "cloudNoSyncFile");
   if (file.truncated) throw new CloudSyncError("GitHub returned a truncated sync file. Export a smaller backup and retry.", "cloudTruncatedFile");
-  if (typeof file.size === "number" && file.size > MAX_BACKUP_BYTES) throw new CloudSyncError("Sync file exceeds the 10 MB limit.", "cloudFileTooLarge");
+  if ((typeof file.size === "number" && file.size > MAX_GIST_FILE_BYTES) ||
+      (typeof file.content === "string" && new TextEncoder().encode(file.content).byteLength > MAX_GIST_FILE_BYTES)) {
+    throw new CloudSyncError("Sync file exceeds the 1 MB Gist limit.", "cloudFileTooLarge");
+  }
   if (typeof file.content !== "string" || !file.content) throw new CloudSyncError(params.emptyFileError, "cloudEmptySyncFile");
-  if (new TextEncoder().encode(file.content).length > MAX_BACKUP_BYTES) throw new CloudSyncError("Sync file exceeds the 10 MB limit.", "cloudFileTooLarge");
   let snapshot: CloudSyncSnapshot;
   try { snapshot = parsePortableBackup(file.content); }
   catch { throw new CloudSyncError("Sync file is not a supported backup.", "cloudUnsupportedBackup"); }
@@ -208,6 +225,8 @@ export async function guardedUpdateSyncGist(params: ReadSyncParams & {
 }): Promise<GuardedSyncResult> {
   const { expected, snapshot } = params;
   if (!expected.revision) throw new CloudSyncError("Remote revision unavailable.", "cloudMissingRevision");
+  // Reject local file errors before marking a write as potentially sent.
+  const body = JSON.stringify(snapshotBody(snapshot));
   const current = await readSyncSnapshot(params);
   if (!current.revision) throw new CloudSyncError("Remote revision unavailable.", "cloudMissingRevision");
   if (current.revision !== expected.revision || !snapshotsEqual(current.snapshot, expected.snapshot) ||
@@ -220,7 +239,7 @@ export async function guardedUpdateSyncGist(params: ReadSyncParams & {
 
   let written: RemoteSyncSnapshot;
   try {
-    const response = await updateSyncGist({ ...params, expectedEtag: current.etag ?? undefined });
+    const response = await patchSyncFile({ ...params, expectedEtag: current.etag ?? undefined }, body);
     written = await decodeRemoteSnapshot(response, params);
   } catch (error) {
     if (error instanceof CloudSyncError && (error.status === 409 || error.status === 412)) {

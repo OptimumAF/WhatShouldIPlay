@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CloudSyncError, guardedUpdateSyncGist, isAcceptedRemoteRevision, makeReviewReference, parseReviewReference,
-  readSyncSnapshot, remoteRevisionReference, snapshotsEqual, updateSyncGist,
+  MAX_GIST_FILE_BYTES, createSyncGist, prepareSyncUpload, readSyncSnapshot, remoteRevisionReference, snapshotsEqual, updateSyncGist,
 } from "../../src/lib/cloudSyncClient";
 import type { CloudSyncSnapshot } from "../../src/lib/appSchemas";
+import { parsePortableBackup, serializePortableSnapshot } from "../../src/lib/portableSnapshot";
 
 const request = { gistId: "synthetic", token: "canary-auth", noFileError: "No sync file", emptyFileError: "Empty sync file" };
 const valid = { version: 2, manualRecords: [{ id: "manual:one", name: "Fictional" }] };
@@ -24,6 +25,65 @@ test("sync reads exact expected file, strips unknown fields, rejects truncated a
     assert.equal(result.etag, '"expected"');
     assert.equal(result.revision, "revision");
     assert.equal(result.snapshot.manualRecords?.[0].id, "manual:one");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Gist limits count UTF-8 bytes before creating or updating and preserve larger local backups", async () => {
+  const originalFetch = globalThis.fetch;
+  const large = {
+    version: 2,
+    manualRecords: Array.from({ length: 600 }, (_, index) => ({
+      id: `manual:${index}`, name: `${index} ${"é".repeat(420)}`,
+    })),
+  };
+  const content = JSON.stringify(serializePortableSnapshot(large), null, 2);
+  assert.ok(content.length < MAX_GIST_FILE_BYTES);
+  assert.ok(Buffer.byteLength(content) > MAX_GIST_FILE_BYTES);
+  assert.equal(parsePortableBackup(content).manualRecords?.length, 600);
+
+  let requests = 0;
+  try {
+    globalThis.fetch = async () => {
+      requests++;
+      return new Response(null, { status: 500 });
+    };
+    const tooLarge = { messageKey: "cloudSnapshotTooLarge" };
+    assert.throws(() => prepareSyncUpload(large), tooLarge);
+    await assert.rejects(() => createSyncGist({ token: request.token, snapshot: large }), tooLarge);
+    await assert.rejects(() => updateSyncGist({ ...request, snapshot: large }), tooLarge);
+    await assert.rejects(() => guardedUpdateSyncGist({
+      ...request, snapshot: { ...large, version: 2 }, expected: accepted,
+      beforeWrite: () => assert.fail("an oversized review must never be marked as sent"),
+    }), tooLarge);
+    assert.equal(requests, 0);
+
+    const smaller = { ...large, manualRecords: large.manualRecords.slice(0, 500) };
+    const reviewed = prepareSyncUpload(serializePortableSnapshot(smaller));
+    assert.equal(reviewed.bytes, Buffer.byteLength(reviewed.body));
+    const uploads: string[] = [];
+    globalThis.fetch = async (_url, init) => {
+      const sent = JSON.parse(String(init?.body));
+      uploads.push(sent.files["whatshouldiplay-sync.json"].content);
+      return new Response(JSON.stringify({ id: request.gistId }));
+    };
+    await updateSyncGist({ ...request, snapshot: reviewed.snapshot });
+    assert.equal(await createSyncGist({ token: request.token, snapshot: reviewed.snapshot }), request.gistId);
+    assert.equal(uploads.length, 2);
+    assert.ok(uploads.every(content => content === reviewed.body));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Gist reads bound both the reported size and the received bytes", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const content = JSON.stringify(valid).padEnd(MAX_GIST_FILE_BYTES);
+    const read = (file: { content: string; size?: number }) => {
+      globalThis.fetch = async () => makeResponse({ "whatshouldiplay-sync.json": file });
+      return readSyncSnapshot(request);
+    };
+    assert.equal((await read({ content })).snapshot.manualRecords?.[0].name, "Fictional");
+    await assert.rejects(() => read({ content: content + " ", size: 1 }), { messageKey: "cloudFileTooLarge" });
+    await assert.rejects(() => read({ content: JSON.stringify(valid), size: MAX_GIST_FILE_BYTES + 1 }), { messageKey: "cloudFileTooLarge" });
   } finally { globalThis.fetch = originalFetch; }
 });
 

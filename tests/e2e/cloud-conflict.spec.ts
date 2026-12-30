@@ -31,6 +31,7 @@ function payload(content: string, revisions: string[]) {
   return { files: { "whatshouldiplay-sync.json": { content } }, history: revisions.map((version) => ({ version })) };
 }
 
+const gistApi = /^https:\/\/api\.github\.com\/gists(?:\/|$)/;
 const localGames = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "[]"), localKey);
 const localReference = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '""'), referenceKey);
 
@@ -143,4 +144,78 @@ test("an upload followed by a connection loss blocks another upload until review
   await expect(page.locator(".cloud-sync-conflict")).toBeVisible();
   await expect.poll(() => localGames(page)).toEqual(["Local Draft"]);
   expect(patches).toBe(1);
+});
+
+test("an oversized upload stays local and cannot open a review for an unreadable Gist", async ({ page }) => {
+  let requests = 0;
+  await page.route(gistApi, async (route) => {
+    requests++;
+    await route.abort("failed");
+  });
+  await page.addInitScript(key => {
+    const games = Array.from({ length: 600 }, (_, index) => ({
+      id: `manual:${index}`, name: `${index} ${"é".repeat(420)}`,
+    }));
+    localStorage.setItem(key, JSON.stringify(games));
+  }, "pickagame.manual-records.v1");
+  await seed(page);
+  await openSync(page);
+  for (const name of ["Create Gist + Push", "Push Sync"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "1 MB Gist limit" })).toBeVisible();
+    await expect(page.locator(".cloud-sync-review")).toHaveCount(0);
+  }
+  await expect.poll(() => localGames(page)).toHaveLength(600);
+  expect(requests).toBe(0);
+});
+
+test("interrupted verification of a new Gist clears the previous Gist's conflict", async ({ page }) => {
+  const previous = JSON.stringify({ version: 2, manualGames: ["Previous Gist only"] });
+  const createdId = "synthetic-new-gist-id";
+  const requests: string[] = [];
+  await page.route(gistApi, async (route) => {
+    const req = route.request();
+    requests.push(req.method() + " " + req.url());
+    if (req.method() === "POST") {
+      await route.fulfill({ status: 201, json: { id: createdId } });
+    } else if (req.url() === gist) {
+      await route.fulfill({ json: payload(previous, ["rOther"]) });
+    } else {
+      await route.abort("internetdisconnected");
+    }
+  });
+  await seed(page);
+  await openSync(page);
+  await page.getByRole("button", { name: "Pull Sync" }).click();
+  await expect(page.locator(".cloud-sync-conflict")).toBeVisible();
+  await page.getByRole("button", { name: "Create Gist + Push" }).click();
+  await page.getByRole("button", { name: "Upload reviewed snapshot" }).click();
+
+  await expect(page.getByLabel("Sync Gist ID")).toHaveValue(createdId);
+  await expect(page.locator(".cloud-sync-conflict")).toHaveCount(0);
+  await expect.poll(() => localReference(page)).toBe(`review:${createdId}:unverified`);
+  await expect.poll(() => localGames(page)).toEqual(["Local Draft"]);
+  expect(requests).toEqual([`GET ${gist}`, "POST https://api.github.com/gists", `GET https://api.github.com/gists/${createdId}`]);
+});
+
+test("a conflicting creation keeps the review revision bound to the newly selected Gist", async ({ page }) => {
+  const other = JSON.stringify({ version: 2, manualGames: ["Competing Device"] });
+  const createdId = "synthetic-new-gist-id";
+  await page.route(gistApi, async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ status: 201, json: { id: createdId } });
+      return;
+    }
+    expect(route.request().url()).toBe(`https://api.github.com/gists/${createdId}`);
+    await route.fulfill({ json: payload(other, ["rOther", "rMine"]) });
+  });
+  await seed(page);
+  await openSync(page);
+  await page.getByRole("button", { name: "Create Gist + Push" }).click();
+  await page.getByRole("button", { name: "Upload reviewed snapshot" }).click();
+  await expect(page.getByLabel("Sync Gist ID")).toHaveValue(createdId);
+  await expect(page.locator(".cloud-sync-conflict")).toBeVisible();
+  await page.getByRole("button", { name: "Merge remote" }).click();
+  await expect.poll(() => localGames(page)).toEqual(["Local Draft", "Competing Device"]);
+  await expect.poll(() => localReference(page)).toBe(`gist:${createdId}:revision:rOther`);
 });

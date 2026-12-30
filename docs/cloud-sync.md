@@ -2,6 +2,8 @@
 
 The web app syncs a single `whatshouldiplay-sync.json` file in a user-selected Gist. New Gists are unlisted (`public: false`). Anyone with the link can read the file. The app offers no application-level encryption. Before an upload, the user can inspect the exact portable snapshot JSON and its destination. The token is held in page memory, sent to the GitHub API for authorization, and omitted from the snapshot. The portable schema excludes credential fields, including legacy Steam and GitHub credentials. Gist history may still include previously uploaded data, so users who uploaded a Steam API key with older versions should rotate the key.
 
+[GitHub limits inline file content to one megabyte](https://docs.github.com/en/rest/gists/gists#truncation). The app checks the exact UTF-8 JSON file against a 1,000,000-byte limit before sending it so that sync can verify the result through the same endpoint. For larger snapshots, use a local backup (up to 10 MiB). If GitHub truncates an older upload, download the complete file from GitHub and use the local backup preview to review it before restoring.
+
 ## Divergence and retries
 
 - Pull validates the expected filename and supported backup schema, rejects truncated or oversized data, and asks for explicit merge or replacement when content differs. Merge uses local values for matching IDs. Both actions save a local restore point. Cancel keeps local data and leaves the divergence unresolved.

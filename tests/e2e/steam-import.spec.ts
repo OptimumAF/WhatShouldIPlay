@@ -145,3 +145,57 @@ test("Steam folder access is explicit, shallow and recoverable after permission 
   await expect(page.getByRole("checkbox",{name:/Folder 201/})).toBeChecked();
   await expect(page.getByText(/Folder 301/)).toHaveCount(0);
 });
+
+test("Steam review reads direct and versioned local portraits only for the selected App IDs", async ({page,browserName}) => {
+  test.skip(browserName !== "chromium", "Requires directory handles");
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const cache = await root.getDirectoryHandle("librarycache", { create: true });
+    const canvas = document.createElement("canvas");
+    canvas.width = 40;
+    canvas.height = 60;
+    const image = await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob!), "image/jpeg"));
+    for (const [id, sub, name] of [
+      ["101", "", "library_600x900.jpg"],
+      ["102", "a".repeat(40), "library_capsule.jpg"],
+      ["103", "b".repeat(40), "library_600x900.jpg"],
+      ["104", "z".repeat(40), "library_capsule.jpg"],
+      ["105", "a".repeat(40), "library_hero.jpg"],
+    ]) {
+      const app = await cache.getDirectoryHandle(id, { create: true });
+      const dir = sub ? await app.getDirectoryHandle(sub, { create: true }) : app;
+      const file = await dir.getFileHandle(name, { create: true });
+      const writer = await file.createWritable();
+      await writer.write(image);
+      await writer.close();
+    }
+    let attempt = 0;
+    Object.defineProperty(window, "showDirectoryPicker", { value: async () => {
+      if (!attempt++) throw new DOMException("No selection", "AbortError");
+      return cache;
+    }});
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Skip").click();
+  await page.getByRole("tab", {name: "Settings"}).click();
+  await button("Choose steamapps folder").click();
+  await expect(page.getByText(/No folder selected/)).toBeVisible();
+  await page.getByLabel("Steam manifests", {exact:true}).setInputFiles([101,102,103,104,105].map(id => ({
+    name: "appmanifest_" + id + ".acf", mimeType: "text/plain",
+    buffer: Buffer.from('"AppState" { "appid" "' + id + '" "name" "Fixture ' + id + '" }')
+  })));
+  await page.getByText("Show local cover art").click();
+  const images = page.locator(".steam-initial img");
+  await expect(images).toHaveCount(0);
+  await button("Choose librarycache folder").click();
+  await expect.poll(() => images.evaluateAll(nodes => nodes.map(img => (img as HTMLImageElement).naturalWidth))).toEqual([40,40,40]);
+  for (const id of [104,105]) {
+    await expect(page.locator(".steam-review-list label").filter({hasText:"Fixture " + id}).locator(".steam-initial")).toHaveText("F");
+  }
+  const url = await images.first().getAttribute("src");
+  await button("Merge Steam library").click();
+  await expect(images).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("pickagame.steam-import.v1"))).toContain("Fixture 105");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(url!);
+});

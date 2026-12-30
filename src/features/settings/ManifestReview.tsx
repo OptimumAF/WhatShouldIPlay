@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { localSteamCover } from "../../lib/steamCovers";
 import type { GameEntry } from "../../types";
 import type { ParsedSteamImport } from "../../lib/steamFileImport";
 import type { PickFolder, SteamFolder } from "../../lib/steamManifests";
@@ -13,11 +14,9 @@ function LocalCover({ folder, game }: { folder: SteamFolder | null; game: GameEn
     let blob: string | undefined;
     // Read only known cover names for the visible page. Never store the
     // handle, a local path or image data in the workspace.
-    void folder.getDirectoryHandle(String(game.appId))
-      .then(dir => dir.getFileHandle("library_600x900.jpg"))
-      .then(handle => handle.getFile())
+    void localSteamCover(folder, game.appId, () => retired)
       .then(file => {
-        if (!retired && file.type === "image/jpeg" && file.size <= 1024 * 1024) {
+        if (!retired && file) {
           blob = URL.createObjectURL(file);
           setUrl(blob);
         }
@@ -62,6 +61,7 @@ export function ManifestReview({ incoming, existing, excluded, setExcluded, pick
     </p>
     {pickFolder && <details><summary>{l("Show local cover art", "Mostrar carátulas locales")}</summary>
       <p>{l("Choose Steam’s appcache/librarycache folder to preview available covers on this device.", "Elige la carpeta appcache/librarycache de Steam para ver las carátulas disponibles en este dispositivo.")}</p>
+      <p className="muted">{l("If your browser blocks Program Files, choose a copy of librarycache outside that folder. Keep the game ID subfolders. Covers are previewed here only.", "Si el navegador bloquea Archivos de programa, elige una copia de librarycache fuera de esa carpeta. Conserva las subcarpetas de cada ID. Las carátulas solo se muestran aquí.")}</p>
       <button type="button" className="ghost" onClick={() => void covers()}>{l("Choose librarycache folder", "Elegir carpeta librarycache")}</button>
       <p role="status">{failed ? l("Couldn’t open librarycache. Try again.", "No se pudo abrir librarycache. Reintenta.") :
         folder ? l("Using local covers where available.", "Se muestran las carátulas locales disponibles.") : ""}</p>

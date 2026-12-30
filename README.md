@@ -106,7 +106,8 @@ Open **Actions**, choose a workflow and select **Run workflow**. Use the default
 ## Data Source Caveats
 
 - [SteamDB prohibits automated scraping](https://steamdb.info/faq/). The manual refresh accepts a [SteamDB chart snapshot authorized for redistribution](docs/DEVELOPMENT.md#steamdb-rankings). With no snapshot it uses Valve's Most Played rankings. Check Feed details for the origin.
-- Browser scans read only selected manifests or direct children of a folder you choose. They cannot search drives or verify installation or ownership. To see local covers in supported browsers, select `Steam/appcache/librarycache` separately during review. The app looks up only visible titles and falls back to initials. The optional CSV/JSON import remains available.
+- Browser scans read only selected manifests or direct children of a folder you choose. They cannot search drives or verify installation or ownership. To see local covers in supported browsers, select `Steam/appcache/librarycache` separately during review. The app looks up portraits for the visible page and falls back to initials. The optional CSV/JSON import remains available.
+- If the browser blocks a Steam folder under Program Files, use **Choose manifest files** for that library. For optional cover previews, choose a local copy named `librarycache` outside protected folders. Keep the numeric App ID directories and any 40-character cache subdirectories containing `library_capsule.jpg` or `library_600x900.jpg`. There is no need to copy game installations or change permissions.
 - Local Steam discovery runs only on request. Original files, paths and cover images stay on the device. Accepted names and App IDs are part of your library and can be included in backups or an explicit sync.
 
 ## Legacy sync data

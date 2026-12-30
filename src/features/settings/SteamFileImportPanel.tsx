@@ -71,7 +71,9 @@ export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImpor
       setIncoming(parsed);
     } catch (error) {
       if (canceled()) return;
-      if (error instanceof DOMException && error.name === "AbortError") cancel();
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setMessage(l("No folder selected. If your browser blocks Program Files, choose the appmanifest_*.acf files instead.", "No se eligió ninguna carpeta. Si el navegador bloquea Archivos de programa, elige los archivos appmanifest_*.acf."));
+      }
       else setMessage(error instanceof FolderLimitError
         ? l("Selection too large. Choose smaller batches of manifests.", "Selección demasiado grande. Elige menos manifiestos a la vez.")
         : l("Couldn’t read the folder. Choose manifest files instead.", "No se pudo leer la carpeta. Elige archivos de manifiesto."));

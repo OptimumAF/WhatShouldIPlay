@@ -16,21 +16,21 @@ pub(crate) struct SteamPreview {
 }
 
 fn make_game(app_id: u64, name: &str, score: Option<u64>) -> Result<GameItem> {
-    let name = normalize_name(name);
+    let name = name.trim();
     if app_id == 0
         || app_id > u64::from(u32::MAX)
-        || name.is_empty()
+        || !crate::portable::valid_name(name)
         || name.chars().count() > 500
-        || name.starts_with('/')
-        || name.starts_with("\\\\")
-        || name.contains(":\\")
-        || name.contains(":/")
     {
         return Err("Invalid game ID or title.".into());
     }
+    // Imported minutes must round-trip through a JavaScript number in a web backup.
+    if score.is_some_and(|minutes| minutes > (1_u64 << 53) - 1) {
+        return Err("Invalid Steam playtime.".into());
+    }
     Ok(GameItem {
         app_id: Some(app_id),
-        name,
+        name: normalize_name(name),
         rank: None,
         score,
         metadata: GameMetadata {
@@ -69,6 +69,14 @@ fn parse_row(row: &Value, id_key: &str, score_key: &str) -> Result<GameItem> {
     };
     make_game(id, name, score)
 }
+
+fn decimal(value: &str) -> Option<u64> {
+    if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok()
+}
+
 pub(crate) fn parse_steam_file(text: &str) -> Result<SteamPreview> {
     if text.len() > MAX_STEAM_BYTES {
         return Err("Steam import exceeds 10 MiB.".into());
@@ -98,14 +106,13 @@ pub(crate) fn parse_steam_file(text: &str) -> Result<SteamPreview> {
             let row = row.map_err(|_| "Invalid Steam CSV row.")?;
             let app_id = row
                 .get(id)
-                .and_then(|raw| raw.parse::<u64>().ok())
+                .and_then(decimal)
                 .ok_or("Invalid Steam App ID.")?;
             let score = playtime
                 .and_then(|index| row.get(index))
                 .filter(|value| !value.is_empty())
-                .map(|value| value.parse::<u64>())
-                .transpose()
-                .map_err(|_| "Invalid Steam playtime.")?;
+                .map(|value| decimal(value).ok_or("Invalid Steam playtime."))
+                .transpose()?;
             items.push(make_game(
                 app_id,
                 row.get(name).ok_or("Missing name.")?,
@@ -348,6 +355,28 @@ impl SteamImportControls {
     }
 }
 
+fn reviewed_games(
+    previous: &[GameItem],
+    mut incoming: Vec<GameItem>,
+    replace: bool,
+) -> Vec<GameItem> {
+    let mut unmatched: BTreeMap<_, _> = previous
+        .iter()
+        .filter_map(|game| game.app_id.map(|id| (id, game)))
+        .collect();
+    for game in &mut incoming {
+        if let Some(prior) = game.app_id.and_then(|id| unmatched.remove(&id)) {
+            game.score = game.score.or(prior.score);
+            game.rank = game.rank.or(prior.rank);
+        }
+    }
+    if !replace {
+        incoming.extend(unmatched.into_values().cloned());
+        incoming.sort_by_key(|game| game.app_id);
+    }
+    incoming
+}
+
 fn apply_review(
     mut controls: SteamImportControls,
     mut games: Signal<Vec<GameItem>>,
@@ -363,20 +392,7 @@ fn apply_review(
         status.set("Steam library changed. Preview again before applying.".into());
         return;
     }
-    let next = if replace {
-        plan.proposal.games
-    } else {
-        let mut merged: BTreeMap<_, _> = previous
-            .iter()
-            .filter_map(|game| game.app_id.map(|id| (id, game.clone())))
-            .collect();
-        for item in plan.proposal.games {
-            if let Some(id) = item.app_id {
-                merged.insert(id, item);
-            }
-        }
-        merged.into_values().collect()
-    };
+    let next = reviewed_games(&previous, plan.proposal.games, replace);
     let expected = observations(&next);
     if observations(&previous) != expected {
         controls.undo.set(Some(ImportUndo { previous, expected }));
@@ -542,6 +558,56 @@ mod tests {
         assert!(requests.complete(second));
         assert!(!requests.complete(second));
         assert!(requests.begin().is_some());
+    }
+
+    #[test]
+    fn merge_and_replace_preserve_unreported_playtime_by_id_and_accept_explicit_zero() {
+        let previous =
+            parse_steam_file("appid,name,playtimeMinutes\n1,First,42\n2,Second,5\n3,Other,18")
+                .unwrap()
+                .games;
+        let incoming =
+            parse_steam_file("appid,name,playtimeMinutes\n1,Renamed,\n2,Second,0\n4,Fourth,3")
+                .unwrap()
+                .games;
+        for replace in [false, true] {
+            let next = reviewed_games(&previous, incoming.clone(), replace);
+            assert_eq!(next[0].name, "Renamed");
+            assert_eq!(next[0].score, Some(42));
+            assert_eq!(next[1].score, Some(0));
+            assert_eq!(next.iter().any(|game| game.app_id == Some(3)), !replace);
+            assert_eq!(next.last().unwrap().score, Some(3));
+            let repeated = reviewed_games(&next, incoming.clone(), replace);
+            assert_eq!(observations(&repeated), observations(&next));
+        }
+    }
+
+    #[test]
+    fn file_and_api_imports_require_valid_ids_names_and_portable_minutes() {
+        for id in ["0", "-1", "1.5", "4294967296", "null", "true", r#""101""#] {
+            let json = format!(
+                r#"{{"response":{{"game_count":1,"games":[{{"appid":{id},"name":"First"}}]}}}}"#
+            );
+            assert!(parse_steam_file(&json).is_err());
+            assert!(parse_steam_api_response(&json).is_err());
+        }
+        for invalid in ["0x10", "1e2", "+42", "-1", "1.5", "9007199254740993"] {
+            assert!(parse_steam_file(&format!("appid,name\n{invalid},First")).is_err());
+            assert!(
+                parse_steam_file(&format!("appid,name,playtimeMinutes\n7,First,{invalid}"))
+                    .is_err()
+            );
+        }
+        for name in [r"Storage D:\private", "First\0game", &"遊".repeat(342)] {
+            assert!(parse_steam_file(&format!("appid,name\n7,{name}")).is_err());
+        }
+        let body = r#"{"response":{"game_count":1,"games":[{"appid":7,"name":"First","playtime_forever":9007199254740993}]}}"#;
+        assert!(parse_steam_api_response(body).is_err());
+        let valid = parse_steam_file("appid,name,playtimeMinutes\n 7 ,First, 0 \n4294967295,Last,")
+            .unwrap();
+        assert_eq!(valid.games[0].score, Some(0));
+        assert_eq!(valid.games[1].app_id, Some(u64::from(u32::MAX)));
+        assert_eq!(valid.games[1].score, None);
     }
 
     #[test]

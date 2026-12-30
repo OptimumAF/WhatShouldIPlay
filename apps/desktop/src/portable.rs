@@ -400,7 +400,7 @@ fn portable_id(id: &str) -> bool {
             .iter()
             .any(|prefix| id.starts_with(prefix))
 }
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     !name.trim().is_empty()
         && name.len() <= 1024
         && !name.chars().any(char::is_control)

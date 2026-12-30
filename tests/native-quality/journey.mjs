@@ -14,7 +14,7 @@ const endpoint = process.env.WSIP_NATIVE_QUALITY_CDP;
 const stateDir = process.env.WSIP_DATA_DIR;
 if (!root?.startsWith("D:\\") || !stateDir?.startsWith(root + "\\") ||
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint ?? "") ||
-    !["journey", "restart", "rollback", "previous-start", "previous-rollback", "upgraded-restart", "legacy-upgrade", "draw-odds", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch"].includes(phase)) {
+    !["journey", "restart", "rollback", "previous-start", "previous-rollback", "upgraded-restart", "legacy-upgrade", "draw-odds", "wide", "empty", "large-100", "large-1000", "large-5000", "bulk-import", "catalog-mutations", "catalog-restart", "categories", "categories-restart", "group", "reflow", "couch", "steam-import", "steam-restart"].includes(phase)) {
   throw Error("Run the synthetic Windows native quality PowerShell harness.");
 }
 const report = { phase, hardware: { cpu: cpus()[0]?.model, logicalProcessors: cpus().length, memoryBytes: totalmem(), platform: platform(), release: release() },
@@ -237,6 +237,45 @@ try {
     check("Spanish task navigation with double text and fallback fonts");
   } else if (phase==="categories"||phase==="categories-restart") {
     await runCategoryJourney({page,state,shot,check,nav,pool,button,root,phase,mark});
+  } else if (phase === "steam-import" || phase === "steam-restart") {
+    await nav("Settings").click();
+    const field = page.getByLabel("Steam JSON or CSV", { exact: true });
+    const review = async value => {
+      await field.fill(value);
+      await button("Preview Steam file").click();
+    };
+    const rows = () => (state().steam_import_records ?? []).map(g => [g.app_id, g.name, g.score]);
+    const initial = [[401001, "Synthetic First", 42], [401002, "Synthetic Second", 15]];
+    const edited = [[401001, "Synthetic Renamed", 42], [401002, "Synthetic Second", 0]];
+    if (phase === "steam-import") {
+      await review("appid,name,playtimeMinutes\n401001,Synthetic First,42\n401002,Synthetic Second,15");
+      await button("Cancel preview").click();
+      await expect(button("Merge Steam games")).toHaveCount(0);
+      assert.deepEqual(rows(), []);
+      await button("Preview Steam file").click();
+      await button("Merge Steam games").click();
+      await expect.poll(rows).toEqual(initial);
+      await review('{"response":{"game_count":0,"games":null}}');
+      await expect(page.getByText("Steam games list is malformed.", { exact: true })).toBeVisible();
+      await expect(button("Replace imported games")).toHaveCount(0);
+      assert.deepEqual(rows(), initial);
+      check("cancel and malformed Steam list cannot apply a replacement");
+      await review("appid,name,playtimeMinutes\n401001,Synthetic Renamed,\n401002,Synthetic Second,0");
+      await shot("steam-review", button("Replace imported games"));
+      await button("Replace imported games").click();
+      await expect.poll(rows).toEqual(edited);
+      await button("Preview Steam file").click();
+      await button("Merge Steam games").click();
+      await expect(page.getByText("Steam import merged.", { exact: true })).toBeVisible();
+      assert.deepEqual(rows(), edited);
+      check("replacement and repeat merge preserve omitted minutes and accept explicit zero");
+    } else {
+      await review("appid,name\n401001,Synthetic Renamed\n401002,Synthetic Second");
+      await expect(page.getByText(/2 matched/)).toBeVisible();
+      await button("Cancel preview").click();
+      assert.deepEqual(rows(), edited);
+      check("reopened workspace matches both imported IDs and retains observed playtime");
+    }
   } else if (phase==="group") {
     await runGroupJourney({page,state,shot,check,nav,pool,button,root,mark});
   } else if (phase==="couch") {

@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$Exe,
     [string]$Revision=(git rev-parse HEAD),
     [string]$PreviousSourceBuild,
-    [ValidateSet('all','cross-version','portable','draw-odds','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch')][string]$Only='all',
+    [ValidateSet('all','cross-version','portable','draw-odds','journey','wide','empty','restart','large-100','large-1000','large-5000','bulk-import','catalog-mutations','reflow','categories','group','couch','steam-import')][string]$Only='all',
     [ValidateSet('cdp','synthetic-input','clipboard-event')][string]$BulkInputMethod='cdp',
     [ValidateScript({$_ -eq 0 -or ($_ -ge 1024 -and $_ -le 65535)})][int]$Port=0
 )
@@ -313,6 +313,11 @@ if($Only -eq 'categories'){
     $categories=New-Workspace 'categories' 13
     Invoke-Case 'categories' $categories 412 760
     Invoke-Case 'categories-restart' $categories 1224 880
+}
+if($Only -eq 'steam-import'){
+    $steam=New-Workspace 'steam-import' 0
+    Invoke-Case 'steam-import' $steam 1224 880
+    Invoke-Case 'steam-restart' $steam 1224 880
 }
 if($Only -eq 'group'){Invoke-Case 'group' (New-Workspace 'group' 5) 412 760}
 if($Only -eq 'couch'){Invoke-Case 'couch' (New-Workspace 'couch' 4) 1224 880}

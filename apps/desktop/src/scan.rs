@@ -24,7 +24,7 @@ use crate::{
 const MAX_ROOTS: usize = 32;
 const MAX_ENTRIES: usize = 4096;
 const MAX_MANIFEST_BYTES: u64 = 512 * 1024;
-const REVIEW_PAGE_SIZE: usize = 100;
+const REVIEW_PAGE_SIZE: usize = 20;
 
 #[derive(Clone, Copy, Debug)]
 enum RootKind {
@@ -281,14 +281,95 @@ struct ScanReport {
     skipped_roots: usize,
     skipped_entries: usize,
     limited: bool,
+    steam_only: bool,
+    baseline: Vec<ScanCandidate>,
 }
 
 impl ScanReport {
+    /// Discovery replaces only the Steam portion of prior scans. Manual, API
+    /// and file imports live in separate stores and never enter this report.
+    fn in_scope(&self, id: &str) -> bool {
+        !self.steam_only || id.starts_with("steam:")
+    }
+
+    fn can_replace(&self) -> bool {
+        !self.limited && self.skipped_roots == 0 && self.skipped_entries == 0
+    }
+
+    fn changes(&self, checked: &BTreeSet<String>) -> (usize, usize, usize) {
+        let existing: BTreeSet<_> = self
+            .baseline
+            .iter()
+            .filter_map(|game| game.stable_id.as_ref())
+            .filter(|id| self.in_scope(id))
+            .collect();
+        let matches = existing.iter().filter(|id| checked.contains(**id)).count();
+        (
+            checked.len().saturating_sub(matches),
+            matches,
+            existing.len() - matches,
+        )
+    }
+
+    fn reviewed(
+        &self,
+        checked: &BTreeSet<String>,
+        replace: bool,
+        prior_evidence: &[SteamLaunchEvidence],
+    ) -> (Vec<ScanCandidate>, Vec<SteamLaunchEvidence>) {
+        let replace = replace && self.can_replace();
+        let mut games: Vec<_> = self
+            .baseline
+            .iter()
+            .filter(|game| {
+                !game
+                    .stable_id
+                    .as_ref()
+                    .is_some_and(|id| checked.contains(id) || (replace && self.in_scope(id)))
+            })
+            .cloned()
+            .collect();
+        games.extend(
+            self.candidates
+                .iter()
+                .filter(|game| {
+                    game.stable_id
+                        .as_ref()
+                        .is_some_and(|id| checked.contains(id))
+                })
+                .cloned(),
+        );
+
+        // A rescan supersedes prior launch evidence even when the new install is
+        // missing. Merge keeps games outside the scan without extending approval.
+        let mut evidence = self.selected_launch_evidence(checked);
+        if !replace {
+            let observed: BTreeSet<_> = self
+                .candidates
+                .iter()
+                .filter_map(|game| game.stable_id.as_deref())
+                .collect();
+            evidence.extend(
+                prior_evidence
+                    .iter()
+                    .filter(|previous| {
+                        !observed.contains(format!("steam:{}", previous.app_id()).as_str())
+                    })
+                    .cloned(),
+            );
+        }
+        (games, evidence)
+    }
+
     fn selected_launch_evidence(&self, checked: &BTreeSet<String>) -> Vec<SteamLaunchEvidence> {
         self.launch_evidence
             .iter()
             .filter(|evidence| checked.contains(&format!("steam:{}", evidence.app_id())))
             .cloned()
+            .map(|mut item| {
+                item.discovered = self.steam_only;
+                item
+            })
             .collect()
     }
 }
@@ -302,6 +383,9 @@ enum ScanMessage {
     Canceled,
     CancelRequested,
     Reviewing,
+    NoLibraries,
+    NoCandidates,
+    Changed,
     Progress {
         roots: usize,
         entries: usize,
@@ -326,10 +410,13 @@ impl ScanMessage {
             Self::WorkerFailed => tr(lang,"Unable to start scan worker.","No se pudo iniciar el escaneo.").into(),
             Self::Canceled => tr(lang,"Scan canceled. The existing library is unchanged.","Escaneo cancelado. La biblioteca existente no cambió.").into(),
             Self::CancelRequested => tr(lang,"Cancellation requested. Waiting for the current filesystem operation.","Cancelación solicitada. Esperando la operación del sistema de archivos actual.").into(),
-            Self::Reviewing => tr(lang,"Review the results before applying.","Revisa los resultados antes de aplicarlos.").into(),
+            Self::Reviewing => tr(lang,"Review the games before applying.","Revisa los juegos antes de aplicarlos.").into(),
+            Self::NoLibraries => tr(lang,"No Steam libraries found. Choose a steamapps folder below or use a Steam file.","No se encontraron bibliotecas de Steam. Elige una carpeta steamapps abajo o usa un archivo de Steam.").into(),
+            Self::NoCandidates => tr(lang,"No games found. Check the folders below or try a Steam file.","Sin juegos. Comprueba las carpetas de abajo o usa un archivo de Steam.").into(),
+            Self::Changed => tr(lang,"Your local games changed. Scan again before applying.","Tus juegos locales cambiaron. Vuelve a escanear antes de aplicar.").into(),
             Self::Progress { roots,entries } => format!("{} · {}",crate::localization::count_label(lang,roots,"root checked","roots checked","carpeta comprobada","carpetas comprobadas"),crate::localization::count_label(lang,entries,"entry visited","entries visited","entrada visitada","entradas visitadas")),
             Self::Interrupted => tr(lang,"Scan interrupted. The existing library is unchanged.","Escaneo interrumpido. La biblioteca existente no cambió.").into(),
-            Self::Applied => tr(lang,"Reviewed candidates applied.","Candidatos revisados aplicados.").into(),
+            Self::Applied => tr(lang,"Selected games added to your local library.","Juegos seleccionados guardados en tu biblioteca local.").into(),
         }
     }
 }
@@ -341,6 +428,7 @@ pub(crate) struct ScanState {
     active: Signal<Option<Arc<Progress>>>,
     report: Signal<Option<ScanReport>>,
     checked: Signal<BTreeSet<String>>,
+    replace: Signal<bool>,
     page: Signal<usize>,
     message: Signal<ScanMessage>,
 }
@@ -352,6 +440,7 @@ pub(crate) fn use_scan_state(initial_roots: String) -> ScanState {
         active: use_signal(|| None),
         report: use_signal(|| None),
         checked: use_signal(BTreeSet::new),
+        replace: use_signal(|| false),
         page: use_signal(|| 0),
         message: use_signal(ScanMessage::default),
     }
@@ -398,7 +487,7 @@ fn directory_issue(path: &Path) -> Result<(), RootOutcome> {
     Ok(())
 }
 
-fn approved_directory(path: &Path) -> bool {
+pub(crate) fn approved_directory(path: &Path) -> bool {
     directory_issue(path).is_ok()
 }
 
@@ -409,7 +498,20 @@ pub(crate) fn local_regular_file(path: &Path) -> bool {
         && fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file() && !linked(&metadata))
 }
 
+/// The library list is untrusted input and shares the manifest read boundary.
+pub(crate) fn read_steam_library_list(path: &Path) -> Option<String> {
+    read_manifest(path).ok()
+}
+
 fn read_manifest(path: &Path) -> Result<String, EntryIssue> {
+    String::from_utf8(read_local_bytes(path)?).map_err(|_| EntryIssue::InvalidUtf8)
+}
+
+pub(crate) fn read_cover_bytes(path: &Path) -> Option<Vec<u8>> {
+    read_local_bytes(path).ok()
+}
+
+fn read_local_bytes(path: &Path) -> Result<Vec<u8>, EntryIssue> {
     let parent = path.parent().ok_or(EntryIssue::Io)?;
     directory_issue(parent).map_err(|issue| match issue {
         RootOutcome::Linked => EntryIssue::Linked,
@@ -451,7 +553,7 @@ fn read_manifest(path: &Path) -> Result<String, EntryIssue> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(EntryIssue::Oversized);
     }
-    String::from_utf8(bytes).map_err(|_| EntryIssue::InvalidUtf8)
+    Ok(bytes)
 }
 
 fn display_candidate(
@@ -521,6 +623,9 @@ fn parse_steam_manifest(
         .and_then(|value| value.get(1))
         .ok_or(EntryIssue::InvalidManifest)?
         .as_str();
+    if !crate::portable::valid_name(name.trim()) || name.chars().count() > 500 {
+        return Err(EntryIssue::InvalidTitle);
+    }
     let mut install_declarations = patterns.install.captures_iter(&text);
     let install = install_declarations
         .next()
@@ -558,6 +663,8 @@ pub(crate) struct SteamLaunchEvidence {
     manifest: PathBuf,
     install: PathBuf,
     name: String,
+    // Only an explicitly reviewed Steam discovery can grant this session-only approval.
+    discovered: bool,
 }
 impl std::fmt::Debug for SteamLaunchEvidence {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -574,12 +681,13 @@ impl SteamLaunchEvidence {
     /// Confirm the exact observation is still in an approved, local root, with
     /// the same manifest identity and corroborating nonlinked directory.
     pub(crate) fn validate(&self, approved_roots: &str) -> bool {
-        let Ok(roots) = parse_roots(approved_roots) else {
-            return false;
-        };
-        if !roots
-            .iter()
-            .any(|root| matches!(root.kind, RootKind::Steam) && root.path == self.root)
+        let approved = self.discovered
+            || parse_roots(approved_roots).is_ok_and(|roots| {
+                roots
+                    .iter()
+                    .any(|root| matches!(root.kind, RootKind::Steam) && root.path == self.root)
+            });
+        if !approved
             || self.manifest.parent() != Some(self.root.as_path())
             || !approved_directory(&self.root)
             || !approved_directory(&self.install)
@@ -620,6 +728,7 @@ fn steam_candidate(
             manifest: path.to_path_buf(),
             install,
             name: manifest.name,
+            discovered: false,
         };
         if !launch_evidence.contains(&evidence) {
             launch_evidence.push(evidence);
@@ -820,28 +929,57 @@ fn run_scan(roots: &[ScanRoot], progress: &Progress) -> ScanReport {
     report
 }
 
-fn start_scan(mut state: ScanState) {
+fn discover_steam(paths: Vec<PathBuf>, progress: &Progress) -> ScanReport {
+    let truncated = paths.len() > MAX_ROOTS;
+    let roots: Vec<_> = paths
+        .into_iter()
+        .take(MAX_ROOTS)
+        .map(|path| ScanRoot {
+            kind: RootKind::Steam,
+            path,
+        })
+        .collect();
+    let mut report = run_scan(&roots, progress);
+    report.steam_only = true;
+    report.limited |= truncated;
+    report
+}
+
+fn start_scan(mut state: ScanState, scanned_games: Signal<Vec<ScanCandidate>>, steam_only: bool) {
     if (state.active)().is_some() {
         return;
     }
-    let roots = match parse_roots(&(state.roots)()) {
-        Ok(roots) => roots,
-        Err(error) => {
-            state.message.set(ScanMessage::InvalidRoot(error));
-            return;
+    let manual_roots = if steam_only {
+        None
+    } else {
+        match parse_roots(&(state.roots)()) {
+            Ok(roots) => Some(roots),
+            Err(error) => {
+                state.message.set(ScanMessage::InvalidRoot(error));
+                return;
+            }
         }
     };
+    let baseline = scanned_games();
     let progress = Arc::new(Progress::default());
     state.active.set(Some(progress.clone()));
     state.report.set(None);
     state.checked.set(BTreeSet::new());
+    state.replace.set(false);
+    state.message.set(ScanMessage::Progress {
+        roots: 0,
+        entries: 0,
+    });
     state.page.set(0);
     let (sender, receiver) = mpsc::sync_channel(1);
     let worker_progress = progress.clone();
     if thread::Builder::new()
         .name("local-scan".into())
         .spawn(move || {
-            let result = run_scan(&roots, &worker_progress);
+            let result = match manual_roots {
+                Some(roots) => run_scan(&roots, &worker_progress),
+                None => discover_steam(crate::steam_libraries::discover(), &worker_progress),
+            };
             let _ = sender.send(result);
         })
         .is_err()
@@ -853,11 +991,12 @@ fn start_scan(mut state: ScanState) {
     spawn(async move {
         loop {
             match receiver.try_recv() {
-                Ok(report) => {
+                Ok(mut report) => {
                     state.active.set(None);
                     if progress.canceled.load(Ordering::Relaxed) {
                         state.message.set(ScanMessage::Canceled);
                     } else {
+                        report.baseline = baseline;
                         state.checked.set(
                             report
                                 .candidates
@@ -871,8 +1010,14 @@ fn start_scan(mut state: ScanState) {
                                 .filter_map(|candidate| candidate.stable_id.clone())
                                 .collect(),
                         );
+                        state.message.set(if report.roots.is_empty() {
+                            ScanMessage::NoLibraries
+                        } else if report.candidates.is_empty() {
+                            ScanMessage::NoCandidates
+                        } else {
+                            ScanMessage::Reviewing
+                        });
                         state.report.set(Some(report));
-                        state.message.set(ScanMessage::Reviewing);
                     }
                     break;
                 }
@@ -913,29 +1058,26 @@ pub(crate) fn render_scan_controls(
         report.candidates.len().div_ceil(REVIEW_PAGE_SIZE).max(1)
     });
     let page = (state.page)().min(page_count - 1);
-    let selected_count = (state.checked)().len();
+    let selected = (state.checked)();
+    let selected_count = selected.len();
+    let replacement = (state.replace)();
+    let custom_open = !roots_text.trim().is_empty()
+        || matches!(
+            (state.message)(),
+            ScanMessage::NoLibraries | ScanMessage::NoCandidates | ScanMessage::InvalidRoot(_)
+        );
+    let reviewing = report
+        .as_ref()
+        .is_some_and(|report| !report.candidates.is_empty());
     rsx! {
         section { class: "panel",
             h2 { {tr(lang, "Local scan", "Escaneo local")} }
-            p { {tr(lang, "Choose specific folders. Enter steam|path to a steamapps folder, epic|path to manifest folder, or folder|path to a game library. Launcher-specific folder prefixes are gog, ubisoft, xbox, and epic-folder. Add other Steam library folders explicitly.", "Elige carpetas específicas. Usa steam|ruta para steamapps, epic|ruta para manifiestos o folder|ruta para una biblioteca. Prefijos específicos: gog, ubisoft, xbox, epic-folder. Añade otras bibliotecas de Steam explícitamente.")} }
-            textarea {
-                rows: "5",
-                "aria-label": tr(lang, "Approved scan roots", "Carpetas aprobadas"),
-                value: "{roots_text}",
-                disabled: scanning,
-                oninput: move |event| state.roots.set(event.value()),
-            }
+            p {class:"muted", {tr(lang, "Find games on this computer using Steam’s local library list and manifests. No sign-in or API key required. Review the results before saving.", "Busca juegos en este equipo con la lista local de bibliotecas y los manifiestos de Steam. Sin iniciar sesión ni usar clave API. Revisa los resultados antes de guardarlos.")} }
             div { class: "button-row",
                 button {
-                    class: "ghost",
-                    disabled: scanning,
-                    onclick: move |_| state.roots.set(suggested_roots()),
-                    {tr(lang, "Suggest launcher folders", "Sugerir carpetas de plataformas")}
-                }
-                button {
-                    disabled: scanning,
-                    onclick: move |_| start_scan(state),
-                    {tr(lang, "Scan approved folders", "Escanear carpetas aprobadas")}
+                    disabled: scanning || reviewing,
+                    onclick: move |_| start_scan(state, scanned_games, true),
+                    {tr(lang, "Scan for Steam games", "Buscar juegos de Steam")}
                 }
                 if let Some(progress) = active {
                     button {
@@ -946,6 +1088,42 @@ pub(crate) fn render_scan_controls(
                             state.message.set(ScanMessage::CancelRequested);
                         },
                         {tr(lang, "Cancel scan", "Cancelar escaneo")}
+                    }
+                }
+            }
+            if !reviewing && !scanning {
+                details {class:"pool-preview", open: custom_open,
+                    summary { {tr(lang,"Choose folders or scan other launchers","Elegir carpetas o escanear otras plataformas")} }
+                    button {class:"ghost", onclick:move |_| {
+                        if let Some(path) = rfd::FileDialog::new().set_title(tr(lang,"Choose a steamapps folder","Elige una carpeta steamapps")).pick_folder() {
+                            let mut roots = (state.roots)();
+                            let line = format!("steam|{}",path.display());
+                            if path.to_str().is_none() || line.contains(['\r','\n']) || parse_roots(&line).is_err() {
+                                state.message.set(ScanMessage::InvalidRoot("Invalid scan roots."));
+                            } else if !roots.lines().any(|existing|existing.trim()==line) {
+                                if !roots.is_empty() {roots.push('\n');}
+                                roots.push_str(&line);
+                                state.roots.set(roots);
+                            }
+                        }
+                    },{tr(lang,"Choose steamapps folder","Elegir carpeta steamapps")}}
+                    p {class:"muted", {tr(lang, "Use one absolute path per line. Enter steam|path for steamapps, epic|path for manifests, or folder|path for game directories. Other prefixes include gog, ubisoft, xbox and epic-folder.", "Usa una ruta absoluta por línea. Escribe steam|ruta para steamapps, epic|ruta para manifiestos o folder|ruta para carpetas de juegos. Otros prefijos son gog, ubisoft, xbox y epic-folder.")} }
+                    textarea {
+                        rows: "4",
+                        "aria-label": tr(lang, "Approved scan roots", "Carpetas aprobadas"),
+                        value: "{roots_text}",
+                        oninput: move |event| state.roots.set(event.value()),
+                    }
+                    div { class: "button-row",
+                        button {
+                            class: "ghost",
+                            onclick: move |_| state.roots.set(suggested_roots()),
+                            {tr(lang, "Suggest launcher folders", "Sugerir carpetas de plataformas")}
+                        }
+                        button {
+                            onclick: move |_| start_scan(state, scanned_games, false),
+                            {tr(lang, "Scan approved folders", "Escanear carpetas aprobadas")}
+                        }
                     }
                 }
             }
@@ -965,12 +1143,23 @@ pub(crate) fn render_scan_controls(
                         }
                     }
                 }
-                p { {tr(lang, "Review each candidate. A missing or unchecked installation requires confirmation; launcher and ownership verification are unavailable.", "Revisa cada candidato. Una instalación ausente o sin comprobar requiere confirmación; la propiedad no se verifica.")} }
+                if !report.candidates.is_empty() {
+                {
+                    let duplicates = report.roots.iter().map(|root| root.observations).sum::<usize>().saturating_sub(report.candidates.len());
+                    let (new, matched, removed) = report.changes(&selected);
+                    let stale = report.baseline != scanned_games();
+                    rsx! {
+                        p {class:"kicker", {format!("{} · {} · {}",
+                            crate::localization::count_label(lang,new,"new","new","nuevo","nuevos"),
+                            crate::localization::count_label(lang,matched,"already scanned","already scanned","ya escaneado","ya escaneados"),
+                            crate::localization::count_label(lang,duplicates,"duplicate combined","duplicates combined","duplicado combinado","duplicados combinados"))} }
+                        p {class:"muted", {tr(lang,"Only manifest and folder matches are preselected. Local files can suggest installation. Ownership is unknown.","Solo se preseleccionan los manifiestos con carpeta. Los archivos locales sugieren la instalación. Se desconoce la propiedad.")} }
                 div { class: "scan-review",
                     for candidate in report.candidates.iter().skip(page * REVIEW_PAGE_SIZE).take(REVIEW_PAGE_SIZE).cloned() {
                         {
-                            let id = candidate.stable_id.unwrap_or_default();
-                            let checked = (state.checked)().contains(&id);
+                            let id = candidate.stable_id.as_deref().unwrap_or_default().to_string();
+                            let checked = selected.contains(&id);
+                            let steam_id = id.strip_prefix("steam:").map(str::to_owned);
                             rsx! {
                                 label { key: "{id}",
                                     input {
@@ -982,14 +1171,19 @@ pub(crate) fn render_scan_controls(
                                             state.checked.set(checked);
                                         }
                                     }
-                                    "{candidate.name} · "
+                                    if report.steam_only && steam_id.is_some() { {crate::steam_covers::preview(candidate.stable_id.as_deref(), &candidate.name)} }
+                                    span {
+                                    strong { "{candidate.name}" }
+                                    if let Some(app_id) = steam_id { small { " · Steam {app_id}" } }
+                                    br {}
                                     {if candidate.evidence.iter().any(|evidence| evidence.kind == ScanEvidenceKind::Manifest) {
                                         tr(lang, "Manifest + directory", "Manifiesto + carpeta")
                                     } else if candidate.evidence.iter().any(|evidence| evidence.kind == ScanEvidenceKind::ManifestMissingInstall) {
-                                        tr(lang, "Manifest; install unverified", "Manifiesto; instalación sin comprobar")
+                                        tr(lang, "Manifest only · check installation", "Solo manifiesto · comprueba la instalación")
                                     } else {
-                                        tr(lang, "Weak candidate", "Candidato sin confirmar")
+                                        tr(lang, "Unconfirmed game", "Juego sin confirmar")
                                     }}
+                                    }
                                 }
                             }
                         }
@@ -1002,18 +1196,44 @@ pub(crate) fn render_scan_controls(
                         button {class:"ghost",disabled:page+1>=page_count,onclick:move |_|state.page.set(page+1),{tr(lang,"Next review page","Página siguiente de revisión")}}
                     }
                 }
-                p {class:"muted", {format!("{}. {}",crate::localization::count_label(lang,selected_count,"selected across all pages","selected across all pages","seleccionado en todas las páginas","seleccionados en todas las páginas"),tr(lang,"Manifest and directory matches are preselected; weak candidates need your confirmation.","Los manifiestos con carpetas están preseleccionados; los candidatos débiles requieren confirmación."))} }
-                button {
-                    onclick: move |_| {
-                        let checked = (state.checked)();
-                        let selected: Vec<_> = report.candidates.iter().filter(|candidate| candidate.stable_id.as_ref().is_some_and(|id| checked.contains(id))).cloned().collect();
-                        let reviewed=report.selected_launch_evidence(&checked);
-                        state.launch_evidence.set(reviewed);
-                        scanned_games.set(selected);
+                p {class:"muted", {crate::localization::count_label(lang,selected_count,"selected across all pages","selected across all pages","seleccionado en todas las páginas","seleccionados en todas las páginas")} }
+                if removed > 0 && report.can_replace() {
+                    label {class:"button-row",
+                        input {r#type:"checkbox",checked:replacement,onchange:move |event|state.replace.set(event.checked())}
+                        {if report.steam_only {
+                            tr(lang, "Replace previous Steam scan results", "Reemplazar los resultados anteriores de Steam")
+                        } else {
+                            tr(lang, "Replace all previous scan results", "Reemplazar todos los resultados anteriores")
+                        }}
+                    }
+                    p {class:"muted", {crate::localization::count_label(lang,removed,"game removed on replacement","games removed on replacement","juego eliminado al reemplazar","juegos eliminados al reemplazar")} }
+                } else if removed > 0 {
+                    p {class:"muted", {tr(lang,"Partial scan. Previous games will be kept.","Escaneo parcial. Se conservan los juegos anteriores.")} }
+                }
+                if stale {p {role:"alert",{ScanMessage::Changed.label(lang)}}}
+                div {class:"button-row",
+                    button {
+                        disabled: stale || selected_count == 0,
+                        onclick: move |_| {
+                            if scanned_games() != report.baseline {
+                                state.message.set(ScanMessage::Changed);
+                                return;
+                            }
+                            let (games,evidence) = report.reviewed(&(state.checked)(),(state.replace)(),&(state.launch_evidence)());
+                            state.launch_evidence.set(evidence);
+                            scanned_games.set(games);
+                            state.report.set(None);
+                            state.message.set(ScanMessage::Applied);
+                        },
+                        {tr(lang, "Apply selected candidates", "Aplicar candidatos seleccionados")}
+                    }
+                    button { class:"ghost", onclick:move |_| {
                         state.report.set(None);
-                        state.message.set(ScanMessage::Applied);
-                    },
-                    {tr(lang, "Apply selected candidates", "Aplicar candidatos seleccionados")}
+                        state.message.set(ScanMessage::Canceled);
+                    }, {tr(lang,"Cancel preview","Cancelar vista previa")} }
+                }
+                    }
+                }
                 }
             }
         }
@@ -1023,6 +1243,121 @@ pub(crate) fn render_scan_controls(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Deliberately excluded from ordinary tests. Run only for a requested
+    // local smoke check. Never emit game titles, paths, IDs or owner fields.
+    #[test]
+    #[ignore = "requires a local Steam installation and explicit manual invocation"]
+    fn live_local_steam_round_trip() {
+        let report = discover_steam(crate::steam_libraries::discover(), &Progress::default());
+        let checked = report
+            .candidates
+            .iter()
+            .filter(|entry| {
+                entry
+                    .evidence
+                    .iter()
+                    .any(|item| item.kind == ScanEvidenceKind::Manifest)
+            })
+            .filter_map(|entry| entry.stable_id.clone())
+            .collect::<BTreeSet<_>>();
+        assert!(!checked.is_empty(), "No locally verified Steam games");
+        let (accepted, evidence) = report.reviewed(&checked, false, &[]);
+        let rows = accepted
+            .iter()
+            .filter_map(crate::SteamScanRecord::from_candidate)
+            .collect::<Vec<_>>();
+        assert_eq!(rows.len(), checked.len());
+        let serialized = serde_json::to_vec(&rows).unwrap();
+        let restored: Vec<crate::SteamScanRecord> = serde_json::from_slice(&serialized).unwrap();
+        assert!(restored
+            .iter()
+            .all(|entry| rows.contains(entry) && entry.to_candidate().evidence.is_empty()));
+        assert!(evidence.iter().all(|item| item.validate("")));
+        println!("Steam libraries {} • candidates {} • directory matches {} • launch evidence {} • restored {}",
+            report.roots.len(),report.candidates.len(),checked.len(),evidence.len(),restored.len());
+    }
+
+    #[test]
+    fn steam_discovery_reviews_by_id_and_scopes_replacement_to_steam() {
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fs::canonicalize(fixture.path()).unwrap();
+        for folder in ["first", "second"] {
+            let apps = path.join(folder).join("steamapps");
+            fs::create_dir_all(apps.join("common/Echo")).unwrap();
+            fs::write(
+                apps.join("appmanifest_101.acf"),
+                r#""AppState" { "appid" "101" "name" "Echo" "installdir" "Echo" }"#,
+            )
+            .unwrap();
+        }
+        let roots = vec![path.join("first/steamapps"), path.join("second/steamapps")];
+        let mut report = discover_steam(roots.clone(), &Progress::default());
+        assert_eq!(report.candidates.len(), 1);
+        assert_eq!(
+            report
+                .roots
+                .iter()
+                .map(|root| root.observations)
+                .sum::<usize>(),
+            2
+        );
+        let checked = BTreeSet::from(["steam:101".to_string()]);
+        let (initial, evidence) = report.reviewed(&checked, false, &[]);
+        assert_eq!(evidence.len(), 2);
+        assert!(evidence.iter().all(|item| item.validate("")));
+        assert!(report.reviewed(&BTreeSet::new(), false, &[]).1.is_empty());
+        let mut restored = initial[0].clone();
+        restored.evidence.clear();
+        restored.name = "Prior title".into();
+        let mut omitted = restored.clone();
+        omitted.stable_id = Some("steam:102".into());
+        let mut other = restored.clone();
+        other.stable_id = Some("epic:101".into());
+        report.baseline = vec![restored, omitted.clone(), other.clone()];
+        assert_eq!(report.changes(&checked), (0, 1, 1));
+        let (merged, renewed) = report.reviewed(&checked, false, &evidence);
+        assert_eq!(renewed, evidence);
+        assert_eq!(merged.len(), 3);
+        assert!(
+            merged.contains(&initial[0]) && merged.contains(&omitted) && merged.contains(&other)
+        );
+        let (replaced, _) = report.reviewed(&checked, true, &evidence);
+        assert_eq!(replaced.len(), 2);
+        assert!(replaced.contains(&other) && replaced.contains(&initial[0]));
+        report.limited = true;
+        assert_eq!(report.reviewed(&checked, true, &evidence).0, merged);
+        fs::remove_dir(roots[0].join("common/Echo")).unwrap();
+        fs::remove_dir(roots[1].join("common/Echo")).unwrap();
+        assert!(evidence.iter().all(|item| !item.validate("")));
+        let weak = discover_steam(roots, &Progress::default());
+        assert!(weak.reviewed(&checked, false, &evidence).1.is_empty());
+    }
+
+    #[test]
+    fn local_steam_discovery_rejects_path_titles_and_does_not_read_other_files_as_manifests() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(fixture.path()).unwrap();
+        fs::write(
+            root.join("appmanifest_77.acf"),
+            r#""appid" "77" "name" "D:\private\game""#,
+        )
+        .unwrap();
+        fs::write(root.join("loginusers.vdf"), "ignored").unwrap();
+        let result = discover_steam(vec![root.clone()], &Progress::default());
+        assert!(result.candidates.is_empty());
+        assert_eq!(result.skipped_entries, 1);
+        assert_eq!(result.roots[0].issues[&EntryIssue::InvalidTitle], 1);
+        assert!(!format!("{result:?}").contains("private"));
+        let list = root.join("libraryfolders.vdf");
+        fs::write(&list, "safe").unwrap();
+        assert_eq!(read_steam_library_list(&list).as_deref(), Some("safe"));
+        fs::File::create(&list)
+            .unwrap()
+            .set_len(MAX_MANIFEST_BYTES + 1)
+            .unwrap();
+        assert!(read_steam_library_list(&list).is_none());
+    }
 
     #[cfg(unix)]
     #[test]

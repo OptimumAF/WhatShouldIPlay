@@ -24,8 +24,10 @@ mod public_exchange;
 mod scan;
 mod shortlist;
 mod source_health;
+mod steam_covers;
 mod steam_import;
 mod steam_launch;
+mod steam_libraries;
 mod ui;
 use contracts::TopGamesPayloadContract;
 #[cfg(test)]
@@ -151,6 +153,8 @@ struct DesktopLocalState {
     settings: LocalSettings,
     #[serde(default)]
     steam_import_records: Vec<SteamImportRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    steam_scan_records: Vec<SteamScanRecord>,
     #[serde(default)]
     profiles: Vec<profiles::LocalProfile>,
     #[serde(default)]
@@ -221,6 +225,38 @@ impl Default for LocalSettings {
             scanned_weight: 1.0,
             spin_speed_profile: "balanced".into(),
             reduced_spin_animation: false,
+        }
+    }
+}
+
+/// Only the reviewed Steam identity and title survive a restart or backup.
+/// A fresh, approved scan supplies any installation and launch evidence.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SteamScanRecord {
+    app_id: u32,
+    name: String,
+}
+
+impl SteamScanRecord {
+    fn from_candidate(game: &provenance::ScanCandidate) -> Option<Self> {
+        let app_id = game
+            .stable_id
+            .as_deref()?
+            .strip_prefix("steam:")?
+            .parse::<u32>()
+            .ok()?;
+        (app_id > 0 && portable::valid_name(&game.name)).then(|| Self {
+            app_id,
+            name: game.name.clone(),
+        })
+    }
+
+    fn to_candidate(&self) -> provenance::ScanCandidate {
+        provenance::ScanCandidate {
+            stable_id: Some(format!("steam:{}", self.app_id)),
+            name: self.name.clone(),
+            evidence: Vec::new(),
         }
     }
 }
@@ -472,7 +508,13 @@ fn App() -> Element {
                 .map(SteamImportRecord::to_game)
                 .collect()
         }),
-        scanned_games: use_signal(Vec::<provenance::ScanCandidate>::new),
+        scanned_games: use_signal(|| {
+            initial_state
+                .steam_scan_records
+                .iter()
+                .map(SteamScanRecord::to_candidate)
+                .collect()
+        }),
         manual_games: use_signal(|| initial_manual_records),
         manual_text: use_signal(String::new),
         manual_edit_id: use_signal(String::new),
@@ -1083,6 +1125,10 @@ fn capture_local_state(
             .iter()
             .filter_map(SteamImportRecord::from_game)
             .collect(),
+        steam_scan_records: (data.scanned_games)()
+            .iter()
+            .filter_map(SteamScanRecord::from_candidate)
+            .collect(),
         settings: capture_local_settings(data, settings),
         profiles: (data.profiles.items)(),
         active_profile_id: (data.profiles.active)(),
@@ -1111,6 +1157,28 @@ fn restore_local_state(
             .map(SteamImportRecord::to_game)
             .collect(),
     );
+    // Applying a backup must never transfer launch approval. Keep unrelated
+    // session-only launchers even when replacing the portable Steam list.
+    if (data.scanned_games)()
+        .iter()
+        .filter_map(SteamScanRecord::from_candidate)
+        .ne(value.steam_scan_records.iter().cloned())
+    {
+        let mut candidates = data.scanned_games.write();
+        candidates.retain(|game| {
+            !game
+                .stable_id
+                .as_deref()
+                .is_some_and(|id| id.starts_with("steam:"))
+        });
+        candidates.extend(
+            value
+                .steam_scan_records
+                .iter()
+                .map(SteamScanRecord::to_candidate),
+        );
+        data.scan.launch_evidence.set(Vec::new());
+    }
     data.profiles.items.set(value.profiles);
     data.profiles.active.set(value.active_profile_id);
     data.category_overrides.set(value.category_overrides);

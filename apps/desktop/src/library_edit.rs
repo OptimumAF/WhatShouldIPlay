@@ -104,10 +104,12 @@ pub(crate) fn catalog_matches<'a>(
             let (owned, installed) = availability(game, attr);
             let collection = owned == Some(true)
                 || installed == Some(true)
-                || game
-                    .source_ids
-                    .iter()
-                    .any(|source| matches!(source, SourceId::Manual | SourceId::SteamImport));
+                || game.source_ids.iter().any(|source| {
+                    matches!(
+                        source,
+                        SourceId::Manual | SourceId::SteamImport | SourceId::Scan
+                    )
+                });
             if browse.scope == "collection" && !collection
                 || browse.scope == "discover" && collection
             {

@@ -402,7 +402,18 @@ pub(crate) fn render_settings_sidebar(
                     p { class: "muted", "{tr(lang, \"Adaptive mode uses explicit played or completed game signals to adjust source weights. Apply suggested weights for a persistent baseline.\", \"El modo adaptativo usa tus marcas de juegos jugados o completados para ajustar los pesos. Aplica sugerencias para una base persistente.\")}" }
                 }
             }
+            if matches!(active_settings_section().as_str(), "sources" | "library") {
+                {crate::scan::render_scan_controls(lang, scan, scanned_games)}
+                if !include_scanned() {
+                    p {class:"muted",{tr(lang,"Local games are currently excluded from the wheel.","Los juegos locales están excluidos de la ruleta.")}}
+                    button {class:"ghost",onclick:move |_|include_scanned.set(true),{tr(lang,"Include local games","Incluir juegos locales")}}
+                }
+                if let Some(error) = manual_storage_error() {
+                    p { role: "alert", "{crate::localization::storage_notice(lang,&error)}" }
+                }
+            }
             if active_settings_section() == "sources" {
+                {crate::steam_import::render_import(lang,steam_controls,steam_import_games,steam_api_key,steam_id,steam_import_status)}
                 section { class: "panel",
                     h2 { "{tr(lang, \"Online Sources\", \"Fuentes en línea\")}" }
                     div { class: "button-row",
@@ -477,7 +488,6 @@ pub(crate) fn render_settings_sidebar(
                     {crate::source_health::render_health(lang, &source_health(), loading_sources)}
                 }
 
-                {crate::steam_import::render_import(lang,steam_controls,steam_import_games,steam_api_key,steam_id,steam_import_status)}
             }
             if active_settings_section() == "library" {
                 section { class: "panel",
@@ -496,11 +506,6 @@ pub(crate) fn render_settings_sidebar(
                         }
                     }
                     p { class: "muted", "{tr(lang, \"Manual games\", \"Juegos manuales\")}: {manual_games().len()} | {tr(lang, \"Local candidates\", \"Posibles juegos locales\")}: {scanned_games().len()}" }
-                    {crate::scan::render_scan_controls(lang, scan, scanned_games)}
-                    if let Some(error) = manual_storage_error() {
-                        p { role: "alert", "{crate::localization::storage_notice(lang,&error)}" }
-                    }
-                    p { class: "muted", "{tr(lang, \"Scan results are local candidates, not verified installations or proof of ownership.\", \"Los resultados del escaneo son posibles juegos locales, no instalaciones verificadas ni prueba de propiedad.\")}" }
                 }
             }
         }

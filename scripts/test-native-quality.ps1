@@ -110,7 +110,7 @@ function New-Workspace([string]$Case,[int]$Count){
     } elseif($Count -gt 0) {
         $records=@(for($i=1;$i -le $Count;$i++){ @{id=('manual:quality-'+$i);name=('Synthetic Title {0:D5}' -f $i)} })
     }
-    if($Case -eq 'couch'){
+    if($Case -in 'couch','steam-import'){
         # Synthetic evidence only. There is no executable and no real Steam
         # installation. The test cancels the review without opening a protocol.
         $steamApps=Join-Path $dir 'synthetic-steamapps'
@@ -123,6 +123,10 @@ function New-Workspace([string]$Case,[int]$Count){
     "installdir" "SyntheticFixture"
 }
 '@ | Set-Content -LiteralPath (Join-Path $steamApps 'appmanifest_99999999.acf') -Encoding utf8NoBOM
+        if($Case -eq 'steam-import'){
+            '"AppState" { "appid" "99999998" "name" "Missing directory" "installdir" "Missing" }' |
+                Set-Content -LiteralPath (Join-Path $steamApps 'appmanifest_99999998.acf') -Encoding utf8NoBOM
+        }
         $settings.approved_scan_roots='steam|'+$steamApps
     }
     $state=@{version=4;state=@{

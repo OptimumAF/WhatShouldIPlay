@@ -131,6 +131,14 @@ pub(crate) fn parse_steam_file(text: &str) -> Result<SteamPreview> {
             .and_then(|value| value.get("steamImportGames"))
             .and_then(Value::as_array)
             .ok_or("Portable backup has no Steam game list.")?;
+        // A local manifest carries no account observation. The full backup
+        // reader can restore that distinction. A partial Steam import cannot.
+        if rows.iter().any(|row| {
+            row.get("manifestOnly")
+                .is_some_and(|flag| flag.as_bool() != Some(false))
+        }) {
+            return Err("Use full backup restore to keep locally scanned games separate.".into());
+        }
         let items = rows
             .iter()
             .map(|row| parse_row(row, "appId", "score"))
@@ -243,6 +251,7 @@ fn localized_status(lang: UiLang, status: &str) -> String {
         "Steam response interrupted." => "Se interrumpió la respuesta de Steam.",
         "Steam returned an unsuccessful response." => "Steam devolvió una respuesta de error.",
         "Steam returned invalid UTF-8." => "Steam devolvió UTF-8 inválido.",
+        "Use full backup restore to keep locally scanned games separate." => "Usa la restauración completa para conservar los juegos escaneados por separado.",
         "Unsupported portable Steam backup version." => {
             "Versión de copia portátil de Steam no compatible."
         }
@@ -481,8 +490,8 @@ pub(crate) fn render_import(
     let text = (controls.text)();
     rsx! {
         section {class:"panel",
-            h2 { {tr(lang,"Steam library import","Importar biblioteca de Steam")} }
-            p {class:"muted", {tr(lang,"Review Steam GetOwnedGames JSON, a portable Steam list, or CSV with appid and name. Import establishes a library observation, not installation. Account credentials stay in memory.","Revisa JSON GetOwnedGames, una copia portátil de Steam o CSV con appid y name. Importar refleja la biblioteca, no la instalación. Las credenciales permanecen en memoria.")} }
+            h2 { {tr(lang,"Import a Steam library file","Importar un archivo de biblioteca de Steam")} }
+            p {class:"muted", {tr(lang,"To include games you haven’t installed, open or paste GetOwnedGames JSON, a portable Steam list or a CSV with appid and name. Only the imported list changes.","Para incluir juegos que no hayas instalado, abre o pega JSON GetOwnedGames, una lista portátil de Steam o un CSV con appid y name. Solo cambia la lista importada.")} }
             textarea {rows:"4","aria-label":tr(lang,"Steam JSON or CSV","JSON o CSV de Steam"),value:"{text}",disabled:busy,oninput:move |event|{controls.text.set(event.value());controls.preview.set(None);status.set(String::new());}}
             div {class:"button-row",
                 button {class:"ghost",disabled:busy,onclick:move |_|{
@@ -501,8 +510,8 @@ pub(crate) fn render_import(
                     match parse_steam_file(&(controls.text)()){Ok(value)=>{controls.preview.set(Some(ImportPlan{proposal:value,baseline:observations(&games()),origin:PreviewOrigin::File}));status.set("Review the proposed changes.".into());},Err(error)=>{controls.preview.set(None);status.set(error);}}
                 },{tr(lang,"Preview Steam file","Revisar archivo de Steam")}}
             }
-            details {summary { {tr(lang,"Import directly with Steam Web API","Importar con Steam Web API")} }
-                p {class:"muted",{tr(lang,"Enter your 32-character API key and numeric SteamID64. The library must be publicly accessible.","Introduce tu clave API de 32 caracteres y SteamID64 numérico. La biblioteca debe ser pública.")}}
+            details {class:"pool-preview",summary { {tr(lang,"Optional Steam Web API import","Importación opcional con Steam Web API")} }
+                p {class:"muted",{tr(lang,"Enter your 32-character API key and numeric SteamID64 to request a public library. You can clear both after preview.","Introduce tu clave API de 32 caracteres y SteamID64 numérico para consultar una biblioteca pública. Puedes borrar ambos tras la vista previa.")}}
                 div {class:"input-grid",
                     label {span {{tr(lang,"Steam Web API key","Clave de Steam Web API")}} input {r#type:"password",value:"{key}",autocomplete:"off",oninput:move |event|{controls.credentials_changed(status);key.set(event.value());}}}
                     label {span {"SteamID64"} input {value:"{steam_id}",autocomplete:"off",oninput:move |event|{controls.credentials_changed(status);steam_id.set(event.value());}}}
@@ -580,6 +589,16 @@ mod tests {
             let repeated = reviewed_games(&next, incoming.clone(), replace);
             assert_eq!(observations(&repeated), observations(&next));
         }
+    }
+
+    #[test]
+    fn partial_steam_import_cannot_turn_local_observations_into_ownership() {
+        let backup = r#"{"version":2,"steamImport":{"steamImportGames":[{"appId":42,"name":"Local","manifestOnly":true},{"appId":43,"name":"Library"}]}}"#;
+        assert!(parse_steam_file(backup)
+            .unwrap_err()
+            .contains("full backup restore"));
+        let imported = parse_steam_file(&backup.replace("true", "false")).unwrap();
+        assert_eq!(imported.games.len(), 2);
     }
 
     #[test]

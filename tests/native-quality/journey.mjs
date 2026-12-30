@@ -239,6 +239,35 @@ try {
     await runCategoryJourney({page,state,shot,check,nav,pool,button,root,phase,mark});
   } else if (phase === "steam-import" || phase === "steam-restart") {
     await nav("Settings").click();
+    const local = button("Scan for Steam games");
+    await expect(local).toBeVisible();
+    const api = page.getByLabel("Steam Web API key", {exact:true});
+    await expect(api).toBeHidden();
+    await page.getByText("Optional Steam Web API import", {exact:true}).click();
+    await expect(api).toBeVisible();
+    await page.getByText("Optional Steam Web API import", {exact:true}).click();
+    const scans = () => state().steam_scan_records ?? [];
+    const accepted = [{app_id:99999999,name:"Synthetic Couch Launch Candidate"}];
+    if (phase === "steam-restart") {
+      assert.deepEqual(scans(), accepted);
+      check("Steam scan records reopened with only App ID and title");
+    }
+    await button("Scan approved folders").click();
+    const applyScan = button("Apply selected candidates");
+    await expect(applyScan).toBeVisible({timeout:15000});
+    await expect(page.getByRole("checkbox", {name:/Synthetic Couch Launch Candidate/})).toBeChecked();
+    await expect(page.getByRole("checkbox", {name:/Missing directory/})).not.toBeChecked();
+    if (phase === "steam-import") {
+      await shot("local-scan-review",applyScan);
+      await button("Cancel preview").click();
+      assert.deepEqual(scans(), []);
+      await button("Scan approved folders").click();
+    } else {
+      await expect(page.getByText(/1 already scanned/)).toBeVisible();
+    }
+    await applyScan.click();
+    await expect.poll(scans).toEqual(accepted);
+    check("Steam scan keeps only reviewed installs and leaves the optional API closed");
     const field = page.getByLabel("Steam JSON or CSV", { exact: true });
     const review = async value => {
       await field.fill(value);

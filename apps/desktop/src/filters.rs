@@ -399,10 +399,12 @@ impl LocalFilters {
             });
         let in_collection = owned
             || installed
-            || observed
-                .source_ids
-                .iter()
-                .any(|source| matches!(source, SourceId::Manual | SourceId::SteamImport));
+            || observed.source_ids.iter().any(|source| {
+                matches!(
+                    source,
+                    SourceId::Manual | SourceId::SteamImport | SourceId::Scan
+                )
+            });
         if matches!(self.collection_scope.as_str(), "my-list" | "collection") && !in_collection
             || self.collection_scope == "discover" && in_collection
         {

@@ -427,6 +427,15 @@ pub(crate) fn validate_desktop_state(state: &DesktopLocalState) -> io::Result<()
             return Err(invalid_data("invalid Steam import record"));
         }
     }
+    let mut scan_ids = HashSet::new();
+    for record in &state.steam_scan_records {
+        if record.app_id == 0
+            || !crate::portable::valid_name(&record.name)
+            || !scan_ids.insert(record.app_id)
+        {
+            return Err(invalid_data("invalid Steam scan record"));
+        }
+    }
     if state.collections.len() > 1000 {
         return Err(invalid_data("too many collections"));
     }
@@ -1155,6 +1164,51 @@ mod tests {
         save_desktop_state_at(&path, &migrated).unwrap();
         assert_eq!(load(), migrated);
         assert_eq!(std::fs::read(&old).unwrap(), bytes);
+    }
+
+    #[test]
+    fn accepted_steam_scan_restarts_with_only_the_game_identity() {
+        use crate::provenance::{LauncherId, ScanCandidate, ScanEvidence, ScanEvidenceKind};
+        use crate::{DesktopLocalState, SteamScanRecord};
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("desktop-state.v4.json");
+        let mut candidate = ScanCandidate {
+            stable_id: Some("steam:123".into()),
+            name: "Stars Above".into(),
+            evidence: vec![ScanEvidence {
+                launcher: LauncherId::Steam,
+                kind: ScanEvidenceKind::Manifest,
+            }],
+        };
+        let mut state = DesktopLocalState::default();
+        save_desktop_state_at(&path, &state).unwrap();
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("steam_scan_records"));
+        state
+            .steam_scan_records
+            .push(SteamScanRecord::from_candidate(&candidate).unwrap());
+        save_desktop_state_at(&path, &state).unwrap();
+        let restored = super::read_current(&path).unwrap();
+        assert_eq!(restored, state);
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            json["state"]["steam_scan_records"],
+            serde_json::json!([{"app_id":123, "name":"Stars Above"}])
+        );
+        let saved = restored.steam_scan_records[0].to_candidate();
+        assert_eq!(saved.stable_id, candidate.stable_id);
+        assert_eq!(saved.name, candidate.name);
+        assert!(saved.evidence.is_empty());
+        for invalid in ["scan:local", "steam:0", "steam:4294967296", "steam:4/../7"] {
+            candidate.stable_id = Some(invalid.into());
+            assert!(SteamScanRecord::from_candidate(&candidate).is_none());
+        }
+        let first = state.steam_scan_records[0].clone();
+        state.steam_scan_records.push(first);
+        assert!(save_desktop_state_at(&path, &state).is_err());
+        assert_eq!(super::read_current(&path).unwrap(), restored);
     }
 
     #[test]

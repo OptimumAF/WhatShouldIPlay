@@ -545,9 +545,18 @@ pub(crate) fn render_wheel_panel(
                     div { class: "import-empty-state-copy",
                         p { class: "kicker", "{tr(lang, \"Quick Start\", \"Inicio rápido\")}" }
                         h3 { "{tr(lang, \"Start by building a pool\", \"Empieza creando una lista de juegos\")}" }
-                        p { class: "muted", "{tr(lang, \"No games are ready to spin yet. Add manual picks, import Steam ownership, or scan local libraries from here.\", \"Todavía no hay juegos disponibles. Añade juegos manuales, importa tu biblioteca de Steam o escanea tus bibliotecas locales.\")}" }
+                        p { class: "muted", "{tr(lang, \"No games are ready to spin yet. Scan your local Steam games, add manual picks or import a saved library.\", \"Todavía no hay juegos disponibles. Busca juegos locales de Steam, añade juegos manuales o importa una biblioteca guardada.\")}" }
                     }
                     div { class: "import-empty-grid",
+                        button {
+                            class: "ghost import-empty-card",
+                            onclick: move |_| {
+                                active_task.set("library".to_string());
+                                active_settings_section.set("library".to_string());
+                            },
+                            strong { "{tr(lang, \"Scan for Steam games\", \"Buscar juegos de Steam\")}" }
+                            span { "{tr(lang, \"Find installed games without signing in.\", \"Busca juegos instalados sin iniciar sesión.\")}" }
+                        }
                         button {
                             class: "ghost import-empty-card",
                             onclick: move |_| {
@@ -563,17 +572,8 @@ pub(crate) fn render_wheel_panel(
                                 active_task.set("settings".to_string());
                                 active_settings_section.set("sources".to_string());
                             },
-                            strong { "{tr(lang, \"Import Steam account\", \"Importar cuenta de Steam\")}" }
-                            span { "{tr(lang, \"Open Sources and pull owned games with your Steam Web API credentials.\", \"Abre Fuentes y trae juegos propios con tus credenciales de Steam Web API.\")}" }
-                        }
-                        button {
-                            class: "ghost import-empty-card",
-                            onclick: move |_| {
-                                active_task.set("library".to_string());
-                                active_settings_section.set("library".to_string());
-                            },
-                            strong { "{tr(lang, \"Scan local libraries\", \"Escanear bibliotecas locales\")}" }
-                            span { "{tr(lang, \"Review approved folders and scan local libraries.\", \"Revisa las carpetas aprobadas y escanea bibliotecas locales.\")}" }
+                            strong { "{tr(lang, \"Import a Steam library\", \"Importar biblioteca de Steam\")}" }
+                            span { "{tr(lang, \"Use a saved file or the optional Steam Web API.\", \"Usa un archivo guardado o la API opcional de Steam.\")}" }
                         }
                     }
                 }

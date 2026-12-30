@@ -15,7 +15,8 @@ use crate::{
     profiles::LocalProfile,
     provenance::SourceId,
     restore_local_state, tr, DesktopDataState, DesktopLocalState, DesktopSettingsState,
-    DesktopSpinState, LocalSettings, ManualGameRecord, SpinHistoryItem, SteamImportRecord, UiLang,
+    DesktopSpinState, LocalSettings, ManualGameRecord, SpinHistoryItem, SteamImportRecord,
+    SteamScanRecord, UiLang,
 };
 
 const MAX_BYTES: usize = 10 * 1024 * 1024;
@@ -288,6 +289,8 @@ struct WireSteamGame {
     source: SourceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     score: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    manifest_only: bool,
 }
 fn default_steam_source() -> SourceId {
     SourceId::SteamImport
@@ -509,6 +512,13 @@ pub(crate) fn export_journal(events: &[crate::journal::JournalEvent]) -> Result<
     Ok((text, count))
 }
 fn export_backup(state: &DesktopLocalState) -> Result<String> {
+    // The shared format permits a single row per App ID. Prefer the richer
+    // account observation when both sources identified the same game.
+    let imported_ids: HashSet<_> = state
+        .steam_import_records
+        .iter()
+        .map(|item| item.app_id)
+        .collect();
     let name_for_id = |id: &str| {
         state
             .manual_records
@@ -518,6 +528,13 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
             .or_else(|| {
                 state
                     .steam_import_records
+                    .iter()
+                    .find(|record| format!("steam:{}", record.app_id) == id)
+                    .map(|record| record.name.clone())
+            })
+            .or_else(|| {
+                state
+                    .steam_scan_records
                     .iter()
                     .find(|record| format!("steam:{}", record.app_id) == id)
                     .map(|record| record.name.clone())
@@ -594,7 +611,24 @@ fn export_backup(state: &DesktopLocalState) -> Result<String> {
                     app_id: Some(item.app_id),
                     source: SourceId::SteamImport,
                     score: item.score,
+                    manifest_only: false,
                 })
+                .chain(
+                    state
+                        .steam_scan_records
+                        .iter()
+                        .filter(|item| {
+                            !imported_ids.contains(&u64::from(item.app_id))
+                                && valid_name(&item.name)
+                        })
+                        .map(|item| WireSteamGame {
+                            name: item.name.clone(),
+                            app_id: Some(u64::from(item.app_id)),
+                            source: SourceId::SteamImport,
+                            score: None,
+                            manifest_only: true,
+                        }),
+                )
                 .collect(),
         }),
         exclusions: Some(WireExclusions {
@@ -896,28 +930,47 @@ fn candidate_state(
     }
     if let Some(import) = &backup.steam_import {
         let mut games = Vec::new();
+        let mut scans = Vec::new();
+        let mut ids = HashSet::new();
         for game in &import.steam_import_games {
             let Some(app_id) = game.app_id else {
+                if game.manifest_only {
+                    return Err("Invalid Steam import record".into());
+                }
                 continue;
             };
-            if app_id == 0 || app_id > u64::from(u32::MAX) || !valid_name(&game.name) {
+            if app_id == 0
+                || app_id > u64::from(u32::MAX)
+                || !valid_name(&game.name)
+                || game.source != SourceId::SteamImport
+            {
                 return Err("Invalid Steam import record".into());
             }
-            games.push(SteamImportRecord {
-                app_id,
-                name: game.name.clone(),
-                rank: None,
-                score: game.score,
-            });
-        }
-        let unique: HashSet<_> = games.iter().map(|item| item.app_id).collect();
-        if unique.len() != games.len() {
-            return Err("Duplicate Steam game ID".into());
+            if !ids.insert(app_id) {
+                return Err("Duplicate Steam game ID".into());
+            }
+            if game.manifest_only {
+                scans.push(SteamScanRecord {
+                    app_id: app_id as u32,
+                    name: game.name.clone(),
+                });
+            } else {
+                games.push(SteamImportRecord {
+                    app_id,
+                    name: game.name.clone(),
+                    rank: None,
+                    score: game.score,
+                });
+            }
         }
         if replace {
             next.steam_import_records = games;
+            next.steam_scan_records = scans;
         } else {
             merge_unique(&mut next.steam_import_records, games, |game| {
+                game.app_id.to_string()
+            });
+            merge_unique(&mut next.steam_scan_records, scans, |game| {
                 game.app_id.to_string()
             });
         }
@@ -1321,6 +1374,11 @@ pub(crate) fn render_backup(
                     crate::localization::count(lang,preview.before.history.len()),crate::localization::count(lang,preview.after.history.len()),tr(lang,"history entries","entradas del historial"),
                     crate::localization::count(lang,preview.before.profiles.len()),crate::localization::count(lang,preview.after.profiles.len()),tr(lang,"profiles","perfiles"),
                     crate::localization::count(lang,preview.before.category_overrides.len()),crate::localization::count(lang,preview.after.category_overrides.len()),tr(lang,"category overrides","categorías personalizadas"))} }
+                if preview.before.steam_scan_records != preview.after.steam_scan_records || preview.before.steam_import_records != preview.after.steam_import_records {
+                    p { {format!("{} → {} {} · {} → {} {}",
+                        crate::localization::count(lang,preview.before.steam_scan_records.len()),crate::localization::count(lang,preview.after.steam_scan_records.len()),tr(lang,"saved Steam candidates","candidatos de Steam guardados"),
+                        crate::localization::count(lang,preview.before.steam_import_records.len()),crate::localization::count(lang,preview.after.steam_import_records.len()),tr(lang,"imported Steam games","juegos importados de Steam"))} }
+                }
                 button {disabled:busy,onclick:move |_|{
                     if capture_local_state(data,settings,spin)!=preview.before{
                         backup.preview.set(None);backup.message.set("Workspace changed. Preview again.".into());return;
@@ -1589,6 +1647,76 @@ mod tests {
             1001
         );
     }
+    #[test]
+    fn portable_steam_manifest_retains_identity_without_claiming_ownership_or_installation() {
+        let snapshot = parse_backup(r#"{"version":2,"steamImport":{"steamImportGames":[
+            {"appId":7,"name":"Fog","source":"steamImport","manifestOnly":true,"installDir":"D:\\private","score":42},
+            {"appId":9,"name":"Echo","source":"steamImport","score":11}
+        ]}}"#).unwrap();
+        let mut current = DesktopLocalState::default();
+        current.steam_scan_records.push(SteamScanRecord {
+            app_id: 12,
+            name: "Stars".into(),
+        });
+        let merged = candidate_state(&current, &snapshot, false).unwrap();
+        assert_eq!(merged.steam_scan_records.len(), 2);
+        assert_eq!(candidate_state(&merged, &snapshot, false).unwrap(), merged);
+        let restored = candidate_state(&current, &snapshot, true).unwrap();
+        assert_eq!(restored.steam_import_records.len(), 1);
+        assert_eq!(restored.steam_import_records[0].app_id, 9);
+        assert_eq!(restored.steam_scan_records.len(), 1);
+        let candidate = restored.steam_scan_records[0].to_candidate();
+        assert_eq!(candidate.stable_id.as_deref(), Some("steam:7"));
+        assert!(candidate.evidence.is_empty());
+        let exported = export_backup(&restored).unwrap();
+        let wire: serde_json::Value = serde_json::from_str(&exported).unwrap();
+        assert_eq!(
+            wire["steamImport"]["steamImportGames"],
+            serde_json::json!([
+                {"name":"Echo","appId":9,"source":"steamImport","score":11},
+                {"name":"Fog","appId":7,"source":"steamImport","manifestOnly":true}
+            ])
+        );
+        assert_eq!(
+            candidate_state(
+                &DesktopLocalState::default(),
+                &parse_backup(&exported).unwrap(),
+                true
+            )
+            .unwrap(),
+            restored
+        );
+        let mut both = restored;
+        both.steam_scan_records.push(SteamScanRecord {
+            app_id: 9,
+            name: "Other".into(),
+        });
+        assert_eq!(
+            parse_backup(&export_backup(&both).unwrap())
+                .unwrap()
+                .steam_import
+                .unwrap()
+                .steam_import_games
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn portable_steam_rejects_invalid_or_ambiguous_manifest_identities() {
+        for rows in [
+            r#"{"name":"Invalid","manifestOnly":true}"#,
+            r#"{"appId":0,"name":"Invalid","manifestOnly":true}"#,
+            r#"{"appId":4294967296,"name":"Invalid","manifestOnly":true}"#,
+            r#"{"appId":1,"name":"D:\\private","manifestOnly":true}"#,
+            r#"{"appId":1,"name":"Echo","manifestOnly":true},{"appId":1,"name":"Another"}"#,
+        ] {
+            let input = format!(r#"{{"version":2,"steamImport":{{"steamImportGames":[{rows}]}}}}"#);
+            let backup = parse_backup(&input).unwrap();
+            assert!(candidate_state(&DesktopLocalState::default(), &backup, true).is_err());
+        }
+    }
+
     #[test]
     fn actual_web_v2_fixture_imports_and_reexports_supported_identity_context_and_events() {
         let backup =

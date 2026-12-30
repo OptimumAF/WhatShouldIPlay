@@ -42,6 +42,14 @@ All project workflows now require manual dispatch. Run refresh, checks, review a
 
 [Keyboard follow-up #118](https://github.com/OptimumAF/WhatShouldIPlay/issues/118) is included on main for the next authorized rollout. The published 6a9941d still drops Firefox keyboard focus during feed retry. Tab returns to the button. Leave the current deployment in place.
 
+## December 30, 2026 UTC · Five remaining issues
+
+The latest integrated application revision on main is [7f05bca](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f05bca3bbf73fb454b83ebcf3aceea013a4f7cb). [0808c8b](https://github.com/OptimumAF/WhatShouldIPlay/commit/0808c8be43a3888bb0007d85d35066559ff5e2df) includes the subsequent test and session materials. Use the remote lookup above for the tip including this record. The [verification log](verification-log.md) links the manual runs and records coverage by issue. There were no deployments or new packages.
+
+The three Sol handoffs used D:/Worktrees/wsip-final-steam69 (#69), wsip-final-gist73 (#73) and wsip-final-group85 (#85). The coordinator owned wsip-final-review83, wsip-final-native86 and wsip-final-integrated under the same parent. The Steam harness changes in the integrated checkout were copied byte for byte into 0808c8b. Leave the worktrees and local evidence intact. No workers remain active.
+
+Windows results are under D:/Worktrees/wsip-final-integrated/test-results/native-quality in run-8fa0b705 (couch), run-0b1a02f6 (group), run-f29887eb (journey and restart) and run-bb9a9363 (Steam import and restart). The dedicated Windows harness option is `-Only steam-import`. Build and browser evidence, including first failures and successful reruns, is in D:/Dev/_Temp/wsip-remaining-20261229. Keep those reports and screenshots for acceptance review. All four manual validation workflows passed. Only the macOS job needed a manual retry after a hosted capacity cancellation. No live account or participant results were collected.
+
 ## Open evidence and next actions
 
 Use #49 for completed work across all phases. Five tickets still require external evidence or authorization.

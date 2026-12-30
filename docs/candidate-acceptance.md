@@ -6,6 +6,8 @@ The reviewed desktop candidate is [7f30c420aa8caaad42fe0e4d334e082147765a34](htt
 
 [Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) owns acceptance for all phases. [Client support](feature-parity.md) defines available features. [The log](verification-log.md) records failures as well as passes. The core under review is local choice without an account, explanation of the result, library editing, session rules, shortlist, journal, recovery and portable backup. The web build supports offline reopening after a complete cache. Desktop provides a local workspace, scan review and platform-specific launch controls. No open roadmap item has been waived.
 
+The December 30 [engineering checks](verification-log.md) used [7f05bca](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f05bca3bbf73fb454b83ebcf3aceea013a4f7cb) on main. They cover the newer Steam import, Gist conflict, group membership and controller fixes. Use this code or a verified successor for the [individual and group sessions](usability-session.md). The published site and the earlier desktop package both predate these changes.
+
 ## Candidate evidence
 
 | Target | Evidence | Limits |

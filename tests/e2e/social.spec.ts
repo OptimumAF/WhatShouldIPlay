@@ -162,3 +162,45 @@ test("pass-and-play group requires common confirmed capacity, crossplay and read
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("Friend Canary");
   expect(outside).toEqual([]);
 });
+
+test("removing a participant requires fresh crossplay evidence and consent for the remaining group", async ({ page }) => {
+  await seed(page, [{ id: "manual:group-coop", name: "Group Co-op" }]);
+  const group = page.locator(".social-group");
+  await group.locator(":scope > summary").press("Enter");
+  const add = group.getByRole("button", { name: "Add participant" });
+  await add.click();
+  const people = group.locator(".group-person");
+  await people.nth(2).getByRole("combobox", { name: "Platform", exact: true }).selectOption("mac");
+  await group.getByLabel("Find group titles").fill("Group Co-op");
+  for (const person of await people.all()) {
+    await person.getByText(/Own and can play/).click();
+    await person.getByRole("checkbox", { name: /Group Co-op/ }).check();
+  }
+  const limit = group.getByLabel("Maximum simultaneous players");
+  const crossplay = group.getByLabel("Cross-platform play confirmed for this group");
+  const consent = group.getByLabel("Ready and consent to the group draw");
+  const draw = group.getByRole("button", { name: "Pick for the group" });
+  await limit.fill("3");
+  await crossplay.check();
+  for (const checkbox of await consent.all()) await checkbox.check();
+  await draw.click();
+  await expect(group.locator(".group-result")).toContainText("Group Co-op");
+
+  await people.nth(1).getByRole("button", { name: "Remove participant" }).click();
+  await expect(people).toHaveCount(2);
+  await expect(group.locator(".group-result")).toHaveCount(0);
+  await expect(limit).toHaveValue("3");
+  await expect(crossplay).not.toBeChecked();
+  await expect(group.locator(".group-pool-summary")).toContainText("1 lacks cross-platform confirmation");
+  for (const checkbox of await consent.all()) await expect(checkbox).not.toBeChecked();
+  await crossplay.check();
+  await consent.first().check();
+  await expect(draw).toBeDisabled();
+  await consent.last().check();
+  await expect(draw).toBeEnabled();
+
+  await add.click();
+  await expect(people.nth(1).getByLabel("Participant name")).toHaveValue("Player 3");
+  await expect(people.nth(2).getByLabel("Participant name")).toHaveValue("Player 4");
+  await expect(draw).toBeDisabled();
+});

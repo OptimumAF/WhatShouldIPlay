@@ -10,9 +10,11 @@ interface GroupPickPanelProps {
   catalog: readonly PoolGame[];
   attributes?: SelectionAttributeMap;
 }
-const createParticipant = (index: number, spanish: boolean | undefined): GroupParticipant => ({
-  id: crypto.randomUUID(), name: spanish ? `Jugador ${index}` : `Player ${index}`, platform: "windows", confirmedGameIds: [], ready: false,
-});
+const createParticipant = (index: number, spanish: boolean | undefined, existing: readonly GroupParticipant[] = []): GroupParticipant => {
+  const prefix = spanish ? "Jugador" : "Player";
+  while (existing.some((participant) => participant.name.trim() === `${prefix} ${index}`)) index++;
+  return { id: crypto.randomUUID(), name: `${prefix} ${index}`, platform: "windows", confirmedGameIds: [], ready: false };
+};
 
 export const GroupPickPanel = ({ catalog, attributes = {} }: GroupPickPanelProps) => {
   const { i18n } = useTranslation();
@@ -38,6 +40,11 @@ export const GroupPickPanel = ({ catalog, attributes = {} }: GroupPickPanelProps
   const clearResult = () => { drawLock.current = false; setResult(null); setAccepted(false); };
   const clearReady = () => {
     setParticipants((current) => current.map((participant) => ({ ...participant, ready: false })));
+    clearResult();
+  };
+  const changeRoster = (members: GroupParticipant[]) => {
+    setEvidence((current) => ({ ...current, crossplayConfirmedIds: [] }));
+    setParticipants(members.map((member) => ({ ...member, ready: false })));
     clearResult();
   };
   const updateParticipant = (id: string, update: (participant: GroupParticipant) => GroupParticipant) => {
@@ -98,17 +105,14 @@ export const GroupPickPanel = ({ catalog, attributes = {} }: GroupPickPanelProps
                 setParticipants((current) => current.map((entry) => entry.id === participant.id ? { ...entry, ready } : entry));
                 if (!ready && !accepted) clearResult();
               }} /><span>{l("Ready and consent to the group draw", "Listo y de acuerdo con la selección grupal")}</span></label>
-            {participants.length > 2 && <button type="button" className="ghost" onClick={() => {
-              setParticipants((current) => current.filter((entry) => entry.id !== participant.id).map((entry) => ({ ...entry, ready: false })));
-              clearResult();
-            }}>{l("Remove participant", "Eliminar participante")}</button>}
+            {participants.length > 2 && <button type="button" className="ghost" onClick={() =>
+              changeRoster(participants.filter((entry) => entry.id !== participant.id))
+            }>{l("Remove participant", "Eliminar participante")}</button>}
           </fieldset>)}
         </div>
-        {participants.length < 8 && <button type="button" className="ghost" onClick={() => {
-          setEvidence((current) => ({ ...current, crossplayConfirmedIds: [] }));
-          setParticipants((current) => [...current.map((entry) => ({ ...entry, ready: false })), createParticipant(current.length + 1, spanish)]);
-          clearResult();
-        }}>{l("Add participant", "Añadir participante")}</button>}
+        {participants.length < 8 && <button type="button" className="ghost" onClick={() =>
+          changeRoster([...participants, createParticipant(participants.length + 1, spanish, participants)])
+        }>{l("Add participant", "Añadir participante")}</button>}
         {!!group.commonAvailability.length && <fieldset className="group-capabilities">
           <legend>{l("Confirm group capability", "Confirmar capacidad de grupo")}</legend>
           {group.commonAvailability.map((game) => <div key={game.id} className="group-capability-row">

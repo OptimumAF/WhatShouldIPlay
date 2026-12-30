@@ -155,18 +155,12 @@ pub(crate) async fn fetch_online_sources() -> Result<OnlineData> {
 
     let twitchmetrics = parse_twitchmetrics(&twitch_html)?;
 
-    let (steamdb, steamdb_note) = match fetch_steamdb_or_fallback(&client).await {
-        Ok(data) => data,
-        Err(err) => {
-            let fallback = fetch_steam_api_top(&client)
-                .await
-                .context("steamdb and steam api fallback both failed")?;
-            (
-                fallback,
-                format!("SteamDB blocked request; using Steam API fallback ({err})"),
-            )
-        }
-    };
+    // SteamDB snapshots arrive via the reviewed feed only. The emergency
+    // direct path uses Valve's public rankings without requesting SteamDB HTML.
+    let steamdb = fetch_steam_api_top(&client)
+        .await
+        .context("Steam charts API fallback failed")?;
+    let steamdb_note = "Steam charts API fallback.".to_string();
 
     use crate::{provenance::SourceId, source_health::SourceHealth};
     let health = vec![
@@ -181,29 +175,6 @@ pub(crate) async fn fetch_online_sources() -> Result<OnlineData> {
         itchio: Vec::new(),
         health,
     })
-}
-
-async fn fetch_steamdb_or_fallback(client: &Client) -> Result<(Vec<GameItem>, String)> {
-    let html = client
-        .get("https://steamdb.info/charts/")
-        .send()
-        .await
-        .context("steamdb request failed")?
-        .error_for_status()
-        .context("steamdb status failed")?
-        .text()
-        .await
-        .context("steamdb body read failed")?;
-
-    if html.contains("Enable JavaScript and cookies to continue")
-        || html.contains("cf_chl_opt")
-        || html.contains("Just a moment")
-    {
-        return Err(anyhow!("steamdb returned Cloudflare challenge"));
-    }
-
-    let parsed = parse_steamdb_html(&html)?;
-    Ok((parsed, "Direct SteamDB scrape.".to_string()))
 }
 
 fn parse_steamcharts(html: &str) -> Result<Vec<GameItem>> {
@@ -312,66 +283,6 @@ fn parse_twitchmetrics(html: &str) -> Result<Vec<GameItem>> {
     }
 
     Ok(dedupe_game_items(items))
-}
-
-fn parse_steamdb_html(html: &str) -> Result<Vec<GameItem>> {
-    let document = Html::parse_document(html);
-    let selectors = [
-        "table.table-products tbody tr",
-        "#table-apps tbody tr",
-        "table tbody tr",
-    ];
-    let link_selector = Selector::parse("a[href*='/app/']").unwrap();
-    let td_selector = Selector::parse("td").unwrap();
-
-    let mut results = Vec::new();
-
-    for selector in selectors {
-        let row_selector = Selector::parse(selector).unwrap();
-        for row in document.select(&row_selector) {
-            if results.len() >= TOP_N {
-                break;
-            }
-            let link = row.select(&link_selector).next();
-            let name = link
-                .as_ref()
-                .map(|n| n.text().collect::<String>())
-                .map(|n| normalize_name(&n))
-                .unwrap_or_default();
-            if name.is_empty() {
-                continue;
-            }
-
-            let score = row
-                .select(&td_selector)
-                .nth(3)
-                .map(|n| n.text().collect::<String>())
-                .map(|txt| txt.replace(',', ""))
-                .and_then(|txt| txt.trim().parse::<u64>().ok());
-
-            let rank = Some(results.len() + 1);
-            let app_id = link
-                .as_ref()
-                .and_then(|node| node.value().attr("href"))
-                .and_then(steam_app_id_from_href);
-            results.push(GameItem {
-                name,
-                rank,
-                score,
-                app_id,
-                metadata: Default::default(),
-            });
-        }
-        if !results.is_empty() {
-            break;
-        }
-    }
-
-    if results.is_empty() {
-        return Err(anyhow!("steamdb parser found no rows"));
-    }
-
-    Ok(dedupe_game_items(results))
 }
 
 #[derive(Debug, Deserialize)]

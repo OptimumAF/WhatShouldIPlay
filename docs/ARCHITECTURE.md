@@ -17,7 +17,7 @@ The browser runs React and TypeScript from `src/main.tsx`. The native entry poin
 
 ## Feed and distribution
 
-`scripts/fetch-top-games.mjs` builds `public/data/top-games.json` from SteamCharts, SteamDB with a labeled Steam API fallback, TwitchMetrics and itch.io. [The schema](../contracts/top-games.schema.json) and readers validate the contract. Retaining an older observation preserves its successful observation time. The interface identifies observations older than 24 hours as stale.
+`scripts/fetch-top-games.mjs` builds `public/data/top-games.json` from SteamCharts, an authorized SteamDB snapshot or the labeled Steam API fallback, TwitchMetrics and itch.io. [The schema](../contracts/top-games.schema.json) and readers validate the contract. Retaining an older observation preserves its successful observation time. The interface identifies observations older than 24 hours as stale.
 
 A refresh is a reviewable data change. The web build packages the committed dataset and records the exact document, service worker and feed digests in `publication.json`. Desktop embeds that dataset as a fallback when the shared feed is unavailable. Direct provider requests are a last resort. Users can still choose from local games.
 

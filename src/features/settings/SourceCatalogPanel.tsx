@@ -121,8 +121,10 @@ export function SourceCatalogPanel({ sourceCards, onToggleSource }: SourceCatalo
         })}
         {sourceCards.filter(source => source.fetchedAt && source.note &&
           !(source.source === "itchio" && /Request failed \(429\)/.test(source.note))).map(source =>
-          <p key={source.source}>{source.label} · {source.source === "steamdb" && /steam charts api fallback/i.test(source.note ?? "")
-            ? l("Used Steam’s charts API because the direct feed was unavailable.", "Se usó la API de clasificaciones de Steam porque la fuente directa no estaba disponible.")
+          <p key={source.source}>{source.label} · {source.source === "steamdb" && source.note?.startsWith("SteamDB chart snapshot.")
+            ? l("Rankings from a SteamDB chart snapshot.", "Clasificación de una captura de SteamDB.")
+            : source.source === "steamdb" && /steam charts api fallback/i.test(source.note ?? "")
+            ? l("Used Steam’s charts API for these rankings.", "Se usó la API de Steam para esta clasificación.")
             : l("The provider reported a refresh problem. Check the last successful observation.", "El proveedor informó de un problema de actualización. Consulta el último registro válido.")}</p>)}
       </details>
     </section>

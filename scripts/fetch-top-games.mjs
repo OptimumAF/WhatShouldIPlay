@@ -2,6 +2,7 @@ import { open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSteamDbSnapshot } from "./lib/steamDbSnapshot.mjs";
 import { JSDOM } from "jsdom";
 import { dedupeFeedGames } from "./lib/feedIdentity.mjs";
 import {
@@ -156,53 +157,6 @@ export function parseTwitchMetrics(html) {
   return dedupeFeedGames(games).slice(0, TOP_N);
 }
 
-export function parseSteamDbPage(html) {
-  if (/cf_chl_opt|Enable JavaScript and cookies to continue|Just a moment/i.test(html)) {
-    throw new Error("SteamDB blocked request with Cloudflare challenge");
-  }
-
-  const document = JSDOM.fragment(html);
-  const games = [];
-  const selectors = [
-    "table.table-products tbody tr",
-    "#table-apps tbody tr",
-    "table tbody tr",
-  ];
-
-  for (const selector of selectors) {
-    document.querySelectorAll(selector).forEach((row, index) => {
-      if (games.length >= TOP_N) return;
-      const candidate = normalizeName(row.querySelector("a[href*='/app/']")?.textContent);
-      if (!candidate) return;
-      const href = row.querySelector("a[href*='/app/']")?.getAttribute("href") ?? "";
-      const scoreText = row.querySelectorAll("td")[3]?.textContent;
-      const appId = href.match(/\/app\/(\d+)(?:\/|$)/)?.[1];
-      const parsedAppId = appId && Number.isSafeInteger(Number(appId)) && Number(appId) > 0
-        ? Number(appId)
-        : undefined;
-      if (!parsedAppId) return;
-      games.push({
-        name: candidate,
-        source: "steamdb",
-        rank: index + 1,
-        score: parseCount(scoreText),
-        appId: parsedAppId,
-        providerId: parsedAppId ? String(parsedAppId) : undefined,
-        url: href ? `https://steamdb.info${href}` : undefined,
-      });
-    });
-    if (games.length > 0) {
-      break;
-    }
-  }
-
-  if (games.length === 0) {
-    throw new Error("SteamDB parsing selectors returned no rows");
-  }
-
-  return dedupeFeedGames(games).slice(0, TOP_N);
-}
-
 async function fetchSteamAppName(appId, request) {
   const url = steamStoreUrl(appId, "basic");
   try {
@@ -239,25 +193,8 @@ async function fetchSteamDbFallbackFromSteamApi(fetchJson, requestStore) {
     score: Number(entry.peak_in_game) || undefined,
     appId: Number(entry.appid),
     providerId: String(entry.appid),
-    url: `https://steamdb.info/app/${entry.appid}/`,
+    url: `https://store.steampowered.com/app/${entry.appid}/`,
   }));
-}
-
-async function fetchSteamDbGames(fetchText, fetchJson, requestStore) {
-  try {
-    const html = await fetchText("https://steamdb.info/charts/");
-    const parsed = parseSteamDbPage(html);
-    return {
-      games: parsed,
-      note: "Direct SteamDB scrape.",
-    };
-  } catch (error) {
-    const fallback = await fetchSteamDbFallbackFromSteamApi(fetchJson, requestStore);
-    return {
-      games: dedupeFeedGames(fallback).slice(0, TOP_N),
-      note: `SteamDB blocked scraping; used Steam charts API fallback. (${error.message})`,
-    };
-  }
 }
 
 async function readExistingData(destinationPath, log) {
@@ -299,6 +236,7 @@ export async function run({
   sleep = wait,
   timeoutMs,
   minimumFreshGames = MIN_FRESH_GAMES,
+  steamDbSnapshot = "",
 } = {}) {
   const { text: fetchText, json: fetchJson } = createFeedRequest({ sleep, timeoutMs });
   const storeDeadline = Date.now() + STEAM_STORE_BUDGET_MS;
@@ -325,7 +263,10 @@ export async function run({
     },
     steamdb: {
       label: "SteamDB",
-      load: () => fetchSteamDbGames(fetchText, fetchJson, requestStore),
+      load: async () => snapshot ?? {
+        games: dedupeFeedGames(await fetchSteamDbFallbackFromSteamApi(fetchJson, requestStore)),
+        note: "Steam charts API fallback. No SteamDB snapshot supplied.",
+      },
     },
     twitchmetrics: {
       label: "TwitchMetrics",
@@ -355,6 +296,12 @@ export async function run({
     }
   }
 
+  // An explicit import must succeed on its own terms. Never silently replace
+  // a rejected observation with a cached list or with Steam's different chart.
+  const snapshot = steamDbSnapshot === "" ? null
+    : parseSteamDbSnapshot(steamDbSnapshot, previousSources.steamdb);
+  log(snapshot ? "steamdb: supplied chart snapshot" : "steamdb: using Steam charts API fallback");
+
   const sources = {};
   const unavailable = [];
   let refreshed = 0;
@@ -365,12 +312,13 @@ export async function run({
       const loaded = await load();
       const minimum = Math.max(minimumFreshGames, Math.ceil((previous?.games.length ?? 0) * 0.6));
       const source = validateSource({
-        id, label, fetchedAt: new Date().toISOString(), ...loaded, attemptedAt, status: "fresh",
+        id, label, attemptedAt, fetchedAt: new Date().toISOString(), ...loaded, status: "fresh",
       }, id, minimum);
       sources[id] = source;
       refreshed++;
       log(`${id}: refreshed ${source.games.length} games at ${source.fetchedAt}`);
     } catch (error) {
+      if (id === "steamdb" && snapshot) throw error;
       log(`${id}: refresh failed: ${error.message}`);
       if (!previous) {
         unavailable.push(id);
@@ -409,7 +357,7 @@ export async function run({
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
-  run().catch((error) => {
+  run({ steamDbSnapshot: process.env.WSIP_STEAMDB_SNAPSHOT_JSON }).catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });

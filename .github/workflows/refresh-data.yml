@@ -2,6 +2,11 @@ name: Refresh Top Game Data
 
 on:
   workflow_dispatch:
+    inputs:
+      steamdb_snapshot:
+        description: "Public SteamDB snapshot JSON with redistribution permission (docs/DEVELOPMENT.md). Leave blank for Steam API. No secrets."
+        required: false
+        type: string
 
 concurrency:
   group: refresh-top-game-data
@@ -35,6 +40,8 @@ jobs:
         run: npm ci
 
       - name: Fetch latest top games
+        env:
+          WSIP_STEAMDB_SNAPSHOT_JSON: ${{ inputs.steamdb_snapshot }}
         run: npm run fetch:data
 
       - name: Confirm a review for the exact data commit

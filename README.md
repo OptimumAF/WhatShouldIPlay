@@ -105,8 +105,7 @@ Open **Actions**, choose a workflow and select **Run workflow**. Use the default
 
 ## Data Source Caveats
 
-- SteamDB can block non-browser traffic via Cloudflare.
-- The updater attempts direct SteamDB parsing first, then falls back to Steam charts API to maintain continuity.
+- [SteamDB prohibits automated scraping](https://steamdb.info/faq/). The manual refresh accepts a [SteamDB chart snapshot authorized for redistribution](docs/DEVELOPMENT.md#steamdb-rankings). With no snapshot it uses Valve's Most Played rankings. Check Feed details for the origin.
 - Browser environments cannot scan installed local games; local scan is desktop-only.
 
 ## Legacy sync data

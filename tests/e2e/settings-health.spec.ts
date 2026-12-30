@@ -141,3 +141,28 @@ test("a completed retry leaves focus where the user moved it", async ({page}) =>
   await expect(page.locator(".feed-check [role=status]")).toHaveText("No newer feed loaded.");
   await expect(source).toBeFocused();
 });
+
+test("feed details distinguish a SteamDB observation from Valve's fallback", async ({ page }) => {
+  const feed = JSON.parse(readFileSync(new URL("../fixtures/top-games-identity.json", import.meta.url), "utf8"));
+  const now = Date.now();
+  feed.generatedAt = new Date(now - 60000).toISOString();
+  Object.assign(feed.sources.steamdb, {
+    status: "fresh", fetchedAt: feed.generatedAt, attemptedAt: feed.generatedAt,
+    note: "Steam charts API fallback. No SteamDB snapshot supplied.",
+  });
+  await page.route("**/data/top-games.json", route => route.fulfill({ json: feed }));
+  await page.addInitScript(() => localStorage.setItem("pickagame.onboarding.v1", "true"));
+  await page.goto("/#settings");
+  await page.getByText("Feed details", { exact: true }).click();
+  const details = page.locator(".feed-details");
+  await expect(details).toContainText("Used Steam’s charts API");
+  feed.generatedAt = new Date(now).toISOString();
+  Object.assign(feed.sources.steamdb, {
+    fetchedAt: feed.generatedAt, attemptedAt: feed.generatedAt, note: "SteamDB chart snapshot.",
+  });
+  await page.getByRole("button", { name: "Retry latest feed" }).click();
+  await expect(details).toContainText("Rankings from a SteamDB chart snapshot.");
+  await expect(details).not.toContainText("Used Steam’s charts API");
+  await expect(details.locator("p").filter({ hasText: /^SteamDB · .*refresh problem/ })).toHaveCount(0);
+  await expect(details).toContainText("TwitchMetrics · The provider reported a refresh problem.");
+});

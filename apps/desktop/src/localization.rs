@@ -145,6 +145,18 @@ pub(crate) fn freshness(lang: UiLang, value: &str) -> String {
 pub(crate) fn provider_note(lang: UiLang, note: &str) -> &'static str {
     if note.trim().is_empty() {
         ""
+    } else if note.starts_with("SteamDB chart snapshot.") {
+        tr(
+            lang,
+            "Rankings from a SteamDB chart snapshot.",
+            "Clasificación de una captura de SteamDB.",
+        )
+    } else if note.starts_with("Steam charts API fallback.") {
+        tr(
+            lang,
+            "Rankings from the Steam charts API.",
+            "Clasificación de la API de Steam.",
+        )
     } else if note.starts_with("Direct SteamDB scrape") {
         tr(
             lang,
@@ -417,6 +429,8 @@ mod tests {
         assert!(
             !provider_note(UiLang::En, &limited.replace("429", "503")).contains("limited requests")
         );
+        assert!(provider_note(UiLang::En, "SteamDB chart snapshot.").contains("SteamDB"));
+        assert!(provider_note(UiLang::Es, "Steam charts API fallback.").contains("API de Steam"));
         let note="SteamDB blocked scraping; used Steam charts API fallback. (Request failed (403) for https://example.test/private)";
         assert_eq!(provider_note(UiLang::Es,note),"SteamDB no estaba disponible. La API de listas de Steam proporcionó estas observaciones.");
         assert!(!provider_note(UiLang::En, note).contains("https://"));

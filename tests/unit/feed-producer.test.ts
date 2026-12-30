@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import test from "node:test";
 import { run } from "../../scripts/fetch-top-games.mjs";
+import { parseSteamDbSnapshot } from "../../scripts/lib/steamDbSnapshot.mjs";
 import { createFeedRequest } from "../../scripts/lib/feedRequest.mjs";
 import {
   createVersionedPayload,
@@ -130,15 +131,45 @@ test("cached legacy source loses unsupported price and duration certainty withou
   assert.deepEqual(sanitizeCachedSource(source, 1), source);
 });
 
+function syntheticChart(observedAt: string) {
+  return {
+    source: "steamdb", observedAt,
+    games: Array.from({ length: 10 }, (_, i) => ({ appId: 20202 + i, name: "Synthetic " + i, players: 100 - i })),
+  };
+}
+
+test("SteamDB import rejects stale, malformed or ambiguous charts without quoting the input", () => {
+  const chart = syntheticChart(observedAt);
+  const now = Date.parse(observedAt) + 1_000;
+  const first = chart.games[0];
+  for (const row of [
+    { appId: 20203 }, { appId: 1.5 }, { appId: 2 ** 32 }, { players: -1 }, { players: 1 },
+    { name: " " }, { name: "test\nrow" }, { url: "https://example.org" }, { price: { amount: 1 } },
+  ]) {
+    const games = [{ ...first, ...row }, ...chart.games.slice(1)];
+    assert.throws(() => parseSteamDbSnapshot(JSON.stringify({ ...chart, games }), null, now), /SteamDB/);
+  }
+  for (const input of [
+    "private-canary", " ".repeat(50_000), JSON.stringify({ ...chart, source: "steamcharts" }),
+    JSON.stringify({ ...chart, games: chart.games.slice(1) }),
+    JSON.stringify({ ...chart, games: Array(31).fill(first) }),
+    JSON.stringify({ ...chart, observedAt: new Date(now + 1).toISOString() }),
+    JSON.stringify({ ...chart, observedAt: new Date(now - 86_400_000).toISOString() }),
+  ]) {
+    assert.throws(() => parseSteamDbSnapshot(input, null, now), (e: Error) =>
+      /SteamDB/.test(e.message) && !e.message.includes("private-canary"));
+  }
+});
+
 test("producer writes a version-1 feed from offline provider responses", async () => {
   const originalFetch = globalThis.fetch;
   const requests: string[] = [];
   const steamChartsHtml = `<table id="top-games"><tbody><tr><td>1.</td><td class="game-name"><a href="/app/10101">USD Paid</a></td><td class="num">1,234</td></tr></tbody></table>`;
-  const steamDbHtml = `<table class="table-products"><tbody><tr><td><a href="/app/20202/">EUR Paid</a></td><td></td><td></td><td>567</td></tr></tbody></table>`;
+  const steamApi = "https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/";
   const twitchHtml = `<li class="list-group-item"><h5>Twitch Only</h5><samp>200</samp><a href="/g/twitch-only"></a></li>`;
   const responses = new Map([
     ["https://steamcharts.com/top", steamChartsHtml],
-    ["https://steamdb.info/charts/", steamDbHtml],
+    [steamApi, JSON.stringify({response:{ranks:[{appid:20202, rank:1, peak_in_game:567}]}})],
     ["https://www.twitchmetrics.net/games/popularity", twitchHtml],
     ["https://itch.io/games/top-rated", itchHtml],
   ]);
@@ -148,6 +179,9 @@ test("producer writes a version-1 feed from offline provider responses", async (
     if (url.startsWith("https://store.steampowered.com/api/appdetails?")) {
       const query = new URL(url).searchParams;
       const appId = query.get("appids");
+      if (query.get("filters") === "basic" && appId === "20202") {
+        return Response.json({20202:{success:true, data:{name:"EUR Paid"}}});
+      }
       // An unspecified storefront can return a currency outside our contract.
       const data = query.get("cc") !== "us" || query.get("l") !== "english"
         ? steam.unsupportedCurrency
@@ -166,6 +200,10 @@ test("producer writes a version-1 feed from offline provider responses", async (
     await run(options);
     const emitted = topGamesPayloadSchema.parse(JSON.parse(await readFile(destinationPath, "utf8")));
     assert.equal(emitted.schemaVersion, 1);
+    assert.ok(requests.includes(steamApi));
+    assert.ok(!requests.some(url => new URL(url).hostname === "steamdb.info"));
+    assert.match(emitted.sources.steamdb.note!, /Steam charts API fallback/);
+    assert.equal(emitted.sources.steamdb.games[0].url, "https://store.steampowered.com/app/20202/");
     assert.equal(emitted.sources.steamcharts.games[0].providerId, "10101");
     assert.deepEqual(emitted.sources.steamcharts.games[0].price, { amount: 12.99, currency: "USD" });
     assert.equal(emitted.sources.steamdb.games[0].providerId, "20202");
@@ -180,6 +218,31 @@ test("producer writes a version-1 feed from offline provider responses", async (
     assert.ok(requests.length >= 6);
     assert.equal(emitted.sources.steamcharts.status, "fresh");
     assert.ok(Date.parse(emitted.sources.steamcharts.attemptedAt!) <= Date.parse(emitted.sources.steamcharts.fetchedAt));
+
+    // A supplied chart takes precedence over Valve's different ranking, but
+    // never over Steam Store metadata. No raw input or credentials are needed.
+    const chart = syntheticChart(new Date(Date.now() - 60_000).toISOString());
+    const chartPath = join(directory, "snapshot-output.json");
+    requests.length = 0;
+    const imported = await run({ ...options, destinationPath: chartPath, steamDbSnapshot: JSON.stringify(chart) });
+    const source = imported.sources.steamdb;
+    assert.equal(source.status, "fresh");
+    assert.equal(source.fetchedAt, chart.observedAt);
+    assert.equal(source.attemptedAt, chart.observedAt);
+    assert.equal(source.note, "SteamDB chart snapshot.");
+    assert.deepEqual(source.games[0].price, { amount: 9.5, currency: "EUR" });
+    assert.equal(source.games[0].score, 100);
+    assert.equal(source.games[9].rank, 10);
+    assert.equal(source.games[9].providerId, "20211");
+    assert.ok(!requests.includes(steamApi));
+    assert.ok(!requests.some(url => new URL(url).hostname === "steamdb.info"));
+    requests.length = 0;
+    const original = await readFile(chartPath);
+    for (const steamDbSnapshot of ["{", JSON.stringify(chart)]) {
+      await assert.rejects(run({ ...options, destinationPath: chartPath, steamDbSnapshot }), /SteamDB/);
+      assert.deepEqual(await readFile(chartPath), original);
+    }
+    assert.equal(requests.length, 0);
 
     const listing = globalThis.fetch;
     const waits: number[] = [];
@@ -286,14 +349,17 @@ test("a regional price outage cannot replace the feed, while churn and missing q
         return new Response('<table id="top-games"><tbody>' + charts.map(id =>
           `<tr><td>1</td><td class="game-name"><a href="/app/${id}">Game ${id}</a></td></tr>`,
         ).join("") + "</tbody></table>");
-      case "steamdb.info":
-        return new Response('<table class="table-products"><tbody><tr><td><a href="/app/7/">Other</a></td></tr></tbody></table>');
+      case "api.steampowered.com":
+        return Response.json({response:{ranks:[{appid:7, rank:1, peak_in_game:123}]}});
       case "www.twitchmetrics.net":
         return new Response('<li class="list-group-item"><h5>Stream</h5><a href="/g/stream"></a></li>');
       case "itch.io":
         return new Response(itchHtml);
       case "store.steampowered.com": {
         const id = Number(url.searchParams.get("appids"));
+        if (url.searchParams.get("filters") === "basic" && id === 7) {
+          return Response.json({7:{success:true, data:{name:"Other"}}});
+        }
         const data = offers.get(id) ?? steam.usdPaid;
         return Response.json({ [id]: { success: true, data } });
       }

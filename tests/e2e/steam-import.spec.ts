@@ -62,6 +62,12 @@ test("invalid and canceled reads retire their previews and allow a fresh retry",
   await expect(page.getByText("1 existing App ID updated")).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("finish-steam-read")));
   await merge.click();
+  const expected = [expect.objectContaining({ appId: 101, name: "Renamed", score: 42 })];
+  // Playwright reload can bypass the unsaved-work prompt. Verify both the
+  // completed transaction and the independently reopened workspace.
+  await expect.poll(saved).toEqual(expected);
+  await page.getByRole("tab", { name: "Backup & sync" }).click();
+  await expect(page.getByText("Saved on this device.")).toBeVisible();
   await page.reload();
-  await expect.poll(saved).toEqual([expect.objectContaining({ appId: 101, name: "Renamed", score: 42 })]);
+  await expect.poll(saved).toEqual(expected);
 });

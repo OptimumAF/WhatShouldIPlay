@@ -6,6 +6,8 @@
 
 The December review added #87 for category semantics, #88 for distinct draw and next-pick odds, and #89 for historical source labels. The product includes the local sharing, group and couch work described as future ideas in the earlier plan. The December tickets carry the current verification requirements. The [manual web rollout with fresh itch.io data and verified Steam prices](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/52637006322) passed live verification. Live credentials, participant studies, physical controller checks and desktop distribution remain separate gates.
 
+[M05.03 and M05.04](verification-log.md#local-steam-scans) now use reviewed local Steam scans on both clients. The optional desktop account API has a separate live verification step.
+
 ## September 2026 baseline
 
 **Prepared:** September 28, 2026  

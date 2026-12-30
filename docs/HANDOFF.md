@@ -58,11 +58,16 @@ Windows results are under D:/Worktrees/wsip-final-integrated/test-results/native
 
 [PR #120](https://github.com/OptimumAF/WhatShouldIPlay/pull/120) merged at [40fde20](https://github.com/OptimumAF/WhatShouldIPlay/commit/40fde2067bc8d6b1d180800aa1e07b27d47f7523) after all eight checks passed. [Pages verification](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/52653599431/job/162945133182) passed. The public feed has 115 fresh entries, including 30 from Valve in the SteamDB slot. All six Actions runs for this update were started by hand. Keep refreshes on main. The coordinator retained the feed, price comparisons, Pages artifact and browser evidence under D:/Dev/_Temp/wsip-valve-20261230. See the [verification log](verification-log.md). Desktop distribution remains on hold.
 
+## December 30, 2026 UTC · Local Steam scans
+
+The [desktop scanner](https://github.com/OptimumAF/WhatShouldIPlay/commit/2e919d3d395d9b2f2302cdd4dba0684aa3f62ce0) and [browser import](https://github.com/OptimumAF/WhatShouldIPlay/commit/1ea10bc881a9e160db3e416433e3242cce25b037) are on main. [Evidence for #69](verification-log.md#local-steam-scans) includes real local files and synthetic restart tests. Desktop API access stays optional and unverified against a live account. Pages remains at 40fde20. No new distribution was published.
+
+Sol completed discovery, UI and storage in D:/Worktrees/wsip-steam69-libraries, wsip-steam69-preview and wsip-steam69-store respectively. The coordinator integrated the three changes, implemented web scanning and reviewed the Windows candidate in wsip-local69-validation under the same parent. The scripts and test cases there match main. Retain release runs run-e5c63751 and run-97653ccc under its test-results/native-quality directory and D:/Dev/_Temp/wsip-local69-20261230. No worker owns outstanding code.
+
 ## Open evidence and next actions
 
-Use #49 for completed work across all phases. Six tickets still require external evidence or authorization.
+Use #49 for completed work across all phases. Five tickets still require external evidence or authorization.
 
-- **#69** Use a consenting visible Steam library with a session API key and SteamID64 entered locally on desktop. Keep the key out of logs, fixtures, chat and issues.
 - **#73** Authorize a disposable unlisted Gist write and use a temporary Gist-scoped token locally. Exercise concurrent changes and disconnect. Remote history remains after disconnect.
 - **#83 and #85** The solo and automated runs found and resolved #88 and #89. The five-person unaided measure and the two-person pass-and-play observation still require consenting participants or anonymized results. Use the same group for both. No outside contact was made.
 - **#86** Confirm an actual controller at seated distance, including repeat, disconnect, exit and a separately approved safe open or game launch. Windows evidence uses simulated Gamepad API input.

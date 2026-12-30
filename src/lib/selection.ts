@@ -61,6 +61,7 @@ export const buildSelectionPool = (
   attributes: SelectionAttributeMap = {},
 ): PoolGame[] => {
     const byId = new Map<string, Omit<PoolGame, "observations">>();
+    const observedImports = new Set<string>();
     const contributions = new Map<string, Map<SourceToggleKey, number>>();
 
     for (const entry of allEntries) {
@@ -69,6 +70,7 @@ export const buildSelectionPool = (
       const cleaned = entry.name.trim();
       if (!cleaned) continue;
       const key = canonicalIdentity(gameIdentity({ ...entry, name: cleaned }), attributes);
+      if (source === "steamImport" && !entry.manifestOnly) observedImports.add(key);
       const computedWeight = sourceContribution(sourceWeights[source], source === "manual" ? undefined : entry.rank);
       const sourceWeightsById = contributions.get(key) ?? new Map<SourceToggleKey, number>();
       sourceWeightsById.set(source, Math.max(sourceWeightsById.get(source) ?? 0, computedWeight));
@@ -161,7 +163,7 @@ export const buildSelectionPool = (
       ...entry,
       contentType: consistentContentType(entry.sourceObservations),
       weight: [...contributions.get(entry.id)!.values()].reduce((sum, contribution) => sum + contribution, 0),
-      observations: observeGameSources(entry.sources),
+      observations: observeGameSources(entry.sources, observedImports.has(entry.id)),
     }));
 };
 

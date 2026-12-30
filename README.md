@@ -15,7 +15,7 @@ Choose a game for the evening you have. Paste a few titles, select **Use my list
 - **Journal** separates picks from intent, feedback and play progress. Mark a game played or completed intentionally. Reopen the last result after a reload.
 - **Settings** manages sources, rules, appearance and [backups](docs/portable-backups.md). Profiles hold preferences and share the device library. Switching and deleting profiles leave the library in place.
 
-The browser supports local Steam files. Desktop can also scan approved roots and review possible installs. Steam account access depends on a key and profile visibility. Use the file path for account-free testing. Browser sync is optional. Local groups use one screen and public vetoes. Preview the public data before sharing any choice.
+**Start with local Steam games.** In the browser, open Settings → Sources and select `appmanifest_*.acf` files directly inside `steamapps`. Supported browsers can also select that folder. Desktop users can choose **Scan for Steam games** in Library or Settings to find libraries across drives. Review the list, then merge. Neither route needs a Steam account key. Desktop also offers an optional Web API import for an account’s uninstalled games. Browser sync is optional. Local groups use one screen and public vetoes. Preview the public data before sharing any choice.
 
 ## Technology
 
@@ -106,7 +106,8 @@ Open **Actions**, choose a workflow and select **Run workflow**. Use the default
 ## Data Source Caveats
 
 - [SteamDB prohibits automated scraping](https://steamdb.info/faq/). The manual refresh accepts a [SteamDB chart snapshot authorized for redistribution](docs/DEVELOPMENT.md#steamdb-rankings). With no snapshot it uses Valve's Most Played rankings. Check Feed details for the origin.
-- Browser environments cannot scan installed local games; local scan is desktop-only.
+- Browser scans read only selected manifests or direct children of a folder you choose. They cannot search drives or verify installation or ownership. To see local covers in supported browsers, select `Steam/appcache/librarycache` separately during review. The app looks up only visible titles and falls back to initials. The optional CSV/JSON import remains available.
+- Local Steam discovery runs only on request. Original files, paths and cover images stay on the device. Accepted names and App IDs are part of your library and can be included in backups or an explicit sync.
 
 ## Legacy sync data
 

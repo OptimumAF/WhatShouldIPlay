@@ -11,9 +11,8 @@ export function AvailabilityNote({ sources, gameId }: { sources: SourceId[]; gam
   const es = i18n.language.startsWith("es");
   const id = gameId && canonicalIdentity(gameId, attributes);
   const authored = useMemo(() => id ? canonicalSelectionAttributes(attributes)[id] : undefined, [id, attributes]);
-  const importEvidence = observeGameSources(sources).ownership.status === "observed" ||
-    (id && workspace.catalog.some(game => canonicalIdentity(game.id, attributes) === id &&
-      game.observations.ownership.status === "observed"));
+  const importEvidence = id && workspace.catalog.some(game => canonicalIdentity(game.id, attributes) === id &&
+      game.observations.ownership.status === "observed");
   if (authored?.owned !== undefined || authored?.installed !== undefined) {
     // The receipt odds and sources describe the draw. Personal availability
     // is a separate, current note that can change when Library is edited.
@@ -25,6 +24,7 @@ export function AvailabilityNote({ sources, gameId }: { sources: SourceId[]; gam
     return <p className="muted">{es ? "Tu biblioteca actual" : "Your library now"} · {ownership} · {installed}</p>;
   }
   const disclosure = importEvidence ? "availability.steamImported"
+    : sources.includes("steamImport") ? "availability.unknown"
     : observeGameSources(sources).trendSources.length > 0 ? "availability.trendOnly" : "availability.unknown";
   return <p className="muted">{t(disclosure)}</p>;
 }

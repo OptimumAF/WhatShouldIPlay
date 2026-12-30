@@ -96,7 +96,8 @@ export const mergePortableBackups = (local: CloudSyncSnapshot, incoming: CloudSy
   const accountConflict = Boolean(local.steamImport?.steamId && incoming.steamImport?.steamId && local.steamImport.steamId !== incoming.steamImport.steamId);
   for (const entry of accountConflict ? [] : incoming.steamImport?.steamImportGames ?? []) {
     const key = entry.appId ?? entry.name;
-    if (!steamGames.has(key)) steamGames.set(key, entry);
+    const previous = steamGames.get(key);
+    if (!previous || (previous.manifestOnly && !entry.manifestOnly)) steamGames.set(key, entry);
   }
   const exclusions = local.exclusions ?? incoming.exclusions;
   const completedRecords = byId(local.exclusions?.completedRecords ?? [], incoming.exclusions?.completedRecords ?? []);

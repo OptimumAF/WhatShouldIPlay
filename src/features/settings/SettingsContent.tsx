@@ -291,8 +291,8 @@ export function SettingsContent({
       <div role="tabpanel" aria-labelledby={"settings-" + activeSection}>
       {activeSection === "sources" ? (
         <div className={clsx("section-transition", sectionDirection)} key="sources">
-          <SourceCatalogPanel sourceCards={sourceCards} onToggleSource={onToggleSource} />
           <SteamImportPanel />
+          <SourceCatalogPanel sourceCards={sourceCards} onToggleSource={onToggleSource} />
           <button className="ghost" type="button" onClick={() => { setActiveSection("backup"); document.getElementById("settings-backup")?.focus(); }}>{l("Import a full backup or a list of titles", "Importar una copia o una lista de títulos")}</button>
         </div>
       ) : null}

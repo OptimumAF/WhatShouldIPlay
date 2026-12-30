@@ -12,9 +12,9 @@ export interface GameObservations {
   installation: { status: "unknown" };
 }
 
-export const observeGameSources = (sources: readonly SourceId[]): GameObservations => ({
+export const observeGameSources = (sources: readonly SourceId[], hasLibraryRecord = sources.includes("steamImport")): GameObservations => ({
   trendSources: [...new Set(sources.filter((source): source is TopGameSourceId => trendSourceIds.has(source)))],
-  ownership: sources.includes("steamImport")
+  ownership: hasLibraryRecord
     ? { status: "observed", source: "steamImport" }
     : { status: "unknown" },
   installation: { status: "unknown" },

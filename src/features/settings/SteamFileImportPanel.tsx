@@ -1,4 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Files, FolderOpen } from "lucide-react";
+import { FolderLimitError, scanSteamManifests, type PickFolder } from "../../lib/steamManifests";
+import { ManifestReview } from "./ManifestReview";
+import "./steamScan.css";
 import { useTranslation } from "react-i18next";
 import type { GameEntry } from "../../types";
 import { MAX_BACKUP_BYTES } from "../../lib/portableSnapshot";
@@ -33,7 +37,48 @@ export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImpor
   const [reading, setReading] = useState(false);
   const [message, setMessage] = useState("");
   const requestId = useRef(0);
-  const preview = incoming ? previewSteamImport(games, incoming) : null;
+  const reviewTitle = useRef<HTMLHeadingElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (incoming) reviewTitle.current?.focus();
+    else if (message) status.current?.focus();
+  }, [incoming, message]);
+  const manifests = useRef<HTMLInputElement>(null);
+  const library = useRef<HTMLInputElement>(null);
+  const [excluded, setExcluded] = useState(new Set<number>());
+  const local = incoming?.format === "manifest";
+  const preview = incoming ? previewSteamImport(games, local
+    ? { ...incoming, games: incoming.games.filter(game => !excluded.has(game.appId!)) } : incoming) : null;
+  const pickFolder = (window as Window & { showDirectoryPicker?: PickFolder }).showDirectoryPicker;
+  useEffect(() => () => { requestId.current++; }, []);
+
+  const scan = async (files?: File[]) => {
+    const id = ++requestId.current;
+    const canceled = () => id !== requestId.current;
+    setIncoming(null);
+    setReading(true);
+    setMessage("");
+    setExcluded(new Set());
+    try {
+      const input = files ?? await pickFolder!.call(window, { mode: "read" });
+      if (canceled()) return;
+      const parsed = await scanSteamManifests(input, canceled);
+      if (!parsed || canceled()) return;
+      if (!parsed.games.length) {
+        setMessage(l("No readable manifests found. Choose appmanifest_*.acf files directly inside steamapps.", "No hay manifiestos legibles. Elige archivos appmanifest_*.acf dentro de steamapps."));
+        return;
+      }
+      setIncoming(parsed);
+    } catch (error) {
+      if (canceled()) return;
+      if (error instanceof DOMException && error.name === "AbortError") cancel();
+      else setMessage(error instanceof FolderLimitError
+        ? l("Selection too large. Choose smaller batches of manifests.", "Selección demasiado grande. Elige menos manifiestos a la vez.")
+        : l("Couldn’t read the folder. Choose manifest files instead.", "No se pudo leer la carpeta. Elige archivos de manifiesto."));
+    } finally {
+      if (!canceled()) setReading(false);
+    }
+  };
 
   const cancel = () => {
     requestId.current++;
@@ -58,7 +103,7 @@ export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImpor
     }
   };
   const apply = (replace: boolean) => {
-    if (!preview) return;
+    if (!preview || (local && !preview.replacement.length)) return;
     if (replace && preview.removals.length && !window.confirm(
       l("Replace the Steam import and remove", "¿Reemplazar la importación y quitar") + " " +
       countLabel(preview.removals.length, "previously imported entry", "previously imported entries", "entrada anterior", "entradas anteriores") +
@@ -77,39 +122,64 @@ export const SteamFileImportPanel = ({ games, onApply, onClear }: SteamFileImpor
     } catch { setMessage(l("The import could not be applied; retry.", "No se pudo aplicar la importación. Reintenta.")); }
   };
   return (
-    <section className="panel" aria-labelledby="steam-file-import-heading">
+    <section className="panel steam-import" aria-labelledby="steam-file-import-heading">
       <h2 id="steam-file-import-heading">{l("Steam library import", "Importar biblioteca de Steam")}</h2>
-      <p>{l("Browser API access to Steam is not verified. Use a saved library file or import with the native desktop app and export a WhatShouldIPlay backup.", "El acceso a Steam desde el navegador no está verificado. Usa un archivo de biblioteca guardado o importa con la aplicación nativa y exporta una copia WhatShouldIPlay.")}</p>
-      <p>{l("Supported files: Steam GetOwnedGames JSON with application names, WhatShouldIPlay JSON backup with Steam games, or CSV with appid,name and optional playtimeMinutes. No API key or SteamID is needed here.", "Archivos compatibles: JSON GetOwnedGames de Steam con nombres de aplicaciones, copia JSON WhatShouldIPlay con juegos de Steam, o CSV con appid,name y playtimeMinutes opcional. Aquí no se necesita clave API ni SteamID.")}</p>
-      <label>{l("Choose Steam library file", "Elegir archivo de biblioteca Steam")}
-        <input type="file" accept=".json,.csv,application/json,text/csv" onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) void read(file);
-          event.target.value = "";
-        }} />
-      </label>
+      <div hidden={local}>
+        <p>{l("Open your Steam library’s steamapps folder and choose one or more appmanifest_*.acf files. Review games before adding them.", "Abre la carpeta steamapps de tu biblioteca de Steam y elige uno o más archivos appmanifest_*.acf. Revisa los juegos antes de añadirlos.")}</p>
+        <div className="button-row steam-scan-actions">
+          {pickFolder && <button type="button" disabled={reading} onClick={() => void scan()}>
+            <FolderOpen aria-hidden="true" size={19} />{l("Choose steamapps folder", "Elegir carpeta steamapps")}
+          </button>}
+          <button type="button" className={pickFolder ? "ghost" : undefined} disabled={reading} onClick={() => manifests.current?.click()}>
+            <Files aria-hidden="true" size={19} />{l("Choose manifest files", "Elegir manifiestos")}
+          </button>
+          <input hidden ref={manifests} aria-label={l("Steam manifests", "Manifiestos de Steam")} type="file" accept=".acf" multiple onChange={event => {
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = "";
+            if (files.length) void scan(files);
+          }} />
+        </div>
+        <p className="muted">{l("Only your selection is read on this device. No sign-in or uploads. The browser can’t verify ownership or installation.", "Solo se lee tu selección en este dispositivo. Sin iniciar sesión ni subir archivos. El navegador no verifica la propiedad ni la instalación.")}</p>
+        <div className="steam-file-option">
+          <button type="button" className="ghost" disabled={reading} onClick={() => library.current?.click()}>
+            {l("Import CSV or JSON", "Importar CSV o JSON")}
+          </button>
+          <input hidden ref={library} aria-label={l("Choose Steam library file", "Elegir archivo de biblioteca Steam")} type="file" accept=".json,.csv,application/json,text/csv" onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void read(file);
+            event.target.value = "";
+          }} />
+          <details><summary>{l("Other ways to import", "Otras formas de importar")}</summary>
+            <p>{l("Use a CSV with appid,name and optional playtimeMinutes, a WhatShouldIPlay JSON backup or Steam GetOwnedGames JSON with names. The desktop app can find multiple libraries and optionally use the Steam Web API for uninstalled games.", "Usa un CSV con appid,name y playtimeMinutes opcional, una copia JSON de WhatShouldIPlay o JSON GetOwnedGames con nombres. La aplicación de escritorio busca varias bibliotecas y ofrece la API de Steam para juegos sin instalar.")}</p>
+          </details>
+        </div>
+      </div>
+      {message && <p role="status" ref={status} tabIndex={-1}>{message}</p>}
       {reading && <p role="status">{l("Reading and validating file…", "Leyendo y validando archivo…")}</p>}
-      {(reading || incoming) && <button type="button" onClick={cancel}>{l("Cancel import", "Cancelar importación")}</button>}
+      {(reading || incoming) && <div className="steam-review-heading">
+        {preview && <h3 ref={reviewTitle} tabIndex={-1}>{l("Import preview", "Vista previa de importación")}</h3>}
+        <button type="button" className="ghost" onClick={cancel}>{l("Cancel import", "Cancelar importación")}</button>
+      </div>}
       {preview && <div>
-        <h3>{l("Import preview", "Vista previa de importación")}</h3>
-        <ul>
+        {local && incoming && <ManifestReview incoming={incoming} existing={games} excluded={excluded}
+          setExcluded={setExcluded} pickFolder={pickFolder} />}
+        <ul className="steam-counts" aria-live="polite">
           <li>{countLabel(preview.additions.length, "new App ID", "new App IDs", "ID de aplicación nuevo", "ID de aplicación nuevos")}</li>
           <li>{countLabel(preview.matches.length, "existing App ID updated", "existing App IDs updated", "ID de aplicación existente actualizado", "ID de aplicación existentes actualizados")}</li>
-          <li>{countLabel(preview.removals.length, "removed only on replace", "removed only on replace", "se elimina solo al reemplazar", "se eliminan solo al reemplazar")}</li>
-          <li>{countLabel(preview.duplicateRows, "duplicate input row collapsed", "duplicate input rows collapsed", "fila duplicada consolidada", "filas duplicadas consolidadas")}</li>
+          {(!local || preview.removals.length > 0) && <li>{countLabel(preview.removals.length, "removed only on replace", "removed only on replace", "se elimina solo al reemplazar", "se eliminan solo al reemplazar")}</li>}
+          {(!local || preview.duplicateRows > 0) && <li>{countLabel(preview.duplicateRows, "duplicate input row collapsed", "duplicate input rows collapsed", "fila duplicada consolidada", "filas duplicadas consolidadas")}</li>}
         </ul>
-        {preview.additions.length > 0 && <details><summary>{l("New games", "Juegos nuevos")}</summary><ul>{preview.additions.slice(0, 50).map((game) => <li key={game.appId}>{game.name}</li>)}</ul></details>}
+        {!local && preview.additions.length > 0 && <details><summary>{l("New games", "Juegos nuevos")}</summary><ul>{preview.additions.slice(0, 50).map((game) => <li key={game.appId}>{game.name}</li>)}</ul></details>}
         {preview.removals.length > 0 && <details><summary>{l("Games removed on replace", "Juegos eliminados al reemplazar")}</summary><ul>{preview.removals.slice(0, 50).map((game) => <li key={game.appId ?? game.name}>{game.name}</li>)}</ul></details>}
         <div className="button-row">
-          <button type="button" onClick={() => apply(false)}>{l("Merge Steam library", "Combinar biblioteca Steam")}</button>
-          <button type="button" onClick={() => apply(true)}>{l("Replace Steam library", "Reemplazar biblioteca Steam")}</button>
+          <button type="button" disabled={local && !preview.replacement.length} onClick={() => apply(false)}>{l("Merge Steam library", "Combinar biblioteca Steam")}</button>
+          {(!local || preview.removals.length > 0 || !!incoming?.skipped) && <button type="button" className="ghost" disabled={local && (!preview.replacement.length || !!incoming?.skipped)} onClick={() => apply(true)}>{l("Replace Steam library", "Reemplazar biblioteca Steam")}</button>}
         </div>
       </div>}
       <p>{countLabel(games.length, "currently imported game", "currently imported games", "juego importado actualmente", "juegos importados actualmente")}</p>
-      {onClear && games.length > 0 && <button type="button" onClick={() => {
+      {onClear && !reading && !incoming && games.length > 0 && <button type="button" className="ghost" onClick={() => {
         if (window.confirm(l("Clear the imported Steam list? Shared history remains.", "¿Borrar la lista importada de Steam? Se conserva el historial."))) onClear();
       }}>{l("Clear Steam import", "Borrar importación Steam")}</button>}
-      {message && <p role="status">{message}</p>}
     </section>
   );
 };

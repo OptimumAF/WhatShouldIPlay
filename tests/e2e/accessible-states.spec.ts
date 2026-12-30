@@ -63,6 +63,13 @@ for (const [theme, locale] of [["light", "en"], ["dark", "es"], ["high-contrast"
       await inspect(page, name);
     }
     await expect(page.locator(".settings-sheet-close")).toBeFocused();
+    await page.getByLabel(es ? "Manifiestos de Steam" : "Steam manifests", {exact:true}).setInputFiles({
+      name:"appmanifest_123.acf", mimeType:"text/plain",
+      buffer: Buffer.from('"AppState" { "appid" "123" "name" "' + "W".repeat(125) + '" }')
+    });
+    await expect(page.getByRole("heading", {name: es ? "Vista previa de importación" : "Import preview"})).toBeFocused();
+    await inspect(page, "Steam scan preview");
+    await page.getByRole("button",{name:es ? "Cancelar importación" : "Cancel import"}).press("Enter");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("tab", { name: es ? "Ajustes" : "Settings", exact:true })).toBeFocused();
   });

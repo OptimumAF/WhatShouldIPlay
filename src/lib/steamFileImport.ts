@@ -25,7 +25,8 @@ export interface ParsedSteamImport {
   games: GameEntry[];
   duplicateRows: number;
   explicitEmpty: boolean;
-  format: "ownedGames" | "portable" | "csv";
+  format: "ownedGames" | "portable" | "csv" | "manifest";
+  skipped?: number;
 }
 
 const gameFromRow = (row: z.infer<typeof rowSchema>): GameEntry => {
@@ -38,7 +39,7 @@ const gameFromRow = (row: z.infer<typeof rowSchema>): GameEntry => {
   };
 };
 
-const deduplicate = (rows: GameEntry[]) => {
+export const deduplicateSteamGames = (rows: GameEntry[]) => {
   const byId = new Map<number, GameEntry>();
   for (const game of rows) {
     const id = game.appId;
@@ -80,7 +81,7 @@ const readCsv = (text: string): ParsedSteamImport => {
       playtime_forever: playtimeIndex >= 0 && row[playtimeIndex].trim() ? decimal(row[playtimeIndex]) : undefined,
     };
   });
-  return { ...deduplicate(readOwnedRows(data)), explicitEmpty: data.length === 0, format: "csv" };
+  return { ...deduplicateSteamGames(readOwnedRows(data)), explicitEmpty: data.length === 0, format: "csv" };
 };
 
 export const parseSteamFile = (text: string, filename: string): ParsedSteamImport => {
@@ -100,7 +101,7 @@ export const parseSteamFile = (text: string, filename: string): ParsedSteamImpor
     const rows = parsed.data.steamImportGames.map((entry) => ({
       ...entry, source: "steamImport" as const, url: entry.appId ? `https://store.steampowered.com/app/${entry.appId}/` : undefined,
     }));
-    return { ...deduplicate(rows), explicitEmpty: rows.length === 0, format: "portable" };
+    return { ...deduplicateSteamGames(rows), explicitEmpty: rows.length === 0, format: "portable" };
   }
   if (!object.response || typeof object.response !== "object" || Array.isArray(object.response)) throw new SteamFileImportError("missingGames");
   const response = object.response as Record<string, unknown>;
@@ -113,7 +114,7 @@ export const parseSteamFile = (text: string, filename: string): ParsedSteamImpor
   if (!Array.isArray(response.games) || (response.game_count !== undefined && response.game_count !== response.games.length))
     throw new SteamFileImportError("invalid");
   const games = readOwnedRows(response.games);
-  return { ...deduplicate(games), explicitEmpty: games.length === 0, format: "ownedGames" };
+  return { ...deduplicateSteamGames(games), explicitEmpty: games.length === 0, format: "ownedGames" };
 };
 
 const keyFor = (game: GameEntry) => game.appId ? `steam:${game.appId}` : `legacy:${game.name.trim().toLowerCase()}`;
@@ -123,11 +124,17 @@ export const previewSteamImport = (existing: readonly GameEntry[], incoming: Par
   const additions = incoming.games.filter((game) => !old.has(keyFor(game)));
   const matches = incoming.games.filter((game) => old.has(keyFor(game)));
   const removals = existing.filter((game) => !next.has(keyFor(game)));
-  const mergeGame = (game: GameEntry): GameEntry => ({
-    ...old.get(keyFor(game)),
-    ...Object.fromEntries(Object.entries(game).filter(([, value]) => value !== undefined)),
-    source: "steamImport",
-  }) as GameEntry;
+  const mergeGame = (game: GameEntry): GameEntry => {
+    const previous = old.get(keyFor(game));
+    const merged = {
+      ...previous,
+      ...Object.fromEntries(Object.entries(game).filter(([, value]) => value !== undefined)),
+      source: "steamImport",
+    } as GameEntry;
+    // A local rescan neither confers nor erases a prior ownership observation.
+    if (!game.manifestOnly || (previous && !previous.manifestOnly)) delete merged.manifestOnly;
+    return merged;
+  };
   const replacement = incoming.games.map(mergeGame);
   const merged = [...replacement, ...removals];
   return { additions, matches, removals, merged, replacement, duplicateRows: incoming.duplicateRows };

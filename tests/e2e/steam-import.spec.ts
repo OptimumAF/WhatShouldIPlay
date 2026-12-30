@@ -71,3 +71,77 @@ test("invalid and canceled reads retire their previews and allow a fresh retry",
   await page.reload();
   await expect.poll(saved).toEqual(expected);
 });
+
+test("local Steam files are reviewed, selected, saved and rescanned without credentials", async ({page}, testInfo) => {
+  await page.setViewportSize({width: 360, height: 780});
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await page.goto("/");
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByRole("tab", {name:"Settings"}).click();
+  const panel = page.locator('section[aria-labelledby="steam-file-import-heading"]');
+  const files = panel.getByLabel("Steam manifests", {exact:true});
+  const merge = panel.getByRole("button", {name:"Merge Steam library"});
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("pickagame.steam-import.v1") ?? "{}").steamImportGames);
+  const acf = (id: number, title: string) => ({
+    name: "appmanifest_" + id + ".acf", mimeType:"text/plain",
+    buffer: Buffer.from('"AppState" { "appid" "' + id + '" "name" "' + title + '" "LastOwner" "private-canary" }')
+  });
+  const items = [acf(101,"First"), acf(201,"VeryLongTitle".repeat(12)), acf(101,"First")];
+  const unexpected: string[] = [];
+  page.on("request", req => { if (req.method() !== "GET" || req.url().includes("steampowered.com")) unexpected.push(req.method()); });
+  await panel.getByRole("button", {name:"Choose manifest files"}).focus();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+  await chooser.setFiles([...items,acf(301,"")]);
+  await expect(panel.getByText(/1 skipped/)).toBeVisible();
+  await expect(panel.getByText("1 duplicate input row collapsed")).toBeVisible();
+  await expect(panel.getByRole("button",{name:"Replace Steam library"})).toBeDisabled();
+  await expect(panel.getByRole("checkbox")).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await panel.screenshot({path:testInfo.outputPath("local-scan.png")});
+  await panel.getByRole("button",{name:"Cancel import"}).click();
+  expect(await saved()).toEqual([]);
+  await files.setInputFiles(items);
+  await panel.getByRole("checkbox").last().uncheck();
+  await merge.click();
+  await expect.poll(saved).toEqual([expect.objectContaining({appId:101,manifestOnly:true})]);
+  await files.setInputFiles(items);
+  await expect(panel.getByText("1 existing App ID updated")).toBeVisible();
+  await merge.click();
+  await expect.poll(saved).toHaveLength(2);
+  await page.getByRole("tab",{name:"Backup & sync"}).click();
+  await expect(page.getByText("Saved on this device.")).toBeVisible();
+  await page.reload();
+  await expect.poll(saved).toHaveLength(2);
+  expect(JSON.stringify(await saved())).not.toContain("private-canary");
+  expect(unexpected).toEqual([]);
+});
+
+test("Steam folder access is explicit, shallow and recoverable after permission denial", async ({page,browserName}) => {
+  test.skip(browserName !== "chromium", "Directory handle test uses Chromium's OPFS implementation");
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const folder = await navigator.storage.getDirectory();
+    const write = async (dir: FileSystemDirectoryHandle, id: number) => {
+      const entry = await dir.getFileHandle("appmanifest_" + id + ".acf", { create:true });
+      const file = await entry.createWritable();
+      await file.write('"AppState" { "appid" "' + id + '" "name" "Folder ' + id + '" }');
+      await file.close();
+    };
+    await write(folder,201);
+    await write(await folder.getDirectoryHandle("common",{create:true}),301);
+    let calls = 0;
+    Object.defineProperty(window, "showDirectoryPicker", {value: async () => {
+      if (!calls++) throw new DOMException("Denied","NotAllowedError");
+      return folder;
+    }});
+  });
+  await page.getByRole("button",{name:"Skip",exact:true}).click();
+  await page.getByRole("tab",{name:"Settings"}).click();
+  const open = page.getByRole("button",{name:"Choose steamapps folder"});
+  await open.click();
+  await expect(page.getByText(/Couldn’t read the folder/)).toBeVisible();
+  await open.click();
+  await expect(page.getByText("1 new App ID")).toBeVisible();
+  await expect(page.getByRole("checkbox",{name:/Folder 201/})).toBeChecked();
+  await expect(page.getByText(/Folder 301/)).toHaveCount(0);
+});

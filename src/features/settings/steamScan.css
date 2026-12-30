@@ -1,0 +1,55 @@
+.steam-scan-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-width: 0;
+}
+.steam-scan-actions svg { flex: none; }
+.steam-file-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .75rem 1rem;
+  border-top: 1px solid var(--rule);
+  padding-block: 1rem .4rem;
+}
+.steam-file-option details { flex: 1 1 14rem; }
+.steam-file-option summary, .steam-review summary { cursor: pointer; color: var(--brand); }
+.steam-review-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0 1rem;
+  margin-block: .75rem;
+}
+.steam-review-list label {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: .65rem;
+  padding: .65rem .25rem;
+  border-top: 1px solid var(--rule);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.steam-review-list label:focus-within { outline: 2px solid var(--focus); }
+.steam-review-list small { display: block; font-weight: 400; color: var(--muted); }
+.steam-initial {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 3.45rem;
+  font: 700 1.4rem var(--display);
+  background: var(--action);
+  color: var(--on-action);
+  border-left: .18rem solid var(--brass);
+}
+.steam-initial img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.steam-import { overflow-wrap: anywhere; }
+.steam-import .steam-scan-actions + p { margin-block: .8rem 1rem; }
+.steam-review-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.steam-review-heading h3 { margin: 0; }
+.steam-import .steam-counts { display: flex; flex-wrap: wrap; gap: .4rem 1rem; list-style: none; padding: 0; color: var(--muted); }
+.steam-import .steam-counts + details { margin-bottom: .8rem; }
+.steam-import details summary { min-height: 44px; }

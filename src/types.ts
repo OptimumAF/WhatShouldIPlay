@@ -8,6 +8,7 @@ import type {
 } from "./contracts/topGamesContract";
 
 export interface GameEntry {
+  manifestOnly?: boolean;
   id?: string;
   name: string;
   source: SourceId;

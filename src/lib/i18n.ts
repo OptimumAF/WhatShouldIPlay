@@ -268,14 +268,14 @@ export const resources = {
           "No games are ready to pick yet. Add a manual list, import a saved Steam library, or scan supported local libraries in the desktop app.",
         manualTitle: "Add manual games",
         manualDescription: "Jump to Library and paste your shortlist.",
-        steamTitle: "Import a Steam file",
-        steamDescription: "Open Settings and import your saved Steam library.",
+        steamTitle: "Scan Steam games",
+        steamDescription: "Choose local Steam manifests in Settings. No key needed.",
         desktopTitle: "Use desktop scan",
         desktopDescription: "Open the latest desktop release to scan local launchers and install folders.",
       },
       onboarding: {
         buildLibraryTitle: "Build your library",
-        buildLibraryDescription: "Use Library to add manual games and Steam imports before you spin.",
+        buildLibraryDescription: "Add games in Library or scan local Steam files in Settings.",
         tuneRulesTitle: "Tune your rules",
         tuneRulesDescription: "Use Settings for source toggles, weighted odds, cooldown, filters, and cloud sync.",
         spinCommitTitle: "Spin and commit",
@@ -371,7 +371,7 @@ export const resources = {
         advancedControls:
           "Advanced controls include filters, exclusions, notifications, and cloud sync. Expand only when needed.",
         steamImport:
-          "A saved Steam library file can establish imported ownership. It does not establish local installation.",
+          "Local manifests identify games. Only an imported library records ownership.",
         advancedFilters: "Filters narrow the candidate pool before cooldown and exclusion logic runs.",
         freeOnly:
           "When enabled, only free-to-play entries are kept and max-price filtering is ignored.",
@@ -746,14 +746,14 @@ export const resources = {
           "Todavía no hay juegos listos para elegir. Agrega una lista manual, importa un archivo de Steam o analiza las bibliotecas locales compatibles desde la aplicación de escritorio.",
         manualTitle: "Agregar juegos manuales",
         manualDescription: "Ve a Biblioteca y pega tu lista corta.",
-        steamTitle: "Importar archivo de Steam",
-        steamDescription: "Abre Ajustes e importa tu archivo guardado de la biblioteca de Steam.",
+        steamTitle: "Escanear juegos de Steam",
+        steamDescription: "Elige manifiestos locales de Steam en Ajustes. No necesitas clave.",
         desktopTitle: "Usar el análisis en la app de escritorio",
         desktopDescription: "Abre la última versión de escritorio para escanear plataformas locales y carpetas de instalación.",
       },
       onboarding: {
         buildLibraryTitle: "Construye tu biblioteca",
-        buildLibraryDescription: "Usa Biblioteca para agregar juegos manuales e importaciones de Steam antes de girar.",
+        buildLibraryDescription: "Añade juegos en Biblioteca o escanea archivos locales de Steam en Ajustes.",
         tuneRulesTitle: "Ajusta tus reglas",
         tuneRulesDescription: "Usa Ajustes para fuentes, probabilidades, pausa de repetición, filtros y sincronización en la nube.",
         spinCommitTitle: "Elige y empieza a jugar",
@@ -850,7 +850,7 @@ export const resources = {
         advancedControls:
           "Los controles avanzados incluyen filtros, exclusiones, notificaciones y sincronización en la nube. Expande solo cuando lo necesites.",
         steamImport:
-          "Un archivo guardado de la biblioteca de Steam permite identificar los juegos importados. La instalación local queda sin comprobar.",
+          "Los manifiestos locales identifican juegos. Solo una biblioteca importada indica propiedad.",
         advancedFilters: "Los filtros reducen la lista de candidatos antes de la pausa de repetición y las exclusiones.",
         freeOnly: "Cuando está activo, solo se mantienen entradas gratis y se ignora el filtro de precio máximo.",
         playedCompleted:

@@ -46,7 +46,7 @@ export const steamOwnedSchema = z.object({
 export const storedSteamImportSchema = z.object({
   steamApiKey: z.string().default(""),
   steamId: z.string().default(""),
-  steamImportGames: z.array(gameMetadataSchema).default([]),
+  steamImportGames: z.array(gameMetadataSchema.extend({ manifestOnly: z.boolean().optional() })).default([]),
 });
 
 // Portable snapshots deliberately omit the locally stored Steam API key.
@@ -54,6 +54,7 @@ export const portableSteamImportSchema = z.object({
   steamId: portableText.optional(),
   steamImportGames: z.array(gameMetadataSchema.extend({
     name: portableName,
+    manifestOnly: z.boolean().optional(),
     providerId: portableText.optional(),
     appId: z.number().int().positive().max(0xffff_ffff).optional(),
     tags: z.array(portableText).optional(), genres: z.array(portableText).optional(),

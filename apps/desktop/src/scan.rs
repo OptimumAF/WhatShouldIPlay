@@ -1171,7 +1171,7 @@ pub(crate) fn render_scan_controls(
                                             state.checked.set(checked);
                                         }
                                     }
-                                    if report.steam_only && steam_id.is_some() { {crate::steam_covers::preview(candidate.stable_id.as_deref(), &candidate.name)} }
+                                    if steam_id.is_some() { {crate::steam_covers::preview(candidate.stable_id.as_deref(), &candidate.name)} }
                                     span {
                                     strong { "{candidate.name}" }
                                     if let Some(app_id) = steam_id { small { " · Steam {app_id}" } }

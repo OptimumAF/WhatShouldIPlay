@@ -127,8 +127,14 @@ fn contains_root(roots: &[PathBuf], path: &Path) -> bool {
     roots.iter().any(|other| {
         #[cfg(windows)]
         {
-            // Registry and VDF often differ in drive letter or folder casing.
-            other.as_os_str().eq_ignore_ascii_case(path.as_os_str())
+            // SteamPath may use forward slashes while the VDF uses backslashes.
+            // Compare components without following links or resolving a new path.
+            let mut parts = path.iter();
+            other.iter().all(|part| {
+                parts
+                    .next()
+                    .is_some_and(|next| part.eq_ignore_ascii_case(next))
+            }) && parts.next().is_none()
         }
         #[cfg(not(windows))]
         {
@@ -318,6 +324,23 @@ steam|/injected" }"#,
             r"C:relative",
         ] {
             assert!(!safe_root(Path::new(value)));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn registry_and_vdf_separators_identify_one_library() {
+        let roots = [PathBuf::from(r"c:/program files (x86)/steam\steamapps")];
+        assert!(contains_root(
+            &roots,
+            Path::new(r"C:\Program Files (x86)\Steam\SteamApps")
+        ));
+        for other in [
+            r"C:\Program Files (x86)\Steam",
+            r"C:\Program Files (x86)\Steam\steamapps\common",
+            r"D:\Program Files (x86)\Steam\steamapps",
+        ] {
+            assert!(!contains_root(&roots, Path::new(other)));
         }
     }
 

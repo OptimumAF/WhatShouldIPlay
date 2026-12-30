@@ -2,6 +2,8 @@
 
 [Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The [live web app](https://optimumaf.github.io/WhatShouldIPlay/) was deployed from [44bcd9b](https://github.com/OptimumAF/WhatShouldIPlay/commit/44bcd9b94d79df42db89572a58c4bf573a774739) on [main](https://github.com/OptimumAF/WhatShouldIPlay/commits/main), now the default branch. The desktop package rehearsal remains at [7f30c42](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f30c42). To include subsequent evidence updates, run `git fetch origin main` and `git rev-parse origin/main`. The protected historical branch `master` remains at b4f8203. No desktop release was published.
 
+The [Windows picker checks](verification-log.md#windows-steam-folder-pickers) cover [web](https://github.com/OptimumAF/WhatShouldIPlay/commit/bf6d309), [desktop portraits](https://github.com/OptimumAF/WhatShouldIPlay/commit/9696e17) and [Windows library deduplication](https://github.com/OptimumAF/WhatShouldIPlay/commit/0fc9702). These updates are on main after the last deployment. The coordinator retained private evidence separately on D:. Keep raw Steam data and screenshots out of source control. All jobs and releases remain manual.
+
 ## Ownership and worktrees
 
 - The coordinator owns reviews, integration, GitHub changes and validation in C:/Dev/Repositories/WhatShouldIPlay. No worker is active. Only the coordinator pushes main.

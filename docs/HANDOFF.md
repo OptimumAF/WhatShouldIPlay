@@ -1,6 +1,6 @@
 # Game Room integration
 
-[Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The [live web app](https://optimumaf.github.io/WhatShouldIPlay/) was deployed from [6a9941d](https://github.com/OptimumAF/WhatShouldIPlay/commit/6a9941d8b76ae0aa09d8a33be98e0b9018b56c58) on [main](https://github.com/OptimumAF/WhatShouldIPlay/commits/main), now the default branch. The desktop package rehearsal remains at [7f30c42](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f30c42). To include subsequent evidence updates, run `git fetch origin main` and `git rev-parse origin/main`. The protected historical branch `master` remains at b4f8203. No desktop release was published.
+[Roadmap #49](https://github.com/OptimumAF/WhatShouldIPlay/issues/49) is the single completion checklist. The [live web app](https://optimumaf.github.io/WhatShouldIPlay/) was deployed from [93e24e6](https://github.com/OptimumAF/WhatShouldIPlay/commit/93e24e6c6752200ad37c45ae2ef3b44860c1d981) on [main](https://github.com/OptimumAF/WhatShouldIPlay/commits/main), now the default branch. The desktop package rehearsal remains at [7f30c42](https://github.com/OptimumAF/WhatShouldIPlay/commit/7f30c42). To include subsequent evidence updates, run `git fetch origin main` and `git rev-parse origin/main`. The protected historical branch `master` remains at b4f8203. No desktop release was published.
 
 ## Ownership and worktrees
 
@@ -40,7 +40,7 @@ The coordinator used D:/Worktrees/wsip-feed-parser for the parser and web UI and
 
 All project workflows now require manual dispatch. Run refresh, checks, review and deployment separately as described in the [release guide](RELEASING.md). No schedule renews stale observations. The nine active workflows include a read-only dependency report. Keep the seven retired workflow IDs disabled across refs.
 
-[Keyboard follow-up #118](https://github.com/OptimumAF/WhatShouldIPlay/issues/118) is included on main for the next authorized rollout. The published 6a9941d still drops Firefox keyboard focus during feed retry. Tab returns to the button. Leave the current deployment in place.
+[Keyboard follow-up #118](https://github.com/OptimumAF/WhatShouldIPlay/issues/118) was held for the next manual rollout after 6a9941d.
 
 ## December 30, 2026 UTC · Five remaining issues
 
@@ -49,6 +49,10 @@ The latest integrated application revision on main is [7f05bca](https://github.c
 The three Sol handoffs used D:/Worktrees/wsip-final-steam69 (#69), wsip-final-gist73 (#73) and wsip-final-group85 (#85). The coordinator owned wsip-final-review83, wsip-final-native86 and wsip-final-integrated under the same parent. The Steam harness changes in the integrated checkout were copied byte for byte into 0808c8b. Leave the worktrees and local evidence intact. No workers remain active.
 
 Windows results are under D:/Worktrees/wsip-final-integrated/test-results/native-quality in run-8fa0b705 (couch), run-0b1a02f6 (group), run-f29887eb (journey and restart) and run-bb9a9363 (Steam import and restart). The dedicated Windows harness option is `-Only steam-import`. Build and browser evidence, including first failures and successful reruns, is in D:/Dev/_Temp/wsip-remaining-20261229. Keep those reports and screenshots for acceptance review. All four manual validation workflows passed. Only the macOS job needed a manual retry after a hosted capacity cancellation. No live account or participant results were collected.
+
+## December 30, 2026 UTC · Manual Pages deployment
+
+[93e24e6](https://github.com/OptimumAF/WhatShouldIPlay/commit/93e24e6c6752200ad37c45ae2ef3b44860c1d981) is live. [Pages verification](https://github.com/OptimumAF/WhatShouldIPlay/actions/runs/52647385725/job/162924329136), US price comparisons, Firefox keyboard retry and the Chromium update from 6a9941d through offline restart and reconnect passed. See the [verification log](verification-log.md) and D:/Dev/_Temp/wsip-pages-93e24e6-20261230. The deployment reused the reviewed feed. Future checks, refreshes and deployments remain manual. The earlier desktop rehearsal and outstanding acceptance requirements are unchanged.
 
 ## Open evidence and next actions
 
